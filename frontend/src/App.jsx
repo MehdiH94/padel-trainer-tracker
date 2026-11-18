@@ -3,6 +3,7 @@ import Courts from "./Courts.jsx";
 import Admin from "./Admin.jsx";
 import Americano from "./Americano.jsx";
 import Replace from "./Replace.jsx";
+import SessionLink from "./SessionLink.jsx";
 import Signup from "./Signup.jsx";
 import Exercises from "./Exercises.jsx";
 import Home from "./Home.jsx";
@@ -16,13 +17,14 @@ import Requests from "./Requests.jsx";
 import SessionPlan from "./SessionPlan.jsx";
 import Settings from "./Settings.jsx";
 import VerifyEmail from "./VerifyEmail.jsx";
-import { actingAs, api, getRole, getToken, prefetch, setSession, setToken, stopActing } from "./api.js";
+import { actingAs, api, getRole, getToken, prefetch, setSession, setToken, stopActing, takeNext } from "./api.js";
 import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
 import { guideHidden, loadGuide, newlyDone } from "./guide.js";
 import { useRoute } from "./router.js";
 import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
 import { CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
+import { AmericanoLink } from "./PlayerAmericano.jsx";
 
 function Login() {
   const [f, setF] = useState({ email: "", password: "", name: "", phone: "", accept_terms: false, website: "" });
@@ -154,7 +156,7 @@ function CoachApp() {
   const playerId = tab === "players" && sub ? +sub : null;
   const openPlayer = (id) => go(`players/${id}`);
   const navOn = ["courts", "exercises", "session", "americano"].includes(tab) ? "planning" : tab; // pages ouvertes depuis le planning
-  const alerts = summary.pending + summary.to_notify; // ce qui attend une action du coach
+  const alerts = summary.pending + summary.to_notify + (summary.americano ?? 0); // ce qui attend une action du coach
   return (
     <>
       <OfflineBar />
@@ -177,6 +179,7 @@ function CoachApp() {
             <Icon name="shield" size={17} />{summary.signups > 0 && <b className="navbadge">{summary.signups}</b>}
           </button>
         )}
+        <button onClick={() => go("americano")} title="Americano" aria-label="Americano" className="topbtn-a">A</button>
         <button onClick={() => setSearch(true)} title="Rechercher un joueur" aria-label="Rechercher un joueur"><Icon name="search" size={17} /></button>
         <a className="topbtn" href="/aide" title="Aide et démos" aria-label="Aide et démos"><Icon name="help" size={17} /></a>
         <button onClick={() => go("settings")} title="Réglages" aria-label="Réglages"><Icon name="sliders" size={17} /></button>
@@ -291,15 +294,21 @@ function Account() {
 export default function App() {
   let page;
   const path = location.pathname;
+  if (getToken()) { // connecté après un lien (séance, americano…): on y revient
+    const next = takeNext();
+    if (next && next !== path) { location.replace(next); return null; }
+  }
   if (path.startsWith("/reinitialiser/")) page = <ResetPassword token={path.split("/")[2]} />; // nouveau mot de passe
   else if (path.startsWith("/coachs/")) page = <CoachPublic id={path.split("/")[2]} />; // page publique d'un coach
   else if (path.startsWith("/coachs")) page = <Coaches />;
   else if (path.startsWith("/conditions")) page = <Terms />; // pages publiques: conditions, FAQ, aide et démos
   else if (location.pathname.startsWith("/faq")) page = <Faq />;
   else if (location.pathname.startsWith("/aide")) page = <Help />;
+  else if (path.startsWith("/americano/")) page = <AmericanoLink token={path.split("/")[2]} />; // lien d'un americano partagé par un coach
   else if (location.pathname.startsWith("/invite/")) page = <Invite token={location.pathname.split("/")[2]} />;
   else if (location.pathname.startsWith("/inscription")) page = <Signup coachToken={location.pathname.split("/")[2] || null} />; // /inscription/<jeton> = lien d'un coach
   else if (location.pathname.startsWith("/remplacer/")) page = <Replace token={location.pathname.split("/")[2]} />;
+  else if (path.startsWith("/seance/")) page = <SessionLink token={path.split("/")[2]} />; // lien d'invitation d'une séance
   else if (location.pathname.startsWith("/verify/")) page = <VerifyEmail token={location.pathname.split("/")[2]} />;
   else if (!getToken()) page = path.startsWith("/connexion") ? <Login /> : <Landing />; // visiteur: page d'accueil du site
   else page = <Account />;

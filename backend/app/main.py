@@ -12,11 +12,12 @@ from sqlalchemy import inspect, select, text
 from .db import Base, SessionLocal, engine
 from .constants import TIERS
 from .routers import admin, auth, replace, booking, clubs, dashboard, exercises, me, payments, players, profile, promotions, reminders, sessions, timeoff
-from .routers import account, americano, coach_events, community, events
+from .routers import account, americano, coach_events, community, events, ftt
+from .routers import session_link
 from .routers import finance as finance_router  # onglet Finance (le module services.finance garde son nom)
 from .notify import Notifier
 from .services import booking as booking_svc
-from .services import courts, finance, planner, session_reminders
+from .services import courts, finance, ftt as ftt_svc, planner, session_reminders
 from .models import Coach, Player
 from .sms import get_sms_provider
 
@@ -53,6 +54,14 @@ NEW_COLUMNS = [
     ("coaches", "terms_accepted_at", "TIMESTAMP"), ("players", "terms_accepted_at", "TIMESTAMP"),
     ("coaches", "reset_token", "VARCHAR(48)"), ("coaches", "reset_sent_at", "TIMESTAMP"), ("players", "reset_token", "VARCHAR(48)"), ("players", "reset_sent_at", "TIMESTAMP"),
     ("coaches", "photo", "TEXT"), ("coaches", "video_url", "VARCHAR(300) DEFAULT ''"),
+    ("notifications", "americano_id", "VARCHAR(64)"),
+    ("americanos", "name", "VARCHAR(120) DEFAULT 'Americano'"), ("americanos", "start", "TIMESTAMP"), ("americanos", "club", "VARCHAR(120) DEFAULT ''"),
+    ("americanos", "courts", "INTEGER DEFAULT 2"), ("americanos", "minutes", "INTEGER DEFAULT 120"), ("americanos", "level_min", "VARCHAR(6)"),
+    ("americanos", "level_max", "VARCHAR(6)"), ("americanos", "min_players", "INTEGER DEFAULT 8"), ("americanos", "max_players", "INTEGER DEFAULT 8"),
+    ("americanos", "join_token", "VARCHAR(40)"), ("americanos", "confirmed_at", "TIMESTAMP"), ("americanos", "cancelled_at", "TIMESTAMP"),
+    ("americanos", "created_at", "TIMESTAMP"),
+    ("sessions", "share_token", "VARCHAR(32)"),
+    ("players", "ftt_licence", "VARCHAR(20)"),
 ]
 def _ddl(ddl: str) -> str:
     """Types écrits pour SQLite, traduits pour PostgreSQL (sandbox et prod de l'usine)."""
@@ -137,9 +146,22 @@ async def _session_reminders():
             logging.getLogger("rappels").exception("Échec de l'envoi des rappels")
 
 
+async def _ftt_watch():
+    """Toutes les 6 h, prochains tournois de la fédération (fttlp.com): un nouveau tournoi = notification aux joueurs."""
+    await asyncio.sleep(120)
+    while True:
+        try:
+            await asyncio.to_thread(ftt_svc.run_check)
+        except Exception:
+            logging.getLogger("ftt").exception("Échec de la lecture des tournois FTT")
+        await asyncio.sleep(6 * 3600)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(_court_sender()), asyncio.create_task(_session_reminders())]
+    if not ftt_svc.disabled():
+        tasks.append(asyncio.create_task(_ftt_watch()))
     yield
     for t in tasks:
         t.cancel()
@@ -147,7 +169,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Padel Trainer Tracker", lifespan=lifespan)
 app.add_exception_handler(RequestValidationError, validation_handler)  # erreurs de formulaire expliquées en français
-for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano):
+for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano, session_link, ftt):
     app.include_router(r.router)
 
 

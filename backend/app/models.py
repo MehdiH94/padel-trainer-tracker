@@ -104,6 +104,7 @@ class Player(Base):
     signup_status: Mapped[str | None] = mapped_column(String(12), nullable=True)
     invited_category: Mapped[str | None] = mapped_column(String(6), nullable=True)  # niveau saisi par le coach
     signup_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    ftt_licence: Mapped[str | None] = mapped_column(String(20), nullable=True)  # n° de licence FTT (fiche compte): classement
 
 
 class SkillRating(Base):
@@ -164,6 +165,7 @@ class TrainingSession(Base):
     open: Mapped[bool] = mapped_column(default=False)  # places libres proposées aux autres joueurs
     recurrence_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     plan: Mapped[str | None] = mapped_column(Text, nullable=True)  # plan de séance enregistré (JSON), voir services/planner.py
+    share_token: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True)  # lien d'invitation /seance/<jeton>
     attendances: Mapped[list[Attendance]] = relationship(cascade="all, delete-orphan")
 
 
@@ -382,6 +384,7 @@ class Notification(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     booking_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id"), nullable=True)
     promotion_id: Mapped[int | None] = mapped_column(ForeignKey("promotions.id"), nullable=True)
+    americano_id: Mapped[str | None] = mapped_column(String(64), nullable=True)  # americano annoncé / place validée
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
@@ -463,11 +466,40 @@ class AppSetting(Base):
 
 
 class Americano(Base):
-    """Tournoi Americano organisé par un coach. Le tournoi entier (joueurs, tours, scores) est gardé tel que l'écran
-    le construit, en JSON: les tours sont générés et les classements calculés dans le téléphone."""
+    """Americano organisé par un coach: inscriptions (ses joueurs, lien à partager, demandes depuis « Quoi de neuf »),
+    confirmé à partir de `min_players` joueurs, puis le tournoi lui-même (tours, scores) dans `data`, en JSON, tel que
+    l'écran le construit (moteur d'Americano Treffel)."""
 
     __tablename__ = "americanos"
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # identifiant choisi par le téléphone (hors ligne)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
     coach_id: Mapped[int] = mapped_column(ForeignKey("coaches.id"), index=True)
-    data: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text, default="")  # tournoi lancé (joueurs, tours, scores); "" = inscriptions
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    name: Mapped[str] = mapped_column(String(120), default="Americano")
+    start: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    club: Mapped[str] = mapped_column(String(120), default="")
+    courts: Mapped[int] = mapped_column(Integer, default=2)
+    minutes: Mapped[int] = mapped_column(Integer, default=120)
+    level_min: Mapped[str | None] = mapped_column(String(6), nullable=True)  # None = americano libre (sans règle de niveau)
+    level_max: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    min_players: Mapped[int] = mapped_column(Integer, default=8)  # confirmé à partir de ce nombre
+    max_players: Mapped[int] = mapped_column(Integer, default=8)
+    join_token: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)  # lien à partager
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AmericanoEntry(Base):
+    """Participant: un joueur du coach (sa fiche chez ce coach) ou un invité sans compte (nom seul).
+    status: demande (envoyée depuis l'appli, à confirmer par le coach) / confirme / refuse.
+    via: coach (ajouté par le coach) / lien (lien partagé) / demande."""
+
+    __tablename__ = "americano_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    americano_id: Mapped[str] = mapped_column(ForeignKey("americanos.id"), index=True)
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id"), nullable=True, index=True)
+    guest_name: Mapped[str] = mapped_column(String(120), default="")
+    status: Mapped[str] = mapped_column(String(12), default="confirme")
+    via: Mapped[str] = mapped_column(String(10), default="coach")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

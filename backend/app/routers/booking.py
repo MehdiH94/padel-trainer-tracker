@@ -206,6 +206,7 @@ def booking_out(db: Session, coach: Coach, b: Booking) -> dict:
         # prix convenu; les réservations d'avant les remises n'en ont pas: prix de la séance ou tarif du coach
         "price_millimes": b.price_millimes or b.charged_millimes or (s.price_millimes if s else 0) or base_price(coach, b.kind, b.duration_min),
         "base_millimes": base_price(coach, b.kind, b.duration_min),
+        "new_player": svc.is_new_player(db, b),  # premier contact avec ce coach (badge « Nouveau joueur »)
     }
     if b.status == "en_attente" and not s:
         out |= slot_conflicts(db, coach, b)
@@ -279,6 +280,8 @@ def summary(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)
     items = list_requests(coach, db)
     count = lambda st: sum(1 for i in items if i["status"] == st and (st != "confirmee" or i["notified_at"] is None))  # noqa: E731
     out = {"pending": count("en_attente"), "waiting_court": count("acceptee"), "to_notify": count("confirmee"), "waiting_players": count("attente_joueurs")}
+    from .americano import pending_requests
+    out["americano"] = len(pending_requests(coach, db))  # joueurs qui demandent une place dans un americano
     if signups.is_admin(coach):  # administrateur: inscriptions de joueurs à confirmer
         out |= {"admin": True, "coach_id": coach.id, "signups": db.scalar(select(func.count(Player.id)).where(Player.signup_status == "a_valider"))
                 + db.scalar(select(func.count(Coach.id)).where(Coach.signup_status == "a_valider"))}

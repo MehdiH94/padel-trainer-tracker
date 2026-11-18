@@ -53,6 +53,8 @@ def delete_player(db: Session, p: Player) -> None:
     db.execute(delete(PlayerEvent).where(PlayerEvent.account_id == p.id))
     db.execute(delete(Notification).where(Notification.account_id == p.id))
     mine = select(Booking.id).where(Booking.player_id == p.id)
+    from ..models import AmericanoEntry
+    db.execute(delete(AmericanoEntry).where(AmericanoEntry.player_id == p.id))
     db.execute(update(Notification).where(Notification.booking_id.in_(mine)).values(booking_id=None))
     db.delete(p)
     db.flush()
@@ -70,7 +72,8 @@ def delete_coach(db: Session, coach: Coach) -> None:
     for table in (Payment, CreditTx, Booking, ReminderLog, Proposal, SessionReminder):  # restes liés à ses séances
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.execute(delete(Attendance).where(Attendance.session_id.in_(sessions)))
-    from ..models import Americano
+    from ..models import Americano, AmericanoEntry
+    db.execute(delete(AmericanoEntry).where(AmericanoEntry.americano_id.in_(select(Americano.id).where(Americano.coach_id == coach.id))))
     for table in (Promotion, CourtBooking, HappyHour, Availability, TimeOff, Exercise, TrainingSession, Club, Americano):
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.delete(coach)

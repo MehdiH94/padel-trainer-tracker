@@ -1059,3 +1059,34 @@ button.saved { background: var(--green); border-color: var(--green); color: #fff
 .am-menu button { justify-content: flex-start; }
 .am-menu button.danger { background: var(--red-l); color: var(--red); }
 .am-sub { gap: 8px; align-items: center; } .am-sub p { margin: 0; min-width: 0; } .am-sub button { flex: none; }
+.who-help { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--brand-xl); border: 1px solid var(--brand-ring); color: var(--brand-d); border-radius: 12px; padding: 9px 12px; margin: 0 0 10px; font-size: .9rem; text-decoration: none; }
+.topbtns button.topbtn-a { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; background: var(--brand); color: var(--on-brand); }
+/* Planning: trois raccourcis de même largeur */
+.plan-tools-in { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.plan-tools-in > button { min-width: 0; padding: 8px 4px; font-size: .85rem; }
+/* Demande d'un joueur qui découvre le coach (Requests.jsx) */
+.new-player { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: .72rem; font-weight: 700; background: var(--green-l); color: var(--ok-txt); vertical-align: middle; }
+.am-badge.off { background: var(--soft); color: var(--mut); }
+.am-badge.lvl { background: var(--soft); color: var(--txt); }
+.am-req { color: var(--red); }
+.am-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+.am-line > span { font-weight: 600; }
+.am-stepper button:disabled { opacity: .4; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 > * { min-width: 0; }
+.grid2 select { width: 100%; }
+.am-chip.guest { background: var(--soft); color: var(--txt); }
+.am-other summary { cursor: pointer; margin: 8px 0 4px; }
+.am-bar { position: relative; }
+.am-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--txt); opacity: .5; }
+.am-share { display: grid; gap: 10px; border-color: var(--brand-ring); background: var(--brand-xl); }
+.am-share > div:first-child { display: grid; gap: 2px; }
+.am-share-btns { display: flex; gap: 8px; }
+.am-share-btns > * { flex: 1; }
+.am-entry { display: flex; align-items: center; gap: 10px; }
+.am-entry-name { flex: 1; min-width: 0; }
+.am-entry-act { display: flex; gap: 6px; flex: none; }
+.am-entries { display: grid; gap: 2px; margin-bottom: 14px; }
+.am-entry-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.am-news { display: grid; gap: 6px; } .am-news b .icon { color: var(--brand); } .am-news > button { justify-self: start; }
+.am-facts { display: grid; gap: 4px; font-size: .9rem; } .am-facts .icon { color: var(--mut); }

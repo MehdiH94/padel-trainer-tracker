@@ -475,12 +475,29 @@ def same_slot(db: Session, b: Booking) -> list[Booking]:
             if aware(x.start) < end and aware(b.start) < aware(x.start) + timedelta(minutes=x.duration_min)]
 
 
+def is_new_player(db: Session, b: Booking) -> bool:
+    """Premier contact du joueur avec ce coach: aucune autre réservation plus ancienne chez lui, aucune présence à une
+    autre de ses séances (fiche souvent créée à l'instant par row_for_coach, en réservant dans l'appli)."""
+    if db.scalar(select(Booking.id).where(Booking.coach_id == b.coach_id, Booking.player_id == b.player_id, Booking.id < b.id).limit(1)):
+        return False
+    q = (select(Attendance.id).join(TrainingSession, TrainingSession.id == Attendance.session_id)
+         .where(TrainingSession.coach_id == b.coach_id, Attendance.player_id == b.player_id, TrainingSession.start < b.start))
+    if b.session_id:
+        q = q.where(TrainingSession.id != b.session_id)
+    return db.scalar(q.limit(1)) is None
+
+
 def _tell_coach_new(db: Session, coach: Coach, player: Player, b: Booking) -> None:
     details = [("Quand", quand(b.start, b.duration_min)), ("Formule", KIND_FR.get(b.kind, "")),
                ("Formules acceptées", ", ".join(KIND_FR[k].lower() for k in groups.split(b.accepted_kinds)))]
     gap = gap_left(db, coach, b.start, b.duration_min) if not b.session_id else 0
     warn = [f"Attention : à cet horaire, {gap} min de terrain resteront inutilisables (trop court pour une autre séance)."] if gap else []
-    if b.status == "en_attente":
+    if is_new_player(db, b):  # joueur qui découvre le coach dans l'appli
+        what = "demande une séance" if b.status == "en_attente" else "a réservé une séance, validée automatiquement"
+        notify_coach(db, coach.id, f"Nouveau joueur : demande de {player.name}",
+                     f"{player.name} ({player.category}) est un nouveau joueur : il vous a découvert dans l'application et {what} :", details,
+                     *warn, *(["Acceptez-la ou refusez-la dans l'onglet Demandes de l'application."] if b.status == "en_attente" else []))
+    elif b.status == "en_attente":
         notify_coach(db, coach.id, f"Nouvelle demande de {player.name}", f"{player.name} ({player.category}) demande une séance :", details,
                      *warn, "Acceptez-la ou refusez-la dans l'onglet Demandes de l'application.")
     else:

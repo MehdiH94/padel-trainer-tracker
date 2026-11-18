@@ -310,6 +310,7 @@ export function Book({ me, reload, go, coachParam }) {
       <VerifyBanner me={me} />
 
       <h2 className="step"><span>1</span> Avec qui, où ?</h2>
+      <a className="who-help" href="/coachs"><Icon name="users" size={15} /> Vous ne savez pas avec qui ? <b>Voir tous les coachs et leurs avis</b> <Icon name="chevR" size={14} /></a>
       <div className="coach-chips" role="group" aria-label="Coachs">
         <button className={"chip small" + (coachIds.length === 0 ? " on" : "")} aria-pressed={coachIds.length === 0} onClick={() => setCoachIds([])}>Tous</button>
         {coaches.map((c) => (
@@ -327,7 +328,6 @@ export function Book({ me, reload, go, coachParam }) {
           </button>
         ))}
       </div>}
-      <a className="link" href="/coachs"><Icon name="users" size={14} /> Voir tous les coachs et leurs avis</a>
       <button className="link" onClick={() => setEditFav(true)}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? "Modifier mes favoris" : "Choisir mes coachs et clubs favoris"}</button>
       {editFav && <Favorites fav={fav} coaches={coaches} clubs={clubs} onClose={() => setEditFav(false)}
         onSaved={(f) => { setEditFav(false); setCoachIds(f.coach_ids); setPlaces(f.clubs); reload(); }} />}

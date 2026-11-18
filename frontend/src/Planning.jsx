@@ -179,9 +179,9 @@ export default function Planning({ go, summary }) {
 
   return (
     <>
-      <div className="row">
-        <h1 style={{ margin: 0 }}>Planning</h1>
-        <div className="row" style={{ gap: 4 }}>
+      <h1 style={{ margin: 0 }}>Planning</h1>
+      <div className="plan-tools">
+        <div className="plan-tools-in">
           <button className="small sec" onClick={() => go("americano")}><Icon name="trophy" size={15} /> Americano</button>
           <button className="small sec" onClick={() => go("exercises")}><Icon name="ball" size={15} /> Exercices</button>
           <button className="small sec" onClick={() => go("courts")}>

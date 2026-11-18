@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, dayLabel, hhmm, peek, tnd, toDate, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
-import { confirmDialog } from "./feedback.jsx";
+import { confirmDialog, toast, toastError } from "./feedback.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import { Avatar, CategoryBadge, ContactLinks, DateSelect, KIND, Loading, PlayerTag, TimeSelect } from "./ui.jsx";
 
@@ -18,7 +18,7 @@ function Head({ r }) {
           <Avatar name={r.name} size={42} />
           <div>
             <b>{r.name}</b>
-            <div className="mut"><CategoryBadge category={r.category} gender={r.gender} /></div>
+            <div className="mut"><CategoryBadge category={r.category} gender={r.gender} />{r.new_player && <span className="new-player"><Icon name="sparkles" size={12} /> Nouveau joueur</span>}</div>
           </div>
         </div>
         <span className="kind-pill" style={{ background: k.color + "1a", color: k.color }}><Icon name={k.icon} size={14} /> {k.label}</span>
@@ -353,6 +353,38 @@ function slots(pending) {
   return groups;
 }
 
+// Joueurs qui demandent une place dans un americano: confirmer (il est prévenu) ou refuser
+function AmericanoRequests({ go, onChange }) {
+  const [list, setList] = useState(() => peek("/americano-requests") ?? []);
+  const load = () => api("/americano-requests").then(setList).catch(() => {});
+  useEffect(() => { load(); }, []);
+  useLive(load);
+  if (!list.length) return null;
+  const act = async (r, what) => {
+    try {
+      await api(`/americanos/${r.americano.id}/entries/${r.id}/${what}`, { method: "POST" });
+      toast(what === "accept" ? `${r.name.split(" ")[0]} est inscrit et prévenu` : "Demande refusée");
+      load(); onChange?.();
+    } catch (x) { toastError(x); }
+  };
+  return (
+    <>
+      <h2 className="red-h"><span className="dot" /> Americano : demandes de place</h2>
+      {list.map((r) => (
+        <div key={r.id} className="card am-entry">
+          <Avatar name={r.name} size={36} />
+          <span className="am-entry-name"><b>{r.name}</b> <CategoryBadge category={r.category} />
+            <button className="link small-p" style={{ display: "block" }} onClick={() => go(`americano/${r.americano.id}`)}>{r.americano.name} · {r.americano.count}/{r.americano.max_players}</button></span>
+          <div className="am-entry-act">
+            <button className="small" onClick={() => act(r, "accept")}><Icon name="check" size={15} /> Confirmer</button>
+            <button className="small sec danger" aria-label={`Refuser ${r.name}`} onClick={() => act(r, "refuse")}><Icon name="x" size={15} /></button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export default function Requests({ go, refreshSummary }) {
   const [items, setItems] = useState(() => peek("/booking/requests") ?? null);
   const [clubs, setClubs] = useState([]);
@@ -373,6 +405,7 @@ export default function Requests({ go, refreshSummary }) {
   return (
     <>
       <h1>Demandes</h1>
+      <AmericanoRequests go={go} onChange={refreshSummary} />
       <div className="seg" style={{ marginBottom: 14 }}>
         <button className={sub === "requests" ? "on" : ""} onClick={() => setSub("requests")}>
           Réservations {total > 0 && <b className="pillcount">{total}</b>}

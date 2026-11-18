@@ -189,3 +189,15 @@ export async function disablePush() {
   const sub = reg && (await reg.pushManager.getSubscription());
   if (sub) { await api("/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
 }
+
+// Revenir à une page après la connexion ou l'inscription (lien d'une séance, d'un americano…)
+export function setNext(path) {
+  try { sessionStorage.setItem("next", path); localStorage.setItem("next", path); } catch { /* stockage indisponible */ }
+}
+export function takeNext() {
+  try {
+    const p = sessionStorage.getItem("next") || localStorage.getItem("next");
+    sessionStorage.removeItem("next"); localStorage.removeItem("next");
+    return p && p.startsWith("/") && !p.startsWith("//") ? p : null;
+  } catch { return null; }
+}

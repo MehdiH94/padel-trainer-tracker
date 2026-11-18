@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Icon from "./Icon.jsx";
-import { Modal, toastError } from "./feedback.jsx";
+import { Modal, toast, toastError } from "./feedback.jsx";
 import { api, disablePush, enablePush, pushState } from "./api.js";
 
 const COLORS = ["#2563eb", "#7c3aed", "#0891b2", "#db2777", "#ea580c", "#0d9488", "#4f46e5", "#be123c"];
@@ -225,6 +225,7 @@ export function InstallCard() {
   const standalone = window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (hidden || standalone || (!evt && !ios)) return null;
+  if (ios && !pushCardDismissed()) return null; // iPhone: PushCard explique déjà l'ajout à l'écran d'accueil
   const close = () => { try { localStorage.setItem("install-dismissed", "1"); } catch { /* stockage indisponible */ } setHidden(true); };
   const install = async () => { evt.prompt(); await evt.userChoice; window.__installEvt = null; close(); };
   return (
@@ -498,6 +499,46 @@ export function PhoneTN({ value, onChange, label = "Téléphone (numéro tunisie
 }
 
 // Bouton « Notifications sur ce téléphone » (joueur et coach)
+// Proposition d'activer les notifications sur ce téléphone (accueil joueur et coach), tant qu'elles ne sont pas
+// activées: bouton « Activer » (Android, ordinateur) ou, sur iPhone hors appli installée, les étapes à suivre.
+const PUSH_CARD_KEY = "push-card-dismissed";
+const pushCardDismissed = () => { try { return localStorage.getItem(PUSH_CARD_KEY) === "1"; } catch { return false; } };
+export function PushCard() {
+  const [state, setState] = useState("…");
+  const [hidden, setHidden] = useState(pushCardDismissed);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!hidden) pushState().then(setState).catch(() => setState("unsupported")); }, [hidden]);
+  if (hidden || (state !== "off" && state !== "ios-install")) return null;
+  const close = () => { try { localStorage.setItem(PUSH_CARD_KEY, "1"); } catch { /* stockage indisponible */ } setHidden(true); };
+  const enable = async () => {
+    setBusy(true);
+    try { await enablePush(); const st = await pushState(); setState(st); if (st === "on") toast("Notifications activées sur ce téléphone"); }
+    catch (x) { toastError(x); setState(await pushState().catch(() => "unsupported")); }
+    setBusy(false);
+  };
+  return (
+    <div className="card install">
+      <span className="kpi-ico"><Icon name="bell" size={20} /></span>
+      <div style={{ flex: 1 }}>
+        <b>Recevez les notifications sur ce téléphone</b>
+        {state === "ios-install" ? (
+          <ol className="mut small-p" style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            <li>Dans Safari : Partager › « Sur l'écran d'accueil ».</li>
+            <li>Ouvrez Padel Boost depuis l'icône.</li>
+            <li>Activez les notifications.</li>
+          </ol>
+        ) : (
+          <>
+            <div className="mut small-p">Confirmations, places libérées, rappels.</div>
+            <button className="small" style={{ marginTop: 8 }} disabled={busy} onClick={enable}><Icon name="bell" size={14} /> Activer</button>
+          </>
+        )}
+      </div>
+      <button className="small sec iconbtn" aria-label="Ne plus proposer" onClick={close}><Icon name="x" size={15} /></button>
+    </div>
+  );
+}
+
 export function PushToggle() {
   const [state, setState] = useState("…");
   const [busy, setBusy] = useState(false);

@@ -224,19 +224,19 @@ def test_no_court_request_waits_for_coach_then_court_confirmed(client):
     assert r.json()["status"] == "en_attente" and pc.get("/me").json()["credits_millimes"] == 60000  # débité à la validation
     req = client.get("/booking/requests").json()[0]
     assert req["courts_available"] == [] and req["name"] == "Sami"
-    assert client.get("/booking/summary").json() == {"pending": 1, "waiting_court": 0, "to_notify": 0, "waiting_players": 0}
+    assert client.get("/booking/summary").json() == {"pending": 1, "waiting_court": 0, "to_notify": 0, "waiting_players": 0, "americano": 0}
     # le coach accepte en attendant le terrain: SMS au club
     out = client.post(f"/booking/requests/{req['id']}/accept", json={"club_id": club["id"]}).json()
     assert out["status"] == "acceptee" and pc.get("/me").json()["credits_millimes"] == 0
     assert FakeSmsProvider.sent[-1][0] == "+21671123456"
-    assert client.get("/booking/summary").json() == {"pending": 0, "waiting_court": 1, "to_notify": 0, "waiting_players": 0}
+    assert client.get("/booking/summary").json() == {"pending": 0, "waiting_court": 1, "to_notify": 0, "waiting_players": 0, "americano": 0}
     cb = client.get("/court-bookings").json()[0]
     assert cb["status"] == "en_attente" and cb["players"] == ["Sami"]
     # le club confirme: la réservation devient « confirmée », le joueur est prévenu par e-mail
     from app.notify import OUTBOX
     OUTBOX.clear()
     client.post(f"/court-bookings/{cb['id']}/reply", json={"text": "OUI c'est bon"})
-    assert client.get("/booking/summary").json() == {"pending": 0, "waiting_court": 0, "to_notify": 0, "waiting_players": 0}
+    assert client.get("/booking/summary").json() == {"pending": 0, "waiting_court": 0, "to_notify": 0, "waiting_players": 0, "americano": 0}
     assert [subj for _, subj, _ in OUTBOX] == ["Votre séance de padel est confirmée"]
 
 
@@ -523,7 +523,8 @@ def test_reminders(client):
     p = mkplayer(client, email="sami@x.tn")
     s = client.post("/sessions", json={"start": "2026-01-05T10:00:00Z", "player_ids": [p["id"]], "price_millimes": 60000}).json()[0]
     client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
-    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=10, minute=0).isoformat()
+    from zoneinfo import ZoneInfo  # « demain » à Tunis (et non en UTC, sinon le test échoue entre 23 h et minuit UTC)
+    tomorrow = (datetime.now(ZoneInfo("Africa/Tunis")) + timedelta(days=1)).replace(hour=10, minute=0).isoformat()
     client.post("/sessions", json={"start": tomorrow, "player_ids": [p["id"]]})
     items = {i["kind"]: i for i in client.get("/reminders", params={"base": "https://app.test"}).json()}
     assert "60,000 TND" in items["impaye"]["message"] and items["impaye"]["email"] == "sami@x.tn"
@@ -1497,7 +1498,7 @@ def test_beta_everything_by_email(client):
     OUTBOX.clear()
     Notifier.sent.clear()
     r = pc.post("/me/book", json={"kind": "individuel", "start": _future_slot(pc, 60)}).json()
-    assert ("a@b.tn", "Nouvelle demande de Sami") in [(to, subj) for to, subj, _ in OUTBOX]  # e-mail au coach
+    assert ("a@b.tn", "Nouveau joueur : demande de Sami") in [(to, subj) for to, subj, _ in OUTBOX]  # e-mail au coach (premier contact)
     client.post(f"/booking/requests/{r['id']}/accept", json={})
     assert all(ch == "email" for ch, _, _ in Notifier.sent) and Notifier.sent
     assert any(subj == "Votre séance de padel est confirmée" for _, subj, _ in OUTBOX)
@@ -2935,24 +2936,175 @@ def test_push_subscription(client):
     assert TestClient(app).post("/push/unsubscribe", json={"endpoint": sub["endpoint"]}).json() == {"ok": True}
 
 
-def test_americano(client):
-    t = {"id": "abc123", "name": "Americano du samedi", "date": "2026-11-21", "pointsPerMatch": 24, "courts": 1, "createdAt": 1,
+
+def test_americano_registrations(client):
+    sami, sc = player_client(client, name="Sami Ben Ali", category="P250+")
+    low, lc = player_client(client, name="Low Level", category="P50-")
+    others = [mkplayer(client, name=f"Joueur {i}", category="P250-") for i in range(6)]
+    # niveau: 4 niveaux au plus
+    bad = client.post("/americanos", json={"name": "X", "level_min": "P100-", "level_max": "P500+"})
+    assert bad.status_code == 422
+    a = client.post("/americanos", json={"name": "Americano du samedi", "start": "2030-06-01T16:00:00Z", "club": "Gammarth Padel", "courts": 2,
+                                         "level_min": "P250-", "level_max": "P500+", "player_ids": [o["id"] for o in others], "guests": ["Karim"]}).json()
+    assert (a["count"], a["min_players"], a["max_players"], a["confirmed"], a["level"]) == (7, 8, 8, False, "P250- à P500+")
+    # annonce: Sami (bon niveau, compte) est prévenu; le joueur trop faible ne voit rien
+    assert any(n["title"].startswith("Nouvel americano") for n in sc.get("/me/notifications").json()["items"])
+    assert lc.get("/me/americanos").json() == []
+    [mine] = sc.get("/me/americanos").json()
+    assert mine["my_status"] is None and mine["join_path"] is None
+    # demande depuis « Quoi de neuf », le coach la voit et la valide: confirmé à 8
+    assert sc.post(f"/me/americanos/{a['id']}/request").json()["status"] == "demande"
+    [req] = client.get("/americano-requests").json()
+    assert req["name"] == "Sami Ben Ali"
+    assert lc.post(f"/me/americanos/{a['id']}/request").status_code == 409  # niveau
+    done = client.post(f"/americanos/{a['id']}/entries/{req['id']}/accept").json()
+    assert done["count"] == 8 and done["confirmed"] is True
+    titles = [n["title"] for n in sc.get("/me/notifications").json()["items"]]
+    assert any(t.startswith("Votre place est validée") for t in titles) and any(t.startswith("Americano confirmé") for t in titles)
+    # complet: plus personne par le lien
+    token = a["join_path"].split("/")[-1]
+    anon = TestClient(app)
+    pub = anon.get(f"/public/americano/{token}").json()
+    assert pub["count"] == 8 and pub["signup_path"].startswith("/inscription/") and "Sami" in pub["players"]
+    r = anon.post("/auth/signup", json={"accept_terms": True, "name": "Nouveau Joueur", "phone": "20 444 556", "email": "new@x.tn", "password": "secret1", "category": "P500-"})
+    nc = login_as(TestClient(app), r.json()["token"])
+    assert nc.post(f"/me/americano/{token}/join").status_code == 409
+    client.put(f"/americanos/{a['id']}", json={"name": "Americano du samedi", "start": "2030-06-01T16:00:00Z", "courts": 3,
+                                               "level_min": "P250-", "level_max": "P500+"})
+    # lien: un nouveau joueur rejoint directement et devient l'un des joueurs du coach
+    assert nc.get(f"/me/americano/{token}").json()["my_status"] is None
+    assert nc.post(f"/me/americano/{token}/join").json()["status"] == "confirme"
+    assert nc.get(f"/me/americano/{token}").json()["my_status"] == "confirme"
+    assert "Nouveau Joueur" in [p["name"] for p in client.get("/players").json()]
+    assert len(nc.get("/me/americanos").json()) == 1
+    # le joueur se retire; un autre coach ne voit ni ne modifie rien
+    assert sc.delete(f"/me/americanos/{a['id']}/entry").json() == {"ok": True}
+    assert client.get(f"/americanos/{a['id']}").json()["count"] == 8
+    other = register("autre@b.tn")
+    assert other.get("/americanos").json() == [] and other.get(f"/americanos/{a['id']}").status_code == 404
+    # tournoi lancé: enregistré tel quel, plus d'inscription
+    t = {"id": a["id"], "name": "Americano du samedi", "date": "2030-06-01", "pointsPerMatch": 24, "courts": 1, "createdAt": 1,
          "players": [{"id": f"p{i}", "name": f"Joueur {i}"} for i in range(4)],
          "rounds": [{"matches": [{"court": 1, "a": ["p0", "p1"], "b": ["p2", "p3"], "sa": 14, "sb": 10}], "rest": []}]}
-    assert client.get("/americanos").json() == []
-    assert client.put("/americanos/abc123", json=t).json() == {"ok": True}
-    assert client.put("/americanos/abc123", json={**t, "name": "Renommé"}).json() == {"ok": True}
-    assert client.get("/americanos").json() == [{**t, "name": "Renommé"}]
-    # invalides: moins de 4 joueurs, joueur inconnu dans un match, identifiant différent
-    assert client.put("/americanos/abc123", json={**t, "players": t["players"][:3]}).status_code == 422
-    bad = {**t, "rounds": [{"matches": [{"court": 1, "a": ["p0", "zz"], "b": ["p2", "p3"]}], "rest": []}]}
-    assert client.put("/americanos/abc123", json=bad).status_code == 422
-    assert client.put("/americanos/other", json=t).status_code == 422
-    # un autre coach ne voit ni ne modifie le tournoi
-    other = register("autre@b.tn")
-    assert other.get("/americanos").json() == []
-    assert other.put("/americanos/abc123", json=t).status_code == 404
-    other.delete("/americanos/abc123")
-    assert len(client.get("/americanos").json()) == 1
-    assert client.delete("/americanos/abc123").json() == {"ok": True}
-    assert client.get("/americanos").json() == []
+    assert client.put(f"/americanos/{a['id']}/play", json={**t, "players": t["players"][:3]}).status_code == 422
+    assert client.put(f"/americanos/{a['id']}/play", json=t).json() == {"ok": True}
+    assert client.get(f"/americanos/{a['id']}").json()["data"] == t
+    assert sc.post(f"/me/americanos/{a['id']}/request").status_code == 409
+    # annulation puis suppression
+    assert client.post(f"/americanos/{a['id']}/cancel").json()["cancelled"] is True
+    assert client.delete(f"/americanos/{a['id']}").json() == {"ok": True} and client.get("/americanos").json() == []
+
+
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+
+
+def _fixture(name):
+    with open(os.path.join(FIXTURES, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_ftt_parsers():
+    from app.services import ftt
+    items = ftt.parse_tournaments(_fixture("ftt_tournois.html"))
+    assert [(t["start"], t["end"]) for t in items] == [("2026-11-21", "2026-11-29"), ("2026-11-20", "2026-11-22"), ("2026-11-20", "2026-11-22")]
+    assert items[0]["name"] == "37ème Etape FTT - Stars Padel Club" and items[0]["club"] == "Stars Padel Club"
+    assert items[0]["url"] == "https://fttlp.com/tournoi/37eme-etape-ftt-stars-padel-club"
+    assert items[1]["name"] == "P25H & P25F & P25Mixte - Treffel Padel Club"
+    rows = ftt.parse_ranking(_fixture("ftt_licences_hommes.html"))
+    me = next(r for r in rows if r["licence"] == "ELM1132Q")
+    assert me == {"name": "ELLOUMI Mehdi", "licence": "ELM1132Q", "rank": 1, "points": 12000}
+
+
+def _fake_ftt(monkeypatch, pages):
+    from app.services import ftt
+    calls = []
+
+    def fetch(path, params=None):
+        calls.append((path, params))
+        return pages.get(path)
+    monkeypatch.setattr(ftt, "fetch", fetch)
+    monkeypatch.setattr(ftt, "today", lambda: "2026-11-19")  # dates des pages enregistrées
+    return calls
+
+
+def test_me_ftt(client, monkeypatch):
+    calls = _fake_ftt(monkeypatch, {"/tournois": _fixture("ftt_tournois.html"), "/licences/hommes": _fixture("ftt_licences_hommes.html")})
+    _, pc = player_client(client)
+    r = pc.get("/me/ftt").json()
+    assert r["licence"] is None and r["ranking"] is None
+    assert len(r["next_tournaments"]) == 3 and r["next_tournaments"][0]["start"] == "2026-11-20"
+    assert pc.put("/me/ftt", json={"licence": "x y!"}).status_code == 422
+    r = pc.put("/me/ftt", json={"licence": " elm1132q "}).json()
+    assert r["licence"] == "ELM1132Q"
+    assert r["ranking"] == {"name": "ELLOUMI Mehdi", "licence": "ELM1132Q", "rank": 1, "points": 12000}
+    assert ("/licences/hommes", {"search": "ELM1132Q", "show": 20, "page": 1}) in calls
+    n = len(calls)
+    pc.get("/me/ftt")  # tout vient du cache
+    assert len(calls) == n
+    # site indisponible: rien ne casse
+    monkeypatch.setattr("app.services.ftt.fetch", lambda path, params=None: None)
+    assert pc.put("/me/ftt", json={"licence": "ABC123"}).json()["ranking"] is None
+    assert len(pc.get("/me/ftt").json()["next_tournaments"]) == 3
+
+
+def test_ftt_new_tournament_notification(client, monkeypatch):
+    from app.services import ftt
+    page = _fixture("ftt_tournois.html")
+    pages = {"/tournois": page.replace("37eme-etape-ftt-stars-padel-club", "autre-tournoi").replace("37ème Etape FTT - Stars Padel Club ", "Autre")}
+    _fake_ftt(monkeypatch, pages)
+    _, pc = player_client(client)
+    with TestSession() as db:
+        assert ftt.check_new(db) == 0  # premier passage: tournois retenus, aucune notification
+        pages["/tournois"] = page
+        assert ftt.check_new(db) == 1
+        assert ftt.check_new(db) == 0
+    items = [n for n in pc.get("/me/notifications").json()["items"] if n["kind"] == "ftt"]
+    assert len(items) == 1
+    assert items[0]["body"] == "Nouveau tournoi FTT : 37ème Etape FTT - Stars Padel Club, du 21/11/2026 au 29/11/2026 à Stars Padel Club."
+
+
+# --- Lien d'invitation d'une séance (/seance/<jeton>) et « Nouveau joueur » ---------------
+
+def test_session_share_link_lets_an_outside_player_book(client, monkeypatch):
+    import app.notify as notify_mod
+    mails = []
+    monkeypatch.setattr(notify_mod, "send_email", lambda to, subject, body: mails.append((to, subject, body)) or True)
+    open_week(client, auto_confirm=False)
+    host = mkplayer(client, name="Host Karim", category="P100")
+    start = (datetime.now(timezone.utc) + timedelta(hours=48)).replace(minute=0, second=0, microsecond=0)
+    s = client.post("/sessions", json={"start": start.isoformat(), "kind": "duo", "player_ids": [host["id"]], "price_millimes": 40000}).json()[0]
+    r = client.post(f"/sessions/{s['id']}/share-link")
+    assert r.status_code == 200 and r.json()["path"].startswith("/seance/")
+    token = r.json()["path"].split("/")[2]
+    assert client.post(f"/sessions/{s['id']}/share-link").json()["path"] == f"/seance/{token}"  # même lien
+    # un autre coach ne peut pas créer de lien pour cette séance
+    other = register("c@d.tn")
+    assert other.post(f"/sessions/{s['id']}/share-link").status_code == 404
+    # joueur d'un autre coach (compte, pas de fiche chez ce coach)
+    _, pc = player_client(other, name="Nadia Ben Ali", phone="20333333", category="P100")
+    anon = TestClient(app)
+    pub = anon.get(f"/public/session-link/{token}").json()
+    assert pub["coach_name"] == "Coach Test" and pub["kind"] == "duo" and pub["spots_left"] == 1 and pub["state"] == "ouverte"
+    assert pub["players"] == [{"first_name": "Host", "category": "P100-"}] and "session_id" not in pub
+    assert anon.get("/public/session-link/nope").status_code == 404
+    mine = pc.get(f"/me/session-link/{token}").json()
+    assert mine["session_id"] == s["id"] and mine["price_millimes"] == 40000 and mine["already_in"] is False
+    b = pc.post("/me/book", json={"session_id": mine["session_id"]})
+    assert b.status_code == 201 and b.json()["status"] == "en_attente"
+    req = client.get("/booking/requests").json()
+    assert [(x["name"], x["join"], x["new_player"]) for x in req] == [("Nadia Ben Ali", True, True)]
+    assert any(sub == "Nouveau joueur : demande de Nadia Ben Ali" and "nouveau joueur" in body for _, sub, body in mails)
+    assert pc.post("/me/book", json={"session_id": s["id"]}).status_code == 409  # déjà demandé
+    assert anon.get(f"/public/session-link/{token}").json()["spots_left"] == 0
+
+
+def test_new_player_flag_only_on_first_contact(client):
+    open_week(client, auto_confirm=False)
+    host = mkplayer(client, name="Host")
+    s1 = open_duo(client, host)
+    s2 = open_duo(client, host, hours=72)
+    _, pc = player_client(client, name="Joiner", phone="20111111")
+    assert pc.post("/me/book", json={"session_id": s1["id"]}).status_code == 201
+    assert pc.post("/me/book", json={"session_id": s2["id"]}).status_code == 201
+    flags = sorted((x["start"], x["new_player"]) for x in client.get("/booking/requests").json())
+    assert [f for _, f in flags] == [True, False]  # la première demande seulement

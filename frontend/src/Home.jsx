@@ -6,7 +6,7 @@ import DonePanel, { ToRate } from "./DonePanel.jsx";
 import Icon from "./Icon.jsx";
 import { guideHidden, guideSteps, hideGuide } from "./guide.js";
 import { sessionStatus } from "./sessionActions.js";
-import { Avatar, AvatarStack, BarChart, byWeek, ContactLinks, COURT_STATUS, InstallCard, KIND, Loading, PlayerTag, PlayerTags, Where } from "./ui.jsx";
+import { Avatar, AvatarStack, BarChart, byWeek, ContactLinks, COURT_STATUS, InstallCard, KIND, Loading, PushCard, PlayerTag, PlayerTags, Where } from "./ui.jsx";
 
 const TZ = "Africa/Tunis";
 const ymd = (d) => d.toLocaleDateString("fr-CA", { timeZone: TZ });
@@ -169,6 +169,7 @@ export default function Home({ go, openPlayer, summary }) {
       {/* guide affiché seulement quand tout est chargé: sinon il apparaît puis disparaît */}
       {settings && playersLoaded && sessions && <Onboarding settings={settings} players={players} sessions={sessions} go={go} />}
       <InstallCard />
+      <PushCard />
 
       {/* La prochaine séance d'abord (en vert quand elle est en cours), avec ses actions */}
       {focus && (() => {

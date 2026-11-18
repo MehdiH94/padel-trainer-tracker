@@ -8,8 +8,10 @@ import { Planning } from "./PlayerPlanning.jsx";
 import { Credits, Progression } from "./PlayerProgress.jsx";
 import { DateBlock, KindPill, statusText, TZ } from "./PlayerShared.jsx";
 import { VerifyBanner } from "./VerifyEmail.jsx";
+import { FttCard } from "./PlayerFtt.jsx";
+import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
-import { Avatar, CategoryBadge, InstallCard, Loading, OfflineBar, PushToggle, reduction } from "./ui.jsx";
+import { Avatar, CategoryBadge, InstallCard, Loading, OfflineBar, PushCard, PushToggle, reduction } from "./ui.jsx";
 
 // ---------------------------------------------------------------- Accueil
 // Promotion d'un coach: ouvre la réservation sur ce coach et ce jour
@@ -183,8 +185,10 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       )}
       <button className="cta" onClick={() => go("book")}><Icon name="calendar" size={20} /> Réserver une séance <Icon name="chevR" size={18} /></button>
       <InstallCard />
+      <PushCard />
 
       {!nothing && <h2 className="accent-h"><Icon name="sparkles" size={16} /> Quoi de neuf</h2>}
+      <AmericanoNews />
       {counters.map((s) => <ProposalCard key={s.booking_id} s={s} reload={reload} />)}
       {proposals.map((p) => (
         <div className="card proposal" key={p.id}>
@@ -229,6 +233,7 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
           ))}
         </div>
       )}
+      <FttCard heading={nothing} />
       {/* Version bêta: rappels et confirmations uniquement par e-mail */}
     </>
   );

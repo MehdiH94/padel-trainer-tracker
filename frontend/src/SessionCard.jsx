@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { hhmm, tnd, toDate } from "./api.js";
+import { api, hhmm, tnd, toDate } from "./api.js";
+import { Modal, toast, toastError } from "./feedback.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import MessagePlayers from "./MessagePlayers.jsx";
 import Icon from "./Icon.jsx";
@@ -8,6 +9,7 @@ import { AvatarStack, COURT_STATUS, KIND, PlayerTags, STATUS, Where } from "./ui
 export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPrepare, onChanged }) {
   const [inviting, setInviting] = useState(false);
   const [writing, setWriting] = useState(false); // message aux inscrits (séance incomplète)
+  const [shareUrl, setShareUrl] = useState(""); // lien d'invitation affiché si la copie automatique échoue
   const short = s.status === "prevue" && s.player_ids.length < s.min_players; // pas encore assez de joueurs
   // Séance à deux ou en groupe pas encore pleine: le coach peut la compléter en un clic (joueurs compatibles)
   const upcoming = new Date(s.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(s.start) ? s.start : s.start + "Z") > new Date();
@@ -73,6 +75,19 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
           <Icon name="message" size={15} /> Écrire aux inscrits{short ? " (pas assez de joueurs)" : ""}
         </button>
       )}
+      {canInvite && (
+        <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => shareLink(s, setShareUrl, onChanged)}>
+          <Icon name="link" size={15} /> Copier le lien d'invitation
+        </button>
+      )}
+      {shareUrl && (
+        <Modal onClose={() => setShareUrl("")} label="Lien d'invitation">
+          <b className="sheet-title">Lien d'invitation</b>
+          <p className="small-p">Envoyez ce lien au joueur : il verra la séance et pourra demander à la rejoindre, même s'il n'est pas encore dans votre liste.</p>
+          <div className="linkbox"><input readOnly value={shareUrl} onFocus={(e) => e.target.select()} aria-label="Lien d'invitation" />
+            <button className="small" onClick={() => navigator.clipboard?.writeText(shareUrl).then(() => toast("Lien copié : envoyez-le au joueur"), () => {})}><Icon name="copy" size={15} /> Copier</button></div>
+        </Modal>
+      )}
       {writing && <MessagePlayers sessionId={s.id} onClose={() => setWriting(false)} onDone={() => { setWriting(false); onChanged?.(); }} />}
       {inviting && <InvitePlayers sessionId={s.id} onClose={() => setInviting(false)} onDone={() => { setInviting(false); onChanged?.(); }} />}
       {/* plus de bouton « Effectuée »: la séance passe effectuée toute seule à la fin; une séance passée peut être annulée si elle n'a pas eu lieu */}
@@ -84,4 +99,21 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
       )}
     </div>
   );
+}
+
+// Lien /seance/<jeton>: la séance s'ouvre aux demandes; copié dans le presse-papiers, sinon affiché dans une fenêtre
+async function shareLink(s, show, onChanged) {
+  try {
+    const { path } = await api(`/sessions/${s.id}/share-link`, { method: "POST" });
+    const url = location.origin + path;
+    if (!s.open) onChanged?.();
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Lien copié : envoyez-le au joueur");
+    } catch {
+      show(url);
+    }
+  } catch (x) {
+    toastError(x);
+  }
 }
