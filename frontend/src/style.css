@@ -992,7 +992,7 @@ button.saved { background: var(--green); border-color: var(--green); color: #fff
 .am-chips { margin-bottom: 12px; }
 .am-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--brand-l); color: var(--brand-d); border-radius: 99px; padding: 3px 4px 3px 11px; font-size: .88rem; font-weight: 600; }
 .am-chip button { min-height: 26px; width: 26px; padding: 0; border-radius: 50%; background: transparent; color: inherit; }
-.am-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 6px; max-height: 300px; overflow: auto; }
+.am-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin-top: 6px; max-height: 300px; overflow: auto; }
 .am-pick { justify-content: flex-start; background: var(--soft); color: var(--txt); font-weight: 500; padding: 6px 10px; border: 1.5px solid transparent; text-align: left; }
 .am-pick .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-pick:hover { background: var(--soft); border-color: var(--brand-ring); }
