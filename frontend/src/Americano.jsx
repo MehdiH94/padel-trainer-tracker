@@ -213,7 +213,7 @@ function NewTournament({ go }) {
               const on = players.some((x) => x.player_id === pl.id);
               return (
                 <button type="button" key={pl.id} className={"am-pick" + (on ? " on" : "")} aria-pressed={on} onClick={() => toggle(pl)}>
-                  <Avatar name={pl.name} size={28} /><span>{pl.name}</span>{on && <Icon name="check" size={16} />}
+                  <Avatar name={pl.name} size={28} /><span className="am-pick-name">{pl.name}</span>{on && <Icon name="check" size={16} />}
                 </button>
               );
             })}
@@ -287,12 +287,12 @@ function Tournament({ t, go }) {
   };
   return (
     <>
-      <div className="row">
-        <Back onClick={() => go("americano")} />
-        <button className="small sec iconbtn" aria-label="Options du tournoi" onClick={() => setMenu(true)}><Icon name="sliders" size={16} /></button>
-      </div>
+      <Back onClick={() => go("americano")} />
       <h1 style={{ marginTop: 10, marginBottom: 2 }}>{t.name}</h1>
-      <p className="mut small-p" style={{ marginTop: 0 }}>{fmtDate(t.date)} · {plural(t.players.length, "joueur")} · {plural(courtsInPlay(t), "terrain")} · matchs en {t.pointsPerMatch} points</p>
+      <div className="row am-sub">
+        <p className="mut small-p">{fmtDate(t.date)} · {plural(t.players.length, "joueur")} · {plural(courtsInPlay(t), "terrain")} · matchs en {t.pointsPerMatch} points</p>
+        <button className="small sec" onClick={() => setMenu(true)}><Icon name="sliders" size={15} /> Options</button>
+      </div>
       <div className="seg" role="tablist" aria-label="Affichage" style={{ margin: "10px 0 14px" }}>
         <button role="tab" aria-selected={tab === "matches"} className={tab === "matches" ? "on" : ""} onClick={() => setTab("matches")}><Icon name="ball" size={15} /> Matchs</button>
         <button role="tab" aria-selected={tab === "ranking"} className={tab === "ranking" ? "on" : ""} onClick={() => setTab("ranking")}><Icon name="trophy" size={15} /> Classement</button>

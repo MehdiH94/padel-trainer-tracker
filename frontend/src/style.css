@@ -994,7 +994,7 @@ button.saved { background: var(--green); border-color: var(--green); color: #fff
 .am-chip button { min-height: 26px; width: 26px; padding: 0; border-radius: 50%; background: transparent; color: inherit; }
 .am-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 6px; max-height: 300px; overflow: auto; }
 .am-pick { justify-content: flex-start; background: var(--soft); color: var(--txt); font-weight: 500; padding: 6px 10px; border: 1.5px solid transparent; text-align: left; }
-.am-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-pick .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-pick:hover { background: var(--soft); border-color: var(--brand-ring); }
 .am-pick.on { background: var(--brand-xl); border-color: var(--brand); color: var(--brand-d); font-weight: 700; }
 .am-add { display: flex; gap: 6px; }
@@ -1058,3 +1058,4 @@ button.saved { background: var(--green); border-color: var(--green); color: #fff
 .am-menu { display: grid; gap: 6px; margin-top: 8px; }
 .am-menu button { justify-content: flex-start; }
 .am-menu button.danger { background: var(--red-l); color: var(--red); }
+.am-sub { gap: 8px; align-items: center; } .am-sub p { margin: 0; min-width: 0; } .am-sub button { flex: none; }
