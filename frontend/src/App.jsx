@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Courts from "./Courts.jsx";
 import Admin from "./Admin.jsx";
+import Americano from "./Americano.jsx";
 import Replace from "./Replace.jsx";
 import Signup from "./Signup.jsx";
 import Exercises from "./Exercises.jsx";
@@ -107,7 +108,7 @@ const TABS = [
   ["players", "users", "Joueurs", Players],
   ["finance", "wallet", "Finance", Finance],
 ];
-const PAGES = { admin: Admin, courts: Courts, settings: Settings, exercises: Exercises, session: SessionPlan };
+const PAGES = { admin: Admin, americano: Americano, courts: Courts, settings: Settings, exercises: Exercises, session: SessionPlan };
 
 function CoachApp() {
   const [[tab = "home", sub], go] = useRoute("home");
@@ -152,7 +153,7 @@ function CoachApp() {
   const Page = PAGES[tab] ?? TABS.find((t) => t[0] === tab)?.[3] ?? Home;
   const playerId = tab === "players" && sub ? +sub : null;
   const openPlayer = (id) => go(`players/${id}`);
-  const navOn = ["courts", "exercises", "session"].includes(tab) ? "planning" : tab; // pages ouvertes depuis le planning
+  const navOn = ["courts", "exercises", "session", "americano"].includes(tab) ? "planning" : tab; // pages ouvertes depuis le planning
   const alerts = summary.pending + summary.to_notify; // ce qui attend une action du coach
   return (
     <>

@@ -1,6 +1,6 @@
 // Pages publiques (sans connexion): page d'accueil du site, annuaire des coachs, page d'un coach, nouveau mot de passe.
 import { useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, getToken } from "./api.js";
 import Icon from "./Icon.jsx";
 import { PageLinks } from "./Pages.jsx";
 
@@ -41,7 +41,7 @@ function Shell({ children }) {
       <div className="page">
         <div className="page-top">
           <a href="/" className="page-brand"><img src="/logo.svg" alt="" width="28" height="28" /> Padel Boost</a>
-          <a className="btnlink small" href="/connexion">Se connecter</a>
+          {getToken() ? <a className="btnlink small" href="/">Mon espace</a> : <a className="btnlink small" href="/connexion">Se connecter</a>}
         </div>
         {children}
         <PageLinks />
@@ -164,7 +164,7 @@ export function CoachPublic({ id }) {
       <CoachVideo c={c} />
       <div className="land-cta">
         <a className="btnlink big" href={c.join_path}>Réserver avec {c.name.split(" ")[0]}</a>
-        <a className="link" href="/connexion">J'ai déjà un compte</a>
+        {!getToken() && <a className="link" href="/connexion">J'ai déjà un compte</a>}
       </div>
       {c.reviews.length > 0 && <><h2>Avis des joueurs</h2><ReviewList reviews={c.reviews} /></>}
     </Shell>

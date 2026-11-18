@@ -70,7 +70,8 @@ def delete_coach(db: Session, coach: Coach) -> None:
     for table in (Payment, CreditTx, Booking, ReminderLog, Proposal, SessionReminder):  # restes liés à ses séances
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.execute(delete(Attendance).where(Attendance.session_id.in_(sessions)))
-    for table in (Promotion, CourtBooking, HappyHour, Availability, TimeOff, Exercise, TrainingSession, Club):
+    from ..models import Americano
+    for table in (Promotion, CourtBooking, HappyHour, Availability, TimeOff, Exercise, TrainingSession, Club, Americano):
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.delete(coach)
     db.flush()

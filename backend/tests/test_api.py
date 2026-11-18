@@ -2933,3 +2933,26 @@ def test_push_subscription(client):
     for bad in ("http://fcm.googleapis.com/x", "https://169.254.169.254/latest", "https://fcm.googleapis.com.evil.tn/x", "https://evilpush.apple.com/x"):
         assert pc.post("/push/subscribe", json={**sub, "endpoint": bad}).status_code == 422  # jamais un autre serveur
     assert TestClient(app).post("/push/unsubscribe", json={"endpoint": sub["endpoint"]}).json() == {"ok": True}
+
+
+def test_americano(client):
+    t = {"id": "abc123", "name": "Americano du samedi", "date": "2026-11-21", "pointsPerMatch": 24, "courts": 1, "createdAt": 1,
+         "players": [{"id": f"p{i}", "name": f"Joueur {i}"} for i in range(4)],
+         "rounds": [{"matches": [{"court": 1, "a": ["p0", "p1"], "b": ["p2", "p3"], "sa": 14, "sb": 10}], "rest": []}]}
+    assert client.get("/americanos").json() == []
+    assert client.put("/americanos/abc123", json=t).json() == {"ok": True}
+    assert client.put("/americanos/abc123", json={**t, "name": "Renommé"}).json() == {"ok": True}
+    assert client.get("/americanos").json() == [{**t, "name": "Renommé"}]
+    # invalides: moins de 4 joueurs, joueur inconnu dans un match, identifiant différent
+    assert client.put("/americanos/abc123", json={**t, "players": t["players"][:3]}).status_code == 422
+    bad = {**t, "rounds": [{"matches": [{"court": 1, "a": ["p0", "zz"], "b": ["p2", "p3"]}], "rest": []}]}
+    assert client.put("/americanos/abc123", json=bad).status_code == 422
+    assert client.put("/americanos/other", json=t).status_code == 422
+    # un autre coach ne voit ni ne modifie le tournoi
+    other = register("autre@b.tn")
+    assert other.get("/americanos").json() == []
+    assert other.put("/americanos/abc123", json=t).status_code == 404
+    other.delete("/americanos/abc123")
+    assert len(client.get("/americanos").json()) == 1
+    assert client.delete("/americanos/abc123").json() == {"ok": True}
+    assert client.get("/americanos").json() == []

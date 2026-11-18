@@ -460,3 +460,14 @@ class AppSetting(Base):
     __tablename__ = "app_settings"
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
+
+
+class Americano(Base):
+    """Tournoi Americano organisé par un coach. Le tournoi entier (joueurs, tours, scores) est gardé tel que l'écran
+    le construit, en JSON: les tours sont générés et les classements calculés dans le téléphone."""
+
+    __tablename__ = "americanos"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # identifiant choisi par le téléphone (hors ligne)
+    coach_id: Mapped[int] = mapped_column(ForeignKey("coaches.id"), index=True)
+    data: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
