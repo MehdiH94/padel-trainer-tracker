@@ -146,6 +146,41 @@ def ranking(db: Session, licence: str, gender: str) -> dict | None:
     return item
 
 
+def _words(name: str) -> list[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFD", name or "").encode("ascii", "ignore").decode().lower()
+    return [w for w in re.split(r"[^a-z]+", t) if w]
+
+
+def find_by_name(db: Session, name: str, gender: str) -> dict | None:
+    """Classement retrouvé d'après le nom du joueur (sans n° de licence): une recherche par mot du nom sur le site,
+    puis un seul joueur dont le nom a exactement les mêmes mots (ordre, accents et majuscules ignorés).
+    Aucun ou plusieurs candidats: None (le joueur entre alors son n° de licence). Cache de 12 h par nom."""
+    words = _words(name)
+    if len(words) < 2:
+        return None
+    key = f"ftt_name_{gender}_{'-'.join(sorted(words))}"[:60]
+    cached = _load(db, key)
+    if _fresh(cached, RANKING_TTL):
+        return cached["item"]
+    found, ok = {}, False
+    for w in sorted(set(words), key=len, reverse=True)[:2]:  # les deux mots les plus longs (souvent le nom de famille)
+        if len(w) < 3:
+            continue
+        page = fetch("/licences/" + ("femmes" if gender == "F" else "hommes"), {"search": w, "show": 100, "page": 1})
+        if page is None:
+            continue
+        ok = True
+        for r in parse_ranking(page):
+            if sorted(_words(r["name"])) == sorted(words):
+                found[r["licence"]] = r
+    if not ok:
+        return cached["item"] if cached else None
+    item = next(iter(found.values())) if len(found) == 1 else None
+    _save(db, key, {"at": datetime.now(timezone.utc).isoformat(), "item": item})
+    return item
+
+
 # --- Nouveaux tournois: notification ------------------------------------
 
 def check_new(db: Session) -> int:

@@ -167,7 +167,9 @@ export function Help() {
           <div className="demo-grid">
             {items.map(([file, title, steps]) => (
               <figure key={file} className="demo card">
-                <video src={`/demos/${file}.mp4`} poster={`/demos/${file}.jpg`} controls playsInline muted preload="none" />
+                <video src={`/demos/${file}.mp4?v=2`} poster={`/demos/${file}.jpg`} controls playsInline preload="none">
+                  <track kind="subtitles" src={`/demos/${file}.vtt?v=2`} srcLang="fr" label="Français" default />
+                </video>
                 <figcaption>
                   <b>{title}</b>
                   <ol>{steps.map((s) => <li key={s}>{s}</li>)}</ol>

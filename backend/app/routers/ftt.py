@@ -16,8 +16,10 @@ router = APIRouter(prefix="/me", tags=["joueur"])
 def ftt_info(player: Player = Depends(current_player), db: Session = Depends(get_db)):
     acc = account_of(db, player)
     licence = acc.ftt_licence
-    return {"next_tournaments": ftt.upcoming(db), "licence": licence,
-            "ranking": ftt.ranking(db, licence, acc.gender) if licence else None}
+    # sans n° de licence: retrouvé d'après son nom quand un seul joueur du classement porte exactement ce nom
+    found = None if licence else ftt.find_by_name(db, acc.name, acc.gender)
+    return {"next_tournaments": ftt.upcoming(db), "licence": licence, "auto": found is not None,
+            "ranking": ftt.ranking(db, licence, acc.gender) if licence else found}
 
 
 class LicenceIn(BaseModel):

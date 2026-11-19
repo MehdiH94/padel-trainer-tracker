@@ -9,36 +9,33 @@ const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { d
 const range = (t) => (t.start === t.end ? `Le ${day(t.start)}` : `Du ${day(t.start)} au ${day(t.end)}`);
 
 function Ranking({ data, onSaved }) {
-  const [edit, setEdit] = useState(!data.licence);
+  const [edit, setEdit] = useState(false);
   const [value, setValue] = useState(data.licence ?? "");
   const [busy, setBusy] = useState(false);
   const save = (e) => {
     e.preventDefault();
     setBusy(true);
     api("/me/ftt", { method: "PUT", body: { licence: value } })
-      .then((r) => { onSaved(r); setEdit(!r.licence); if (r.licence) toast("Licence enregistrée"); })
+      .then((r) => { onSaved(r); setEdit(false); if (r.licence) toast("Licence enregistrée"); })
       .catch(toastError).finally(() => setBusy(false));
   };
-  if (edit) {
+  const r = data.ranking;
+  if (edit || !r) {
     return (
-      <form onSubmit={save} style={{ marginTop: 10 }}>
-        <label className="mut small-p" htmlFor="ftt-licence"><Icon name="trophy" size={13} /> Mon classement FTT : entrez votre n° de licence</label>
-        <div className="row g10" style={{ marginTop: 4 }}>
+      <form onSubmit={save} className="ftt-licence">
+        <label className="mut small-p" htmlFor="ftt-licence">{data.licence && !r ? `Licence ${data.licence} introuvable. ` : ""}Votre classement FTT : n° de licence</label>
+        <div className="row g10">
           <input id="ftt-licence" value={value} onChange={(e) => setValue(e.target.value)} placeholder="ex. ELM1132Q" autoCapitalize="characters" style={{ margin: 0, flex: 1 }} />
           <button className="small" disabled={busy || !value.trim()}>OK</button>
         </div>
       </form>
     );
   }
-  const r = data.ranking;
   return (
-    <div className="row" style={{ marginTop: 10 }}>
-      <span className="small-p">
-        <Icon name="trophy" size={14} />{" "}
-        {r ? <><b>{r.rank != null ? `${r.rank}${r.rank === 1 ? "er" : "e"}` : "Non classé"}</b>{r.points != null && <> · {r.points} points</>} <span className="mut">· licence {r.licence}</span></>
-          : <span className="mut">Licence {data.licence} introuvable dans le classement FTT</span>}
-      </span>
-      <button className="small sec iconbtn" aria-label="Modifier le n° de licence" onClick={() => setEdit(true)}><Icon name="edit" size={14} /></button>
+    <div className="ftt-rank">
+      <span className="ftt-rank-n"><small>Rang</small>{r.rank ?? "–"}</span>
+      <span className="ftt-rank-txt"><b>{r.points != null ? `${r.points} points` : "Non classé"}</b><span className="mut small-p">{r.name} · {r.licence}</span></span>
+      <button className="small sec iconbtn" aria-label={data.auto ? "Ce n'est pas moi : entrer mon n° de licence" : "Modifier le n° de licence"} title={data.auto ? "Ce n'est pas vous ?" : "Modifier"} onClick={() => setEdit(true)}><Icon name="edit" size={14} /></button>
     </div>
   );
 }
@@ -51,19 +48,22 @@ export function FttCard({ heading }) {
   return (
     <>
       {heading && <h2 className="accent-h"><Icon name="sparkles" size={16} /> Quoi de neuf</h2>}
-      <div className="card" style={{ marginBottom: 10 }}>
-        {next ? (
-          <>
-            <div className="mut small-p"><Icon name="trophy" size={13} /> Prochain tournoi FTT</div>
-            <div style={{ marginTop: 4 }}><b>{next.name}</b></div>
-            <div className="mut"><Icon name="calendar" size={13} /> {range(next)}{next.club && <> · <Icon name="pin" size={13} /> {next.club}</>}</div>
-            {later.length > 0 && <div className="mut small-p" style={{ marginTop: 4 }}>Puis : {later.map((t) => `${t.name} (${day(t.start)})`).join(" · ")}</div>}
-            <a className="link-p small-p" href={next.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 6 }}>
-              Voir sur fttlp.com <Icon name="link" size={13} />
-            </a>
-          </>
-        ) : null}
-        <Ranking data={data} onSaved={setData} />
+      <div className="feed t-ftt">
+        <span className="feed-ico"><Icon name="ball" size={18} /></span>
+        <div className="feed-body">
+          {next && (
+            <>
+              <span className="mut small-p">Prochain tournoi FTT</span>
+              <a className="feed-title" href={next.url} target="_blank" rel="noopener noreferrer"><b>{next.name}</b> <Icon name="link" size={13} /></a>
+              <div className="feed-chips">
+                <span><Icon name="calendar" size={12} /> {range(next)}</span>
+                {next.club && <span><Icon name="pin" size={12} /> {next.club}</span>}
+              </div>
+              {later.length > 0 && <span className="mut small-p">Puis : {later.map((t) => `${t.club || t.name} (${day(t.start)})`).join(" · ")}</span>}
+            </>
+          )}
+          <Ranking data={data} onSaved={setData} />
+        </div>
       </div>
     </>
   );

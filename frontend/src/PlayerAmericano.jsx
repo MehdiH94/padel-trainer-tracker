@@ -7,6 +7,7 @@ import { FeedbackHost, toast, toastError } from "./feedback.jsx";
 
 const TZ = "Africa/Tunis";
 const fmtWhen = (iso) => iso ? toDate(iso).toLocaleString("fr-FR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "Date à préciser";
+const short = (iso) => iso ? toDate(iso).toLocaleString("fr-FR", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Date à préciser";
 const dur = (m) => (m % 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m / 60}h`);
 
 function Facts({ a }) {
@@ -34,19 +35,26 @@ export function AmericanoNews() {
   };
   if (!list.length) return null;
   return list.map((a) => (
-    <div key={a.id} className="card am-news">
-      <div className="row"><b><Icon name="trophy" size={16} /> Americano · {a.name}</b>{a.my_status === "confirme" && <span className="am-badge done"><Icon name="check" size={12} /> Inscrit</span>}</div>
-      <span className="mut small-p">Organisé par {a.coach.name}</span>
-      <Facts a={a} />
-      {!a.my_status || a.my_status === "refuse" ? (
-        a.my_status === "refuse" ? <span className="mut small-p">Pas de place pour vous cette fois-ci.</span>
-          : <button className="small" disabled={a.count >= a.max_players} onClick={() => act(a, "POST")}>{a.count >= a.max_players ? "Complet" : <><Icon name="send" size={14} /> Demander ma place</>}</button>
-      ) : (
-        <div className="row" style={{ justifyContent: "flex-start", gap: 10 }}>
-          <span className="mut small-p">{a.my_status === "demande" ? "Demande envoyée : en attente du coach." : "Votre place est validée."}</span>
-          <button className="link small-p" onClick={() => act(a, "DELETE")}>{a.my_status === "demande" ? "Annuler ma demande" : "Me retirer"}</button>
+    <div key={a.id} className="feed t-am">
+      <span className="feed-ico"><Icon name="trophy" size={18} /></span>
+      <div className="feed-body">
+        <div className="feed-head"><b>{a.name}</b>{a.my_status === "confirme" && <span className="am-badge done"><Icon name="check" size={12} /> Inscrit</span>}</div>
+        <span className="mut small-p">Americano · {a.coach.name}</span>
+        <div className="feed-chips">
+          <span className="cap1"><Icon name="calendar" size={12} /> {short(a.start)}</span>
+          {a.club && <span><Icon name="pin" size={12} /> {a.club}</span>}
+          <span><Icon name="target" size={12} /> {a.level_min ? a.level : "Libre"}</span>
         </div>
-      )}
+        <div className="feed-meter" aria-label={`${a.count} inscrits sur ${a.max_players}`}><span style={{ width: `${Math.min(100, Math.round(100 * a.count / a.max_players))}%` }} /><small>{a.count}/{a.max_players}</small></div>
+        {!a.my_status ? (
+          <button className="small" disabled={a.count >= a.max_players} onClick={() => act(a, "POST")}>{a.count >= a.max_players ? "Complet" : <><Icon name="send" size={14} /> Demander ma place</>}</button>
+        ) : a.my_status === "refuse" ? <span className="mut small-p">Pas de place cette fois-ci.</span> : (
+          <div className="feed-foot">
+            <span className={a.my_status === "demande" ? "mut small-p" : "small-p am-ok"}>{a.my_status === "demande" ? "En attente du coach" : "Place validée"}</span>
+            <button className="link small-p" onClick={() => act(a, "DELETE")}>{a.my_status === "demande" ? "Annuler" : "Me retirer"}</button>
+          </div>
+        )}
+      </div>
     </div>
   ));
 }

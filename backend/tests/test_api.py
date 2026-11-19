@@ -3047,6 +3047,16 @@ def test_me_ftt(client, monkeypatch):
     assert len(pc.get("/me/ftt").json()["next_tournaments"]) == 3
 
 
+def test_ftt_ranking_found_by_name(client, monkeypatch):
+    _fake_ftt(monkeypatch, {"/tournois": _fixture("ftt_tournois.html"), "/licences/hommes": _fixture("ftt_licences_hommes.html")})
+    _, pc = player_client(client, name="Mehdi Elloumi")  # ordre et majuscules différents du site (« ELLOUMI Mehdi »)
+    r = pc.get("/me/ftt").json()
+    assert r["auto"] is True and r["licence"] is None and r["ranking"]["licence"] == "ELM1132Q" and r["ranking"]["rank"] == 1
+    _, other = player_client(client, name="Inconnu Total")
+    r = other.get("/me/ftt").json()
+    assert r["auto"] is False and r["ranking"] is None  # pas trouvé: il entre son n° de licence
+
+
 def test_ftt_new_tournament_notification(client, monkeypatch):
     from app.services import ftt
     page = _fixture("ftt_tournois.html")
