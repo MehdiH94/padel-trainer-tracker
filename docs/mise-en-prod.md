@@ -1,3 +1,15 @@
+## Mise en prod du 2026-11-21 : site public, avis, americano, notifications, infos FTT
+Ce qui change pour les utilisateurs :
+- Site public : page d'accueil, liste des coachs (photo, club, avis) et page de chaque coach, conditions d'utilisation, FAQ, page Aide avec démos vidéo (voix et sous-titres).
+- Joueurs : avis sur les coachs, liste d'attente des séances complètes, mot de passe oublié, suppression du compte, notifications sur le téléphone (carte « Activer » sur l'accueil), « Quoi de neuf » en couleurs avec les americanos des coachs et les infos de la fédération (prochain tournoi FTT, classement retrouvé par le nom ou le n° de licence).
+- Coachs : photo et vidéo de présentation, Americano (inscriptions par ses joueurs, lien à partager, demandes à confirmer, niveau libre ou fourchette de 4 niveaux, tournoi avec le moteur d'Americano Treffel), lien d'invitation d'une séance, badge « Nouveau joueur », bouton « A ». Packs de crédits retirés (tout est gratuit).
+- Anti-robots à l'inscription (case des conditions, champ piège, limites).
+Tickets inclus : aucun (52bc038..e5cde0e)
+Migrations de données : nouvelles colonnes ajoutées au démarrage (NEW_COLUMNS) et nouvelles tables créées (avis, liste d'attente, notifications du téléphone, réglages internes, americanos et inscrits) ; aucune donnée existante modifiée. Testé sur la sandbox (PostgreSQL).
+Risques et retour arrière : moyen (gros lot). Le site appelle fttlp.com toutes les 6 h (lecture seule, sans bloquer si le site est indisponible). Sauvegarde de la base et retour à 52bc038 gérés par le déployeur ; l'ancien code ignore les nouvelles colonnes et tables. Réglages de prod (.env.prod.example) inchangés : rien à remplir ; APP_URL doit rester l'adresse du site (liens de mot de passe oublié).
+Vérifications : usine tester OK (175 tests backend, build du front) ; sandbox relancée et vérifiée à l'écran ; tests GitHub (e2e compris) non vérifiés depuis le VPS.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-17 : inscription par le lien général du coach sans attente de l'admin
 Ce qui change pour les utilisateurs : un joueur qui crée son compte avec le lien d'inscription général d'un coach (Joueurs › « Mon lien d'inscription ») utilise l'application tout de suite, comme avec le lien personnel ; l'administrateur est toujours prévenu par e-mail et vérifie après coup dans Administration › Inscriptions (il peut encore refuser). Le lien public (« Joueur ? Créer mon compte », sans coach) attend toujours la confirmation de l'administrateur ; la confirmation de l'e-mail reste demandée avant de réserver.
 Tickets inclus : aucun (1dc5ad5)
