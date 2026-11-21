@@ -1,4 +1,4 @@
-"""Inscriptions des joueurs par le lien du coach, confirmées par l'administrateur.
+"""Inscriptions: coachs confirmés par l'administrateur; joueurs validés tout de suite (anti-robots + e-mail).
 
 - Le coach ajoute un élève: un lien d'inscription est créé tout de suite, avec la fiche pré-remplie
   (nom, téléphone, genre, niveau). L'élève complète (et corrige au besoin) puis crée son compte.
@@ -119,16 +119,10 @@ def duplicates(db: Session, p: Player) -> list[dict]:
 
 
 def submitted(db: Session, p: Player, base: str = "") -> None:
-    """Le joueur a fini de remplir sa fiche: inscription à confirmer, l'administrateur est prévenu."""
-    p.signup_status, p.signup_at = "a_valider", datetime.now(timezone.utc)
-    coach_name = _coach_name(db, p.coach_id)
-    level = p.category + (f" (le coach avait indiqué {p.invited_category})" if p.invited_category and p.invited_category != p.category else "")
-    body = letter(None, "Une nouvelle inscription est à confirmer :",
-                  [("Joueur", p.name), ("Téléphone", p.phone), ("E-mail", p.email), ("Niveau", level), ("Coach", coach_name)],
-                  "Vérifiez le niveau et les doublons dans l'administration :",
-                  [("Lien", _admin_link(base))])
-    for to in admin_recipients(db):
-        send_email(to, f"Inscription à confirmer : {p.name}", body)
+    """Le joueur a fini de remplir sa fiche: compte validé tout de suite (anti-robots à l'inscription, puis
+    confirmation de l'e-mail). Plus de confirmation ni de message de l'administrateur, qui peut encore fermer un
+    compte depuis Administration › Joueurs."""
+    p.signup_status, p.signup_at = "validee", datetime.now(timezone.utc)
 
 
 def out(db: Session, p: Player) -> dict:

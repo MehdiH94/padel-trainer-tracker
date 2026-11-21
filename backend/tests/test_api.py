@@ -1327,9 +1327,8 @@ def test_court_calendar_states(client):
 
 # --- Inscription par lien, validation par l'administrateur, portefeuille par coach ---
 
-def test_signup_link_prefilled_and_admin_validation(client, monkeypatch):
+def test_signup_link_prefilled_and_no_admin_validation(client, monkeypatch):
     from app.notify import OUTBOX
-    other = register("other@b.tn")  # coach inscrit avant l'arrivée d'un administrateur: pas de confirmation
     monkeypatch.setenv("ADMIN_EMAILS", "boss@padel.tn")
     OUTBOX.clear()
     # à l'ajout d'un élève, le lien d'inscription pré-rempli est déjà prêt
@@ -1339,22 +1338,12 @@ def test_signup_link_prefilled_and_admin_validation(client, monkeypatch):
     anon = TestClient(app)
     info = anon.get(f"/auth/invite/{token}").json()
     assert (info["player_name"], info["phone"], info["category"]) == ("Sami Ben Ali", "+21622123456", "P250-")
-    # le joueur complète et corrige son niveau
+    # le joueur complète et corrige son niveau: compte validé tout de suite, aucun message à l'administrateur
     anon.post(f"/auth/invite/{token}", json={"accept_terms": True, "email": "sami@x.tn", "password": "secret1", "category": "P500-"})
-    assert any(to == "boss@padel.tn" and "Sami Ben Ali" in body and "P250-" in body for to, _, body in OUTBOX)
-    # doublon chez un autre coach (même téléphone)
-    mkplayer(other, name="Sami B.", phone="+216 22123456")
-    # un coach ordinaire n'a pas accès à l'administration
-    assert client.get("/admin/signups").status_code == 403
-    assert "admin" not in client.get("/booking/summary").json()
+    assert not any(to == "boss@padel.tn" for to, _, _ in OUTBOX)
     boss = register("boss@padel.tn")
-    assert boss.get("/booking/summary").json()["signups"] == 1
-    [s] = boss.get("/admin/signups").json()
-    assert (s["category"], s["invited_category"]) == ("P500-", "P250-")
-    assert s["duplicates"][0]["why"] == ["même téléphone"]
-    r = boss.post(f"/admin/signups/{s['id']}/validate", json={"category": "P250+"}).json()
-    assert (r["status"], r["category"]) == ("validee", "P250+")
-    assert boss.get("/booking/summary").json()["signups"] == 0
+    assert boss.get("/booking/summary").json()["signups"] == 0 and boss.get("/admin/signups").json() == []
+    assert client.get("/admin/signups").status_code == 403  # un coach ordinaire n'a pas accès à l'administration
 
 
 def test_refused_signup_closes_the_account(client, monkeypatch):
@@ -1714,13 +1703,9 @@ def test_public_signup_without_coach_then_books_a_coach(client, monkeypatch):
     r = anon.post("/auth/signup", json={"accept_terms": True, "name": "Nadia Ben Salem", "phone": "20 444 555", "email": "Nadia@x.tn", "password": "secret1", "category": "P250-"})
     assert r.json()["role"] == "player"
     pc = login_as(TestClient(app), r.json()["token"])
-    # plus d'attente: il utilise l'appli tout de suite; l'administrateur est prévenu et vérifie après coup
+    # plus d'attente ni de confirmation de l'administrateur: il utilise l'appli tout de suite
     assert pc.get("/me").status_code == 200 and pc.get("/auth/account").json()["pending"] is False
-    boss = register("boss@padel.tn")
-    [s] = boss.get("/admin/signups").json()
-    assert s["coach_name"].startswith("Sans coach")
-    boss.post(f"/admin/signups/{s['id']}/validate", json={})
-    assert pc.get("/auth/account").json()["pending"] is False
+    assert register("boss@padel.tn").get("/admin/signups").json() == []
     me = pc.get("/me").json()
     assert (me["coach_name"], me["wallets"], pc.get("/me/slots").json(), pc.get("/me/suggestions").json()) == ("", [], [], [])
     assert pc.get("/me/progress").status_code == 200 and pc.get("/me/sessions").status_code == 200
@@ -2228,7 +2213,7 @@ def test_coach_signup_link_profile_and_goals(client):
             "dominant_hand": "gaucher", "side": "deux", "goals": "Progresser techniquement · Gagner un tableau P250", "coach_token": token, "accept_terms": True}
     pc = login_as(TestClient(app), TestClient(app).post("/auth/signup", json=body).json()["token"])
     acc = pc.get("/auth/account").json()
-    assert acc["signup_status"] == "a_valider" and acc["pending"] is False  # l'administrateur vérifie après coup, sans bloquer
+    assert acc["signup_status"] == "validee" and acc["pending"] is False  # validé tout de suite (anti-robots + e-mail)
     assert pc.get("/me").status_code == 200
     mine = next(x for x in client.get("/players").json() if x["name"] == "Nadia Club")
     assert (mine["dominant_hand"], mine["side"], mine["goals"]) == ("gaucher", "deux", "Progresser techniquement · Gagner un tableau P250")

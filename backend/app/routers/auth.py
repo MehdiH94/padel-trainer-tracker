@@ -203,7 +203,7 @@ def invite_accept(token: str, body: InviteAccept, request: Request, db: Session 
     p.terms_accepted_at = datetime.now(timezone.utc)
     p.contact_channel = body.contact_channel or p.contact_channel or "email"  # version bêta: tout par e-mail
     verification.send_link(db, p, body.base)  # DP-002: lien de vérification de l'adresse
-    signups.submitted(db, p, body.base)  # l'administrateur confirme le niveau et l'absence de doublon
+    signups.submitted(db, p, body.base)  # compte validé tout de suite (anti-robots + e-mail)
     db.commit()
     return session_for(p.id, "player")
 
@@ -276,7 +276,7 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
     db.add(p)
     db.flush()
     verification.send_link(db, p, body.base)
-    signups.submitted(db, p, body.base)  # l'administrateur confirme le niveau et l'absence de doublon
+    signups.submitted(db, p, body.base)  # compte validé tout de suite (anti-robots + e-mail)
     db.commit()
     return session_for(p.id, "player")
 

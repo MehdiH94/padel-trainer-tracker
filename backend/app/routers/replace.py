@@ -102,6 +102,6 @@ def signup(token: str, body: SignupIn, db: Session = Depends(get_db)):
     db.flush()
     _take(db, b, p)
     verification.send_link(db, p, body.base)
-    signups.submitted(db, p, body.base)  # l'administrateur confirme le niveau et l'absence de doublon
+    signups.submitted(db, p, body.base)  # compte validé tout de suite (anti-robots + e-mail)
     db.commit()
     return session_for(p.id, "player")

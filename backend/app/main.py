@@ -85,6 +85,8 @@ with engine.begin() as conn:
                 conn.execute(text("UPDATE coaches SET hourly_prices = :oui"), {"oui": True})
             if column == "email_verified_at":  # comptes créés avant la vérification (DP-002): considérés comme vérifiés
                 conn.execute(text("UPDATE players SET email_verified_at = CURRENT_TIMESTAMP WHERE password_hash IS NOT NULL"))
+    # Joueurs: plus de confirmation de l'administrateur (anti-robots + e-mail): ceux encore en attente sont validés
+    conn.execute(text("UPDATE players SET signup_status = 'validee' WHERE signup_status = 'a_valider'"))
     # Notes de 1 à 5 (avant) -> 0 à 100 (note sur 10 au dixième)
     conn.execute(text("UPDATE skill_ratings SET value = score * 20 WHERE value IS NULL"))
     # Classement en demi-tranches: un ancien « P100 » devient « P100- » (bas de la tranche)

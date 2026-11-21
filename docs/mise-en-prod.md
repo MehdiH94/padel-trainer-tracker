@@ -1,3 +1,11 @@
+## Mise en prod du 2026-11-21 (2) : plus de confirmation des joueurs par l'administrateur
+Ce qui change pour les utilisateurs : un joueur qui crée son compte (lien public, lien général ou personnel d'un coach, remplacement) est validé tout de suite ; l'anti-robots à l'inscription et la confirmation de l'e-mail restent. Les administrateurs ne reçoivent plus d'e-mail « Inscription à confirmer » et la page Inscriptions ne liste plus que les coachs à confirmer. L'administrateur peut toujours fermer un compte joueur. Les nouveaux coachs restent à confirmer.
+Tickets inclus : aucun
+Migrations de données : au démarrage, les joueurs encore « à valider » passent « validés » (UPDATE players SET signup_status = 'validee' WHERE signup_status = 'a_valider').
+Risques et retour arrière : faible ; sauvegarde de la base et retour à 13ed1af gérés par le déployeur (l'ancien code accepte le statut « validée »). Réglages de prod inchangés.
+Vérifications : usine tester OK (175 tests backend, build du front) ; sandbox relancée.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-21 : site public, avis, americano, notifications, infos FTT
 Ce qui change pour les utilisateurs :
 - Site public : page d'accueil, liste des coachs (photo, club, avis) et page de chaque coach, conditions d'utilisation, FAQ, page Aide avec démos vidéo (voix et sous-titres).
