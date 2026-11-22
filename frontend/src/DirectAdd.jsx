@@ -1,5 +1,5 @@
 // Le coach inscrit lui-même des joueurs dans sa séance: n'importe lequel de ses joueurs, quel que soit son niveau,
-// sans lui envoyer de proposition ni de message (ils se sont mis d'accord ailleurs). « Compléter la séance »
+// sans proposition à accepter (ils se sont mis d'accord ailleurs); il est simplement prévenu. « Compléter la séance »
 // (prévenir des joueurs de niveau compatible) reste à côté.
 import { useEffect, useState } from "react";
 import { api, peek } from "./api.js";
@@ -24,14 +24,14 @@ export default function DirectAdd({ s, onClose, onDone }) {
     for (const id of chosen) {
       try { await api(`/sessions/${s.id}/players`, { method: "POST", body: { player_id: id } }); done++; } catch (x) { toastError(x); break; }
     }
-    if (done) toast(done > 1 ? `${done} joueurs inscrits` : "Joueur inscrit");
+    if (done) toast(done > 1 ? `${done} joueurs inscrits et prévenus` : "Joueur inscrit et prévenu");
     setBusy(false);
     onDone();
   }
   return (
     <Modal onClose={onClose} label="Inscrire des joueurs">
       <b className="sheet-title">Inscrire des joueurs</b>
-      <p className="mut small-p" style={{ margin: "0 0 8px" }}>N'importe lequel de vos joueurs, quel que soit son niveau. Il est inscrit directement, sans message. {free} place{free > 1 ? "s" : ""} libre{free > 1 ? "s" : ""}.</p>
+      <p className="mut small-p" style={{ margin: "0 0 8px" }}>N'importe lequel de vos joueurs, quel que soit son niveau. Il est inscrit tout de suite et prévenu (appli et e-mail). {free} place{free > 1 ? "s" : ""} libre{free > 1 ? "s" : ""}.</p>
       <div className="searchbox"><Icon name="search" size={16} /><input autoFocus placeholder="Nom ou téléphone…" aria-label="Rechercher un joueur" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="searchlist direct-list">
         {players === null && <div className="skel" style={{ height: 44 }} />}

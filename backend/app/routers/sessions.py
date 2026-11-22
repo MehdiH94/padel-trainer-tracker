@@ -247,7 +247,8 @@ class AddPlayerIn(BaseModel):
 
 @router.post("/{session_id}/players", response_model=SessionOut)
 def add_player(session_id: int, body: AddPlayerIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
-    """Le coach ajoute un joueur à une séance prévue (depuis la fiche du joueur)."""
+    """Le coach ajoute un joueur à une séance prévue (fiche du joueur ou « Inscrire directement »), tous niveaux;
+    le joueur est prévenu (appli, téléphone, e-mail)."""
     s = get_owned_session(db, coach, session_id)
     get_owned_player(db, coach, body.player_id)
     if s.status != "prevue":
@@ -262,6 +263,12 @@ def add_player(session_id: int, body: AddPlayerIn, coach: Coach = Depends(curren
         v = grid_price(coach, s.kind, s.duration_min, vip=True)
         own = v if v is not None and v < s.price_millimes else None
     s.attendances.append(Attendance(player_id=body.player_id, price_millimes=own))
+    db.flush()
+    # le joueur est prévenu (appli, téléphone et e-mail): « tel coach vient de vous ajouter à la séance… »
+    booking_svc.notify(db, [p], f"{coach.name} vous a ajouté à une séance", lambda x: letter(
+        x.name, f"{coach.name} vient de vous ajouter à une séance de padel, {quand(s.start, s.duration_min)} :",
+        booking_svc._details(s, coach), "Elle est dans votre planning. En cas d'empêchement, gérez-la dans l'application.",
+        sign=coach.name), "message")
     db.commit()
     cb = db.scalar(select(CourtBooking).where(CourtBooking.session_id == s.id))
     return to_out(s, cb.status if cb else None, session_payments(db, coach.id), db)

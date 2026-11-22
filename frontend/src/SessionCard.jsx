@@ -10,7 +10,7 @@ import { AvatarStack, COURT_STATUS, KIND, PlayerTags, STATUS, Where } from "./ui
 export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPrepare, onChanged }) {
   const [inviting, setInviting] = useState(false);
   const [writing, setWriting] = useState(false); // message aux inscrits (séance incomplète)
-  const [adding, setAdding] = useState(false); // inscrire directement des joueurs (tous niveaux, sans message)
+  const [adding, setAdding] = useState(false); // inscrire directement des joueurs (tous niveaux, prévenus)
   const [shareUrl, setShareUrl] = useState(""); // lien d'invitation affiché si la copie automatique échoue
   const short = s.status === "prevue" && s.player_ids.length < s.min_players; // pas encore assez de joueurs
   // Séance à deux ou en groupe pas encore pleine: le coach peut la compléter en un clic (joueurs compatibles)

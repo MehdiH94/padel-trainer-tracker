@@ -3105,8 +3105,8 @@ def test_new_player_flag_only_on_first_contact(client):
     assert [f for _, f in flags] == [True, False]  # la première demande seulement
 
 
-def test_coach_adds_any_level_directly_without_message(client):
-    """Le coach inscrit lui-même n'importe lequel de ses joueurs, quel que soit son niveau, sans lui écrire."""
+def test_coach_adds_any_level_directly_and_player_is_told(client):
+    """Le coach inscrit lui-même n'importe lequel de ses joueurs, quel que soit son niveau; le joueur est prévenu."""
     from app.notify import OUTBOX
     strong, sc = player_client(client, name="Fort", category="P1000+")
     weak, wc = player_client(client, name="Débutant", category="P25-")
@@ -3115,5 +3115,8 @@ def test_coach_adds_any_level_directly_without_message(client):
     before = len(wc.get("/me/notifications").json()["items"])
     out = client.post(f"/sessions/{s['id']}/players", json={"player_id": weak["id"]}).json()
     assert out["player_ids"] == [strong["id"], weak["id"]]  # aucune règle de niveau
-    assert OUTBOX == [] and len(wc.get("/me/notifications").json()["items"]) == before  # aucun message
+    mail = [(to, subj, body) for to, subj, body in OUTBOX if to == f"p{weak['id']}@x.tn"]
+    assert len(mail) == 1 and mail[0][1] == "Coach Test vous a ajouté à une séance" and "vient de vous ajouter" in mail[0][2]
+    items = wc.get("/me/notifications").json()["items"]
+    assert len(items) == before + 1 and items[0]["title"] == "Coach Test vous a ajouté à une séance"
     assert len(wc.get("/me/sessions").json()["upcoming"]) == 1  # la séance apparaît dans son appli
