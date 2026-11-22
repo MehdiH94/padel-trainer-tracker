@@ -1,3 +1,11 @@
+## Mise en prod du 2026-11-22 : le coach inscrit directement ses joueurs
+Ce qui change pour les utilisateurs : sur une séance à venir pas encore pleine, nouveau bouton « Inscrire directement · tous niveaux » : le coach choisit un ou plusieurs de ses joueurs, quel que soit leur niveau, inscrits tout de suite sans proposition à accepter. Le joueur est prévenu (notification dans l'appli, sur le téléphone s'il les a activées, et e-mail « Coach X vous a ajouté à une séance » avec le jour, l'heure, le club et la formule). Même message quand le coach ajoute un joueur depuis sa fiche. « Compléter la séance » (prévenir des joueurs de niveau compatible) ne change pas.
+Tickets inclus : aucun (6fbfe7e..ae294e0)
+Migrations de données : aucune
+Risques et retour arrière : faible ; sauvegarde de la base et retour à 6fbfe7e gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (176 tests backend, build du front) ; sandbox relancée et vérifiée à l'écran.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-21 (2) : plus de confirmation des joueurs par l'administrateur
 Ce qui change pour les utilisateurs : un joueur qui crée son compte (lien public, lien général ou personnel d'un coach, remplacement) est validé tout de suite ; l'anti-robots à l'inscription et la confirmation de l'e-mail restent. Les administrateurs ne reçoivent plus d'e-mail « Inscription à confirmer » et la page Inscriptions ne liste plus que les coachs à confirmer. L'administrateur peut toujours fermer un compte joueur. Les nouveaux coachs restent à confirmer.
 Tickets inclus : aucun
