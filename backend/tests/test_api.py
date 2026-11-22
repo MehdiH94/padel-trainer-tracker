@@ -3103,3 +3103,17 @@ def test_new_player_flag_only_on_first_contact(client):
     assert pc.post("/me/book", json={"session_id": s2["id"]}).status_code == 201
     flags = sorted((x["start"], x["new_player"]) for x in client.get("/booking/requests").json())
     assert [f for _, f in flags] == [True, False]  # la première demande seulement
+
+
+def test_coach_adds_any_level_directly_without_message(client):
+    """Le coach inscrit lui-même n'importe lequel de ses joueurs, quel que soit son niveau, sans lui écrire."""
+    from app.notify import OUTBOX
+    strong, sc = player_client(client, name="Fort", category="P1000+")
+    weak, wc = player_client(client, name="Débutant", category="P25-")
+    s = client.post("/sessions", json={"start": "2030-06-01T16:00:00Z", "kind": "groupe", "player_ids": [strong["id"]], "price_millimes": 30000}).json()[0]
+    OUTBOX.clear()
+    before = len(wc.get("/me/notifications").json()["items"])
+    out = client.post(f"/sessions/{s['id']}/players", json={"player_id": weak["id"]}).json()
+    assert out["player_ids"] == [strong["id"], weak["id"]]  # aucune règle de niveau
+    assert OUTBOX == [] and len(wc.get("/me/notifications").json()["items"]) == before  # aucun message
+    assert len(wc.get("/me/sessions").json()["upcoming"]) == 1  # la séance apparaît dans son appli

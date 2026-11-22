@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, hhmm, tnd, toDate } from "./api.js";
 import { Modal, toast, toastError } from "./feedback.jsx";
+import DirectAdd from "./DirectAdd.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import MessagePlayers from "./MessagePlayers.jsx";
 import Icon from "./Icon.jsx";
@@ -9,6 +10,7 @@ import { AvatarStack, COURT_STATUS, KIND, PlayerTags, STATUS, Where } from "./ui
 export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPrepare, onChanged }) {
   const [inviting, setInviting] = useState(false);
   const [writing, setWriting] = useState(false); // message aux inscrits (séance incomplète)
+  const [adding, setAdding] = useState(false); // inscrire directement des joueurs (tous niveaux, sans message)
   const [shareUrl, setShareUrl] = useState(""); // lien d'invitation affiché si la copie automatique échoue
   const short = s.status === "prevue" && s.player_ids.length < s.min_players; // pas encore assez de joueurs
   // Séance à deux ou en groupe pas encore pleine: le coach peut la compléter en un clic (joueurs compatibles)
@@ -70,6 +72,11 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
           <Icon name="users" size={15} /> Compléter la séance · {s.max_players - s.player_ids.length} place{s.max_players - s.player_ids.length > 1 ? "s" : ""} libre{s.max_players - s.player_ids.length > 1 ? "s" : ""}
         </button>
       )}
+      {canInvite && (
+        <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => setAdding(true)}>
+          <Icon name="userPlus" size={15} /> Inscrire directement · tous niveaux
+        </button>
+      )}
       {canInvite && s.player_ids.length > 0 && (
         <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => setWriting(true)}>
           <Icon name="message" size={15} /> Écrire aux inscrits{short ? " (pas assez de joueurs)" : ""}
@@ -89,6 +96,7 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
         </Modal>
       )}
       {writing && <MessagePlayers sessionId={s.id} onClose={() => setWriting(false)} onDone={() => { setWriting(false); onChanged?.(); }} />}
+      {adding && <DirectAdd s={s} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onChanged?.(); }} />}
       {inviting && <InvitePlayers sessionId={s.id} onClose={() => setInviting(false)} onDone={() => { setInviting(false); onChanged?.(); }} />}
       {/* plus de bouton « Effectuée »: la séance passe effectuée toute seule à la fin; une séance passée peut être annulée si elle n'a pas eu lieu */}
       {(s.status === "prevue" || s.status === "effectuee") && onStatus && (
