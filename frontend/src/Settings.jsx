@@ -213,6 +213,7 @@ export default function Settings({ onBack, sub }) {
 
       <h2 id="formules">{t("Formules : durées et prix par joueur")} <Saved id="formules" /></h2>
       <div className={card("formules")} data-sec="formules">
+        <div className="note per-player" style={{ marginBottom: 8 }}><Icon name="users" size={15} /> <span><b>{t("Prix par joueur, pas pour toute la séance.")}</b> {t("Exemple : à deux à 40 TND, chacun des deux joueurs paie 40 TND (80 TND pour la séance).")}</span></div>
         <div className="mut small-p" style={{ marginBottom: 8 }}>{t("Pour chaque formule, cochez les durées que vos joueurs peuvent réserver et fixez le prix par joueur de chacune (pas forcément proportionnel : 1 h à 100 TND, 1 h 30 à 120 TND…). Une formule sans durée n'est pas proposée. Vos propres séances, vous les créez de la durée que vous voulez.")}</div>
         {Object.entries(KIND).map(([k, v]) => {
           const g = s.price_grid?.[k] ?? {};
@@ -230,7 +231,7 @@ export default function Settings({ onBack, sub }) {
                 {["60", "90"].map((m) => <button key={m} type="button" className={"chip small" + (g[m] !== undefined ? " on" : "")} aria-pressed={g[m] !== undefined} onClick={() => toggle(m)}>{m === "60" ? t("1 h") : t("1 h 30")}</button>)}
               </span>
               {["60", "90"].filter((m) => g[m] !== undefined).map((m) => (
-                <span key={m} className="inputunit"><em>{m === "60" ? t("1 h") : t("1 h 30")}</em><MoneyInput label={t("Prix {kind} {duration}", { kind: v.label, duration: m === "60" ? t("1 h") : t("1 h 30") })} value={g[m]} onChange={(x) => setG({ ...g, [m]: x })} /><em>TND</em></span>
+                <span key={m} className="inputunit"><em>{m === "60" ? t("1 h") : t("1 h 30")}</em><MoneyInput label={t("Prix {kind} {duration}", { kind: v.label, duration: m === "60" ? t("1 h") : t("1 h 30") })} value={g[m]} onChange={(x) => setG({ ...g, [m]: x })} /><em>{t("TND / joueur")}</em></span>
               ))}
               {!Object.keys(g).length && <small className="mut">{t("Pas proposé aux joueurs")}</small>}
             </div>
@@ -238,7 +239,7 @@ export default function Settings({ onBack, sub }) {
         })}
       </div>
 
-      <h2 id="vip">{t("Prix VIP")} <Saved id="vip" /></h2>
+      <h2 id="vip">{t("Prix VIP par joueur")} <Saved id="vip" /></h2>
       <div className={card("vip")} data-sec="vip">
         <div className="mut small-p" style={{ marginBottom: 8 }}>{t("Un prix à part pour les joueurs de votre liste VIP, pour chaque formule et durée que vous proposez. Laissez vide : ils paient le prix standard.")}</div>
         {Object.entries(KIND).map(([k, v]) => {
@@ -251,7 +252,7 @@ export default function Settings({ onBack, sub }) {
               {["60", "90"].filter((m) => std[m] !== undefined).map((m) => (
                 <span key={m} className="inputunit"><em>{m === "60" ? t("1 h") : t("1 h 30")}</em>
                   <MoneyInput label={t("Prix VIP {kind} {duration}", { kind: v.label, duration: m === "60" ? t("1 h") : t("1 h 30") })} value={g[m] ?? 0} placeholder={String(std[m] / 1000)}
-                    onChange={(x) => edit({ ...s, vip_price_grid: { ...s.vip_price_grid, [k]: { ...g, [m]: x } } })} /><em>TND</em></span>
+                    onChange={(x) => edit({ ...s, vip_price_grid: { ...s.vip_price_grid, [k]: { ...g, [m]: x } } })} /><em>{t("TND / joueur")}</em></span>
               ))}
             </div>
           );
@@ -283,7 +284,7 @@ export default function Settings({ onBack, sub }) {
             <select aria-label={t("Jour")} value={h.weekday} onChange={(e) => setHappy(i, { weekday: +e.target.value })}>{DAYS.map((d, j) => <option key={j} value={j}>{d}</option>)}</select>
             <ClockPicker label={t("Heures creuses · début")} value={h.start_time} onChange={(v) => setHappy(i, { start_time: v })} />
             <ClockPicker label={t("Heures creuses · fin")} value={h.end_time} onChange={(v) => setHappy(i, { end_time: v })} />
-            <span className="inputunit"><em>−</em><MoneyInput label={t("Réduction par joueur")} value={h.discount_millimes || 0} onChange={(m) => setHappy(i, { discount_millimes: m, discount_pct: 0 })} /><em>TND</em></span>
+            <span className="inputunit"><em>−</em><MoneyInput label={t("Réduction par joueur")} value={h.discount_millimes || 0} onChange={(m) => setHappy(i, { discount_millimes: m, discount_pct: 0 })} /><em>{t("TND / joueur")}</em></span>
             <button className="small sec iconbtn" aria-label={t("Supprimer ces heures creuses")} onClick={() => edit({ ...s, happy_hours: s.happy_hours.filter((_, j) => j !== i) })}><Icon name="trash" size={14} /></button>
           </div>
         ))}

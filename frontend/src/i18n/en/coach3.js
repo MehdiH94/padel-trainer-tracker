@@ -304,4 +304,8 @@ export default {
   "Aucun exercice": "No drills",
   "Ajoutez le vôtre avec le bouton « Exercice ».": "Add your own with the “Drill” button.",
   "Exercice": "Drill",
+  "TND / joueur": "TND / player",
+  "Prix par joueur, pas pour toute la séance.": "Price per player, not for the whole session.",
+  "Exemple : à deux à 40 TND, chacun des deux joueurs paie 40 TND (80 TND pour la séance).": "Example: in pairs at 40 TND, each of the two players pays 40 TND (80 TND for the session).",
+  "Prix VIP par joueur": "VIP price per player",
 };
