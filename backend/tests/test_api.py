@@ -3138,3 +3138,69 @@ def test_coach_dismisses_a_player_cancellation(client):
     assert register("autre@b.tn").post(f"/booking/cancellations/{c['id']}/dismiss").status_code == 404
     assert client.post(f"/booking/cancellations/{c['id']}/dismiss").json() == {"ok": True}
     assert client.get("/booking/cancellations").json() == []  # retirée: plus affichée
+
+
+def _public_player(name, phone, email):
+    r = TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": name, "phone": phone, "email": email, "password": "secret1", "category": "P250-"})
+    return login_as(TestClient(app), r.json()["token"])
+
+
+def test_admin_deletes_players_with_notifications_and_linked_fiches(client, monkeypatch):
+    """Suppression par l'administrateur: plus d'erreur quand le joueur a des notifications liées à ses réservations,
+    ni quand sa fiche compte a des fiches reliées chez d'autres coachs (le compte passe à une autre fiche)."""
+    open_week(client)
+    other = register("autre@b.tn")  # avant l'arrivée d'un administrateur: pas de confirmation à attendre
+    open_week(other)
+    monkeypatch.setenv("ADMIN_EMAILS", "boss@padel.tn")
+    pc = _public_player("Nadia Ben Salem", "20 444 555", "nadia@x.tn")
+    ids = [c["id"] for c in pc.get("/me/coaches").json()]
+    assert len(ids) == 2
+    for coach, phone, coach_id, hours in ((client, "20 000 001", min(ids), 54), (other, "20 000 002", max(ids), 80)):  # une fiche chez chacun
+        _, helper = player_client(coach, name="Aide", phone=phone)
+        start = _future_slot(helper, hours)
+        r = pc.post("/me/book", json={"kind": "individuel", "start": start, "coach_id": coach_id})
+        assert r.status_code == 201, r.json()
+    boss = register("boss@padel.tn")
+    rows = [p for p in boss.get("/admin/players").json() if p["name"] == "Nadia Ben Salem"]
+    assert len(rows) >= 2 and len({p["account_id"] for p in rows}) == 1  # une seule personne
+    account = next(p for p in rows if p["id"] == p["account_id"])
+    # supprimer la fiche compte: une fiche reliée devient le compte, la connexion marche encore
+    assert boss.delete(f"/admin/players/{account['id']}").json() == {"ok": True}
+    assert TestClient(app).post("/auth/login", json={"email": "nadia@x.tn", "password": "secret1"}).status_code == 200
+    # supprimer le joueur entier: plus rien
+    left = [p for p in boss.get("/admin/players").json() if p["name"] == "Nadia Ben Salem"]
+    assert boss.delete(f"/admin/players/{left[0]['id']}", params={"all": True}).json() == {"ok": True}
+    assert [p for p in boss.get("/admin/players").json() if p["name"] == "Nadia Ben Salem"] == []
+    assert TestClient(app).post("/auth/login", json={"email": "nadia@x.tn", "password": "secret1"}).status_code == 401
+
+
+def test_no_duplicate_when_the_coach_had_already_added_the_player(client):
+    """Le coach a ajouté Karim (sans compte); Karim s'inscrit seul puis réserve chez lui: sa fiche est reprise."""
+    open_week(client)
+    karim = mkplayer(client, name="Karim", phone="98 765 432")
+    pc = _public_player("Karim Jlassi", "98765432", "karim@x.tn")
+    _, helper = player_client(client, name="Aide", phone="20 000 003")
+    coach_id = pc.get("/me/coaches").json()[0]["id"]
+    assert pc.post("/me/book", json={"kind": "individuel", "start": _future_slot(helper, 54), "coach_id": coach_id}).status_code == 201
+    mine = [p for p in client.get("/players").json() if p["name"].startswith("Karim")]
+    assert len(mine) == 1 and mine[0]["id"] == karim["id"] and mine[0]["has_account"] is True
+
+
+def test_admin_merges_a_duplicate_into_the_players_account(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "boss@padel.tn")
+    open_week(client)
+    # doublon déjà là: fiche créée par le coach (avec une séance) et fiche du compte chez le même coach
+    dup = mkplayer(client, name="Ali", phone="")
+    client.post("/sessions", json={"start": "2026-01-05T10:00:00Z", "player_ids": [dup["id"]], "price_millimes": 60000})
+    pc = _public_player("Ali Ben Salah", "21 222 333", "ali@x.tn")
+    _, helper = player_client(client, name="Aide", phone="20 000 004")
+    assert pc.post("/me/book", json={"kind": "individuel", "start": _future_slot(helper, 54), "coach_id": pc.get("/me/coaches").json()[0]["id"]}).status_code == 201
+    boss = register("boss@padel.tn")
+    rows = {p["name"]: p for p in boss.get("/admin/players").json() if p["name"].startswith("Ali")}
+    acc = rows["Ali Ben Salah"]
+    assert boss.post(f"/admin/players/{acc['id']}/merge", json={"into": dup["id"]}).status_code == 409  # sens interdit
+    r = boss.post(f"/admin/players/{dup['id']}/merge", json={"into": acc["account_id"]}).json()
+    assert r["ok"] is True
+    alis = [p for p in client.get("/players").json() if p["name"].startswith("Ali")]
+    assert len(alis) == 1 and alis[0]["has_account"] is True  # une seule fiche chez le coach
+    assert any(alis[0]["id"] in s["player_ids"] for s in client.get("/sessions").json() if s["start"].startswith("2026-01-05"))  # historique gardé

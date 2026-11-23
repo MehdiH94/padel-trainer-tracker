@@ -129,7 +129,7 @@ def all_players(admin: Coach = Depends(current_admin), db: Session = Depends(get
     """Toutes les fiches joueurs (une par coach), avec leur coach et leur compte."""
     coaches = {c.id: c.name for c in db.scalars(select(Coach))}
     counts = dict(db.execute(select(Attendance.player_id, func.count()).group_by(Attendance.player_id)).all())
-    return [{"id": p.id, "name": p.name, "phone": p.phone, "email": account_of(db, p).email, "gender": p.gender, "category": p.category,
+    return [{"id": p.id, "name": p.name, "phone": p.phone, "email": account_of(db, p).email, "account_id": account_of(db, p).id, "gender": p.gender, "category": p.category,
              "coach_id": p.coach_id, "coach_name": coaches.get(p.coach_id, "?") if p.coach_id else "Sans coach", "has_account": has_account(p),
              "signup_status": p.signup_status, "sessions": counts.get(p.id, 0), "is_test": isolation.is_test_player(db, p),
              "dominant_hand": p.dominant_hand, "side": p.side, "goals": p.goals, "notes": p.notes}
@@ -159,13 +159,32 @@ def add_player(body: AdminPlayerIn, admin: Coach = Depends(current_admin), db: S
 
 
 @router.delete("/players/{player_id}")
-def remove_player(player_id: int, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+def remove_player(player_id: int, all: bool = False, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    """Supprime une fiche (chez un coach), ou avec all=true le joueur entier (son compte et toutes ses fiches)."""
     p = db.get(Player, player_id)
     if not p:
         raise HTTPException(404, "Joueur introuvable")
-    admin_ops.delete_player(db, p)
+    (admin_ops.delete_person if all else admin_ops.delete_player)(db, p)
     db.commit()
     return {"ok": True}
+
+
+class MergeIn(BaseModel):
+    into: int  # compte joueur (fiche avec mot de passe) qui est la même personne
+
+
+@router.post("/players/{player_id}/merge")
+def merge_player(player_id: int, body: MergeIn, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    """Doublon: la fiche créée par un coach (sans compte) est rattachée au compte du joueur, historique compris."""
+    src, acc = db.get(Player, player_id), db.get(Player, body.into)
+    if not src or not acc:
+        raise HTTPException(404, "Joueur introuvable")
+    try:
+        kept = admin_ops.merge_player(db, src, acc)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    db.commit()
+    return {"ok": True, "id": kept.id}
 
 
 @router.get("/coaches")

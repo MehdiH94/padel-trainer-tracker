@@ -181,6 +181,91 @@ async function remove(url, title, message, onDone) {
   }
 }
 
+const digits = (x) => (x || "").replace(/\D/g, "").slice(-8);
+const words = (x) => (x || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+
+function groupPeople(rows) {
+  const by = new Map();
+  for (const p of rows) {
+    const k = p.account_id ?? p.id;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(p);
+  }
+  return [...by.entries()].map(([key, list]) => {
+    const main = list.find((p) => p.id === key) ?? list[0];
+    return { key, main, rows: list, fiches: list.filter((p) => p.coach_id).sort((a, b) => a.coach_name.localeCompare(b.coach_name)) };
+  }).sort((a, b) => a.main.name.localeCompare(b.main.name));
+}
+
+// Fiche créée par un coach (sans compte) qui ressemble à un compte joueur: même téléphone ou même nom
+function duplicatesOf(g, groups) {
+  const p = g.main;
+  if (p.has_account || !p.coach_id) return [];
+  return groups.filter((o) => o.key !== g.key && o.main.has_account
+    && ((digits(p.phone) && digits(p.phone) === digits(o.main.phone)) || words(p.name) === words(o.main.name)));
+}
+
+async function merge(src, acc, load) {
+  if (!(await confirmDialog({ title: t("Fusionner avec {nom} ?", { nom: acc.name }),
+    message: t("La fiche créée par le coach est rattachée au compte de ce joueur, avec tout son historique (séances, paiements, crédits). Rien n'est perdu."),
+    confirm: t("Fusionner"), cancel: t("Retour") }))) return;
+  try {
+    await api(`/admin/players/${src.id}/merge`, { method: "POST", body: { into: acc.id } });
+    toast(t("Fiches fusionnées"));
+    load();
+  } catch (x) { toastError(x); }
+}
+
+function PersonCard({ g, candidates, editing, setEditing, load, editForm }) {
+  const p = g.main;
+  return (
+    <div>
+      <div className="card admin-person">
+        <div className="row">
+          <div className="row g10" style={{ minWidth: 0 }}>
+            <Avatar name={p.name} size={36} />
+            <div style={{ minWidth: 0 }}>
+              <b><PlayerTag p={p} />{p.is_test && <span className="test-tag">test</span>}</b>
+              <div className="mut small-p">{p.phone}{p.email ? ` · ${p.email}` : ` · ${t("sans compte")}`}</div>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 4, flex: "none" }}>
+            {p.has_account && <button className="small sec iconbtn" title={t("Ouvrir son espace joueur")} aria-label={t("Ouvrir l'espace de {nom}", { nom: p.name })} onClick={() => open(`/admin/players/${p.id}/act`)}><Icon name="arrowR" size={15} /></button>}
+            <button className="small sec iconbtn" title={t("Modifier")} aria-label={t("Modifier {nom}", { nom: p.name })} onClick={() => setEditing(editing === p.id ? null : p.id)}><Icon name="edit" size={15} /></button>
+            <button className="small sec iconbtn danger" aria-label={t("Supprimer {nom}", { nom: p.name })} onClick={() => remove(`/admin/players/${p.id}?all=true`, t("Supprimer {nom} ?", { nom: p.name }),
+              t("Son compte et toutes ses fiches chez les coachs, avec tout l'historique (séances suivies, paiements, crédits, réservations), seront supprimés définitivement."), load)}>
+              <Icon name="trash" size={15} />
+            </button>
+          </div>
+        </div>
+        <div className="admin-fiches">
+          {g.fiches.length === 0 && <span className="mut small-p">{t("Sans coach")}</span>}
+          {g.fiches.map((f) => (
+            <span key={f.id} className="admin-fiche">
+              <button className="link small-p" title={t("Ouvrir sa fiche chez son coach (crédits, notes, araignée, séances)")} onClick={() => open(`/admin/coaches/${f.coach_id}/act`, `players/${f.id}`)}>
+                {t("Chez {coach}", { coach: f.coach_name })}{f.sessions ? ` · ${t(f.sessions > 1 ? "{n} séances" : "{n} séance", { n: f.sessions })}` : ""}
+              </button>
+              {g.rows.length > 1 && (
+                <button className="iconbtn admin-fiche-x" aria-label={t("Supprimer {nom} chez {coach} ?", { nom: f.name, coach: f.coach_name })} onClick={() => remove(`/admin/players/${f.id}`, t("Supprimer {nom} chez {coach} ?", { nom: f.name, coach: f.coach_name }),
+                  t("Sa fiche chez ce coach et tout son historique (séances suivies, paiements, crédits, réservations) seront supprimés définitivement. S'il a un compte chez d'autres coachs, il le garde."), load)}><Icon name="x" size={12} /></button>
+              )}
+            </span>
+          ))}
+        </div>
+        {candidates.length > 0 && (
+          <div className="admin-dup">
+            <span className="small-p"><Icon name="alert" size={14} /> {t("Doublon possible : c'est peut-être le même joueur que")}</span>
+            {candidates.map((c) => (
+              <button key={c.key} className="small sec" onClick={() => merge(p, c.main, load)}>{t("Fusionner avec {nom}", { nom: c.main.email ? `${c.main.name} · ${c.main.email}` : c.main.name })}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {editing === p.id && editForm(p)}
+    </div>
+  );
+}
+
 function AdminPlayers({ coaches }) {
   const [list, setList] = useState(() => peek("/admin/players") ?? null); // dernier passage affiché tout de suite
   const [q, setQ] = useState("");
@@ -203,7 +288,9 @@ function AdminPlayers({ coaches }) {
       toastError(x);
     }
   };
-  const shown = (list ?? []).filter((p) => `${p.name} ${p.phone} ${p.email ?? ""} ${p.coach_name}`.toLowerCase().includes(q.toLowerCase()));
+  // une carte par joueur: son compte et ses fiches chez les coachs (reliées par account_id)
+  const groups = groupPeople(list ?? []);
+  const people = groups.filter((g) => g.rows.some((p) => `${p.name} ${p.phone} ${p.email ?? ""} ${p.coach_name}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <>
       <div className="row" style={{ gap: 8 }}>
@@ -230,38 +317,17 @@ function AdminPlayers({ coaches }) {
           <button style={{ width: "100%" }}>{t("Ajouter le joueur")}</button>
         </form>
       )}
-      <p className="mut small-p">{t(shown.length > 1 ? "{n} fiches (une par coach pour un même joueur)." : "{n} fiche (une par coach pour un même joueur).", { n: shown.length })}</p>
       {list === null && <Loading rows={3} />}
-      {shown.map((p) => (
-        <div key={p.id}>
-        <div className="card row">
-          <div className="row g10" style={{ minWidth: 0 }}>
-            <Avatar name={p.name} size={36} />
-            <div style={{ minWidth: 0 }}>
-              <b><PlayerTag p={p} />{p.is_test && <span className="test-tag">test</span>}</b>
-              <div className="mut small-p">{t("Chez {coach}", { coach: p.coach_name })} · {p.phone}{p.email ? ` · ${p.email}` : ` · ${t("sans compte")}`}{p.sessions ? ` · ${t(p.sessions > 1 ? "{n} séances" : "{n} séance", { n: p.sessions })}` : ""}</div>
-            </div>
-          </div>
-          <div className="row" style={{ gap: 4, flex: "none" }}>
-          {p.coach_id && <button className="small sec iconbtn" title={t("Ouvrir sa fiche chez son coach (crédits, notes, araignée, séances)")} aria-label={t("Ouvrir la fiche de {nom} chez {coach}", { nom: p.name, coach: p.coach_name })} onClick={() => open(`/admin/coaches/${p.coach_id}/act`, `players/${p.id}`)}><Icon name="user" size={15} /></button>}
-          {p.has_account && <button className="small sec iconbtn" title={t("Ouvrir son espace joueur")} aria-label={t("Ouvrir l'espace de {nom}", { nom: p.name })} onClick={() => open(`/admin/players/${p.id}/act`)}><Icon name="arrowR" size={15} /></button>}
-          <button className="small sec iconbtn" title={t("Modifier")} aria-label={t("Modifier {nom}", { nom: p.name })} onClick={() => setEditing(editing === p.id ? null : p.id)}><Icon name="edit" size={15} /></button>
-          <button className="small sec iconbtn danger" aria-label={t("Supprimer {nom}", { nom: p.name })} onClick={() => remove(`/admin/players/${p.id}`, t("Supprimer {nom} chez {coach} ?", { nom: p.name, coach: p.coach_name }),
-            t("Sa fiche chez ce coach et tout son historique (séances suivies, paiements, crédits, réservations) seront supprimés définitivement. S'il a un compte chez d'autres coachs, il le garde."), load)}>
-            <Icon name="trash" size={15} />
-          </button>
-          </div>
-        </div>
-        {editing === p.id && (
-          <EditForm url={`/admin/players/${p.id}`} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); load(); }}
-            initial={{ name: p.name, phone: p.phone, email: p.email ?? "", gender: p.gender, category: p.category, dominant_hand: p.dominant_hand ?? "droitier", side: p.side ?? "drive", goals: p.goals ?? "", notes: p.notes ?? "", password: "" }}
-            fields={[["name", t("Nom")], ["phone", t("Téléphone"), "tel"], ["email", p.has_account ? t("E-mail de connexion") : t("E-mail"), "email"],
-              ["gender", t("Genre"), null, [["M", t("Homme")], ["F", t("Dame")]]], ["category", t("Niveau"), null, CATEGORIES.map((c) => [c, catOption(c)])],
-              ["dominant_hand", t("Main forte"), null, [["droitier", t("Droitier")], ["gaucher", t("Gaucher")]]],
-              ["side", t("Côté de jeu"), null, [["drive", t("À droite")], ["revers", t("À gauche")], ["deux", t("Les deux")]]], ["goals", t("Objectif")],
-              ["password", p.has_account ? t("Nouveau mot de passe (vide = inchangé)") : t("Mot de passe (crée son compte avec l'e-mail)"), "password"]]} />
-        )}
-        </div>
+      <p className="mut small-p">{t(people.length > 1 ? "{n} joueurs (chaque joueur avec ses fiches chez ses coachs)." : "{n} joueur (avec ses fiches chez ses coachs).", { n: people.length })}</p>
+      {people.map((g) => (
+        <PersonCard key={g.key} g={g} candidates={duplicatesOf(g, groups)} editing={editing} setEditing={setEditing} load={load}
+          editForm={(p) => <EditForm url={`/admin/players/${p.id}`} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); load(); }}
+              initial={{ name: p.name, phone: p.phone, email: p.email ?? "", gender: p.gender, category: p.category, dominant_hand: p.dominant_hand ?? "droitier", side: p.side ?? "drive", goals: p.goals ?? "", notes: p.notes ?? "", password: "" }}
+              fields={[["name", t("Nom")], ["phone", t("Téléphone"), "tel"], ["email", p.has_account ? t("E-mail de connexion") : t("E-mail"), "email"],
+                ["gender", t("Genre"), null, [["M", t("Homme")], ["F", t("Dame")]]], ["category", t("Niveau"), null, CATEGORIES.map((c) => [c, catOption(c)])],
+                ["dominant_hand", t("Main forte"), null, [["droitier", t("Droitier")], ["gaucher", t("Gaucher")]]],
+                ["side", t("Côté de jeu"), null, [["drive", t("À droite")], ["revers", t("À gauche")], ["deux", t("Les deux")]]], ["goals", t("Objectif")],
+                ["password", p.has_account ? t("Nouveau mot de passe (vide = inchangé)") : t("Mot de passe (crée son compte avec l'e-mail)"), "password"]]} />} />
       ))}
     </>
   );

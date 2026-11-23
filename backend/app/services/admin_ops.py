@@ -30,6 +30,11 @@ def _hand_over_account(db: Session, p: Player) -> None:
         e.account_id = heir.id
     for n in db.scalars(select(Notification).where(Notification.account_id == p.id)):  # ses notifications aussi
         n.account_id = heir.id
+    from ..models import PushSubscription, Review, Waitlist
+    db.execute(update(Review).where(Review.account_id == p.id).values(account_id=heir.id))  # ses avis
+    db.execute(update(PushSubscription).where(PushSubscription.player_id == p.id).values(player_id=heir.id))
+    db.execute(update(Waitlist).where(Waitlist.player_id == p.id).values(player_id=heir.id))
+    db.flush()  # avant les suppressions groupées de delete_player (sinon elles effacent ce qui vient d'être transmis)
 
 
 def _empty_sessions(db: Session, session_ids: set[int]) -> None:
@@ -45,21 +50,70 @@ def _empty_sessions(db: Session, session_ids: set[int]) -> None:
 
 
 def delete_player(db: Session, p: Player) -> None:
-    """Supprime cette fiche et tout ce qui la concerne (séances suivies, paiements, crédits, réservations…)."""
+    """Supprime cette fiche et tout ce qui la concerne (séances suivies, paiements, crédits, réservations…).
+    Les références des autres lignes (notifications, crédits d'un remplaçant) vers ses réservations sont d'abord
+    détachées, sinon la base refuse la suppression."""
+    from ..models import AmericanoEntry, PushSubscription, Review, Waitlist
     sessions = set(db.scalars(select(Attendance.session_id).where(Attendance.player_id == p.id)))
     _hand_over_account(db, p)
+    mine = select(Booking.id).where(Booking.player_id == p.id)
+    db.execute(update(Notification).where(Notification.booking_id.in_(mine)).values(booking_id=None))
+    db.execute(update(CreditTx).where(CreditTx.booking_id.in_(mine), CreditTx.player_id != p.id).values(booking_id=None))
+    db.execute(update(Booking).where(Booking.group_id.in_(mine), Booking.player_id != p.id).values(group_id=None))
     for table in PLAYER_TABLES:
         db.execute(delete(table).where(table.player_id == p.id))
     db.execute(delete(PlayerEvent).where(PlayerEvent.account_id == p.id))
     db.execute(delete(Notification).where(Notification.account_id == p.id))
-    mine = select(Booking.id).where(Booking.player_id == p.id)
-    from ..models import AmericanoEntry
-    db.execute(delete(AmericanoEntry).where(AmericanoEntry.player_id == p.id))
-    db.execute(update(Notification).where(Notification.booking_id.in_(mine)).values(booking_id=None))
+    db.execute(delete(Review).where(Review.account_id == p.id))
+    for table in (AmericanoEntry, PushSubscription, Waitlist):
+        db.execute(delete(table).where(table.player_id == p.id))
+    db.execute(update(Player).where(Player.account_id == p.id).values(account_id=None))  # sécurité: plus aucune fiche reliée
     db.delete(p)
     db.flush()
     db.expire_all()
     _empty_sessions(db, sessions)
+
+
+def delete_person(db: Session, p: Player) -> None:
+    """Supprime le joueur entièrement: son compte et toutes ses fiches chez les coachs."""
+    from .accounts import account_of, linked
+    acc = account_of(db, p)
+    for f in [x for x in linked(db, acc) if x.id != acc.id]:
+        delete_player(db, f)
+    delete_player(db, db.get(Player, acc.id))
+
+
+def merge_player(db: Session, src: Player, account: Player) -> Player:
+    """Doublon: la fiche `src` (créée par un coach, sans compte) est la même personne que le compte `account`.
+    Si le compte n'a pas encore de fiche chez ce coach, `src` lui est simplement reliée. Sinon tout l'historique de
+    `src` (séances, paiements, crédits, réservations, notes…) passe sur la fiche existante, puis `src` est supprimée.
+    Rend la fiche gardée."""
+    from ..models import AmericanoEntry, Waitlist
+    from .accounts import linked, share_profile
+    if src.password_hash or src.account_id:
+        raise ValueError("Cette fiche appartient déjà à un compte.")
+    if not account.password_hash or account.account_id:
+        raise ValueError("Choisissez un compte joueur (avec mot de passe).")
+    if src.coach_id is None:
+        raise ValueError("Cette fiche n'est chez aucun coach.")
+    keep = next((f for f in linked(db, account) if f.coach_id == src.coach_id), None)
+    if keep is None:
+        src.account_id = account.id
+        src.invite_token = None
+        db.flush()
+        share_profile(db, account)  # identité et profil sportif du compte recopiés
+        return src
+    sessions_kept = set(db.scalars(select(Attendance.session_id).where(Attendance.player_id == keep.id)))
+    db.execute(delete(Attendance).where(Attendance.player_id == src.id, Attendance.session_id.in_(sessions_kept)))  # déjà inscrit: une fois
+    for table in (*PLAYER_TABLES, AmericanoEntry, Waitlist):
+        db.execute(update(table).where(table.player_id == src.id).values(player_id=keep.id))
+    if src.notes and src.notes not in (keep.notes or ""):
+        keep.notes = ((keep.notes or "") + "\n" + src.notes).strip()
+    keep.vip = keep.vip or src.vip
+    db.flush()
+    db.expire_all()
+    delete_player(db, db.get(Player, src.id))
+    return db.get(Player, keep.id)
 
 
 def delete_coach(db: Session, coach: Coach) -> None:

@@ -1118,3 +1118,11 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .ftt-licence { width: 100%; display: grid; gap: 4px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .direct-list { max-height: 50vh; overflow: auto; margin: 6px 0; }
 .lang-switch { display: inline-flex; width: auto; } .lang-switch button { flex: none; padding: 5px 12px; } .lang-switch.compact button { padding: 4px 9px; font-weight: 700; }
+/* Administration › Joueurs: une carte par joueur, ses fiches chez les coachs en pastilles */
+.admin-person { display: grid; gap: 8px; }
+.admin-fiches { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-fiche { display: inline-flex; align-items: center; gap: 2px; background: var(--soft); border-radius: 99px; padding: 2px 4px 2px 10px; }
+.admin-fiche .link { padding: 2px 0; }
+.admin-fiche-x { min-height: 24px; width: 24px; padding: 0; border-radius: 50%; background: transparent; color: var(--mut); }
+.admin-fiche-x:hover { background: var(--red-l); color: var(--red); }
+.admin-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--amber-l); color: var(--warn-txt); border-radius: 10px; padding: 8px 10px; }
