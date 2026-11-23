@@ -200,7 +200,7 @@ def test_booking_auto_confirmed_when_a_court_is_free(client):
     free_court(client, slot)
     client.post(f"/players/{p['id']}/credits", json={"amount_millimes": 150000, "method": "especes"})
     r = pc.post("/me/book", json={"kind": "individuel", "start": slot})
-    assert r.status_code == 201 and r.json()["status"] == "confirmee" and r.json()["credits_millimes"] == 90000
+    assert r.status_code == 201 and r.json()["status"] == "confirmee" and r.json()["credits_millimes"] == 150000  # payé après la séance
     s = client.get("/sessions").json()[0]
     assert s["player_ids"] == [p["id"]] and s["club"] == "Padel Club La Marsa" and s["open"] is False
     assert client.get("/court-bookings").json()[0]["free"] is False  # le terrain est attribué
@@ -227,7 +227,7 @@ def test_no_court_request_waits_for_coach_then_court_confirmed(client):
     assert client.get("/booking/summary").json() == {"pending": 1, "waiting_court": 0, "to_notify": 0, "waiting_players": 0, "americano": 0}
     # le coach accepte en attendant le terrain: SMS au club
     out = client.post(f"/booking/requests/{req['id']}/accept", json={"club_id": club["id"]}).json()
-    assert out["status"] == "acceptee" and pc.get("/me").json()["credits_millimes"] == 0
+    assert out["status"] == "acceptee" and pc.get("/me").json()["credits_millimes"] == 60000  # rien de débité avant la séance
     assert FakeSmsProvider.sent[-1][0] == "+21671123456"
     assert client.get("/booking/summary").json() == {"pending": 0, "waiting_court": 1, "to_notify": 0, "waiting_players": 0, "americano": 0}
     cb = client.get("/court-bookings").json()[0]
@@ -299,15 +299,15 @@ def test_cancellation_policy(client):
         free_court(client, s)
     far_id = pc.post("/me/book", json={"kind": "individuel", "start": far}).json()["id"]
     near_id = pc.post("/me/book", json={"kind": "individuel", "start": near}).json()["id"]
-    assert pc.get("/me").json()["credits_millimes"] == 0
+    assert pc.get("/me").json()["credits_millimes"] == 120000  # rien de débité avant la séance
     assert pc.post(f"/me/bookings/{far_id}/cancel").json()["refunded"] is True
-    assert pc.get("/me").json()["credits_millimes"] == 60000
+    assert pc.get("/me").json()["credits_millimes"] == 120000
     # moins de 24 h avant une séance seul: annulation impossible, il peut se faire remplacer
     r = pc.post(f"/me/bookings/{near_id}/cancel")
     assert r.status_code == 409 and "remplacer" in r.json()["detail"]
     near_item = next(x for x in pc.get("/me/sessions").json()["upcoming"] if x["booking_id"] == near_id)
     assert near_item["can_cancel"] is False
-    assert pc.get("/me").json()["credits_millimes"] == 60000
+    assert pc.get("/me").json()["credits_millimes"] == 120000
     assert pc.post(f"/me/bookings/{far_id}/cancel").status_code == 409  # déjà annulée
     assert sum(not c["free"] for c in client.get("/court-bookings").json()) == 1  # seul le terrain de la séance maintenue est pris
 
@@ -371,7 +371,7 @@ def test_join_open_session(client):
     p, pc = player_client(client, name="Joiner", phone="20111111")
     client.post(f"/players/{p['id']}/credits", json={"amount_millimes": 100000})
     r = pc.post("/me/book", json={"session_id": s["id"]})
-    assert r.status_code == 201 and r.json()["status"] == "confirmee" and r.json()["credits_millimes"] == 60000
+    assert r.status_code == 201 and r.json()["status"] == "confirmee" and r.json()["credits_millimes"] == 100000  # payé après la séance
     assert sorted(client.get("/sessions").json()[0]["player_ids"]) == sorted([host["id"], p["id"]])
     p2, pc2 = player_client(client, name="Late", phone="20222222")
     client.post(f"/players/{p2['id']}/credits", json={"amount_millimes": 100000})
@@ -801,12 +801,12 @@ def test_booking_without_credits_makes_balance_negative(client):
     slot = pc.get("/me/slots").json()[0]
     free_court(client, slot)
     r = pc.post("/me/book", json={"kind": "individuel", "start": slot}).json()  # validation automatique (terrain libre)
-    assert r["status"] == "confirmee" and r["charged_millimes"] == 60000 and r["credits_millimes"] == -60000
+    assert r["status"] == "confirmee" and r["charged_millimes"] == 0 and r["credits_millimes"] == 0  # payé après la séance
     s = client.get("/sessions").json()[0]
     assert s["price_millimes"] == 60000
     client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
     unpaid = client.get("/dashboard").json()["unpaid"]
-    assert [(u["amount_millimes"], u["negative_balance_millimes"]) for u in unpaid] == [(60000, 60000)]  # une seule fois
+    assert [(u["amount_millimes"], u["negative_balance_millimes"]) for u in unpaid] == [(60000, 0)]  # dû une seule fois, pas de dette de crédits
 
 
 def test_player_books_with_another_coach_and_sees_coach_page(client):
@@ -833,7 +833,7 @@ def test_player_books_with_another_coach_and_sees_coach_page(client):
     assert pc.get(f"/me/offers?day={day}&kind=individuel&period=matin").json()["slots_with_court"] == []
     # réservation chez le second coach: une fiche est créée chez lui, reliée au compte
     r = pc.post("/me/book", json={"kind": "individuel", "start": off["slots_with_court"][0]["start"], "coach_id": coaches[1]["id"]}).json()
-    assert r["status"] == "confirmee" and r["coach_name"] == "Coach Test" and r["credits_millimes"] == -60000
+    assert r["status"] == "confirmee" and r["coach_name"] == "Coach Test" and r["credits_millimes"] == 0
     theirs = other.get("/players").json()
     assert [(x["name"], x["category"], x["has_account"]) for x in theirs] == [("Sami Ben", "P250+", True)]
     mine = pc.get("/me/sessions").json()["upcoming"]
@@ -975,36 +975,41 @@ def test_coach_chooses_clubs(client):
 
 # --- DP-001: débit à la validation du coach, solde négatif autorisé ------------
 
-def test_dp001_debit_on_coach_validation_and_negative_balance(client):
+def test_credits_paid_only_30_min_after_the_session(client):
+    """Rien n'est débité à la demande ni à la validation: les crédits paient la séance 30 min après sa fin
+    (le temps de payer sur place, de changer le prix ou d'annuler)."""
+    from app.models import TrainingSession
+    from app.services.booking import complete_finished
     open_week(client, auto_confirm=False)
     p, pc = player_client(client)
     client.post(f"/players/{p['id']}/credits", json={"amount_millimes": 120000})
     slots = [s for s in pc.get("/me/slots").json() if s[14:16] == "00"]  # heures pleines (grille de 30 min)
-    ids = [pc.post("/me/book", json={"kind": "individuel", "start": slots[i]}).json()["id"] for i in (-1, -3, -5, -7)]  # loin: annulable
+    ids = [pc.post("/me/book", json={"kind": "individuel", "start": slots[i]}).json()["id"] for i in (-1, -3, -5)]  # loin: annulable
     bal = lambda: pc.get("/me").json()["credits_millimes"]  # noqa: E731
-    assert bal() == 120000  # demandes en attente: rien de débité
-    accept = lambda i: client.post(f"/booking/requests/{i}/accept", json={})  # noqa: E731
-    accept(ids[0]), accept(ids[1])
-    assert bal() == 0
-    accept(ids[2])
-    assert bal() == -60000  # solde négatif: dette envers le coach
-    unpaid = client.get("/dashboard").json()["unpaid"]
-    assert [(u["player_id"], u["amount_millimes"]) for u in unpaid] == [(p["id"], 60000)]
-    assert client.get(f"/players/{p['id']}/credits").json()["balance_millimes"] == -60000
-    assert client.get(f"/players/{p['id']}/profile").json()["finance"]["due_millimes"] == 60000
-    assert any(i["kind"] == "impaye" and i["amount_millimes"] == 60000 for i in client.get("/reminders").json())
-    # séance validée puis effectuée: pas comptée une deuxième fois dans les impayés
-    sid = next(s["id"] for s in client.get("/sessions").json() if s["start"][:16] == slots[-5][:16])
-    client.patch(f"/sessions/{sid}", json={"status": "effectuee"})
-    assert [u["amount_millimes"] for u in client.get("/dashboard").json()["unpaid"]] == [60000]
-    client.post(f"/players/{p['id']}/credits", json={"amount_millimes": 60000})
-    assert bal() == 0 and client.get("/dashboard").json()["unpaid"] == []
-    # refus: rien débité; annulation dans les délais d'une séance validée: 60 TND rendus
-    client.post(f"/booking/requests/{ids[3]}/refuse")
-    assert bal() == 0
-    assert pc.post(f"/me/bookings/{ids[0]}/cancel").json()["refunded_millimes"] == 60000
-    assert bal() == 60000
-
+    for i in ids:
+        client.post(f"/booking/requests/{i}/accept", json={})
+    assert bal() == 120000 and client.get("/dashboard").json()["unpaid"] == []  # validées: rien de débité, rien de dû
+    out = pc.post(f"/me/bookings/{ids[0]}/cancel").json()
+    assert out["refunded_millimes"] == 0 and bal() == 120000  # annulée: rien à rendre
+    sessions = sorted((x for x in client.get("/sessions").json() if x["status"] == "prevue"), key=lambda x: x["start"])
+    first, second = sessions[0], sessions[1]
+    # la seconde séance est payée en espèces à la fin (pendant la demi-heure): l'argent s'ajoute aux crédits, qui la paient
+    assert client.post("/payments", json={"player_id": p["id"], "amount_millimes": 60000, "session_id": second["id"]}).status_code in (200, 201)
+    db = TestSession()
+    try:
+        ends = []
+        for x in (first, second):
+            e = datetime.fromisoformat(x["start"].replace("Z", "+00:00")) + timedelta(minutes=x["duration_min"])
+            ends.append(e if e.tzinfo else e.replace(tzinfo=timezone.utc))
+        assert complete_finished(db, now=ends[0] + timedelta(minutes=10)) == 0  # moins de 30 min après la fin: rien
+        assert db.get(TrainingSession, first["id"]).status == "prevue" and bal() == 180000
+        assert complete_finished(db, now=ends[0] + timedelta(minutes=31)) == 1  # 30 min passées: effectuée, payée
+        assert bal() == 120000
+        assert complete_finished(db, now=ends[1] + timedelta(minutes=31)) == 1
+    finally:
+        db.close()
+    assert bal() == 60000  # 120 de crédits + 60 en espèces - 2 séances de 60
+    assert client.get("/dashboard").json()["unpaid"] == []
 
 # --- DP-002: vérification de l'e-mail des joueurs ------------------------------
 
@@ -1173,7 +1178,7 @@ def test_six_hours_before_players_can_reconsider(client):
     start = _future_slot(pc, 30)
     r = pc.post("/me/book", json={"kind": "duo", "start": start, "kinds": ["duo"]}).json()  # à deux uniquement
     client.post(f"/booking/requests/{r['id']}/accept", json={})
-    assert pc.get("/me").json()["credits_millimes"] == 60000  # 40 TND (duo) débités à la validation
+    assert pc.get("/me").json()["credits_millimes"] == 100000  # rien de débité avant la séance
     Notifier.sent.clear()
     db = TestSession()
     when = datetime.fromisoformat(start.replace("Z", "+00:00"))
@@ -1185,7 +1190,7 @@ def test_six_hours_before_players_can_reconsider(client):
     assert "pas encore assez de joueurs (1/2)" in Notifier.sent[-1][2]
     # il passe en solo: la séance est confirmée, prix du solo (60 TND), différence débitée
     out = pc.post(f"/me/bookings/{r['id']}/formula", json={"kind": "individuel"}).json()
-    assert out["status"] == "confirmee" and out["price_millimes"] == 60000 and out["credits_millimes"] == 40000  # 20 TND de plus débités
+    assert out["status"] == "confirmee" and out["price_millimes"] == 60000 and out["credits_millimes"] == 100000  # prix du solo, payé après la séance
     # annuler une demande dont le groupe ne s'est pas formé est toujours remboursé
     p2, pc2 = player_client(client, name="Ines", phone="20999999")
     r2 = pc2.post("/me/book", json={"kind": "duo", "start": _future_slot(pc2, 30), "kinds": ["duo"]}).json()
@@ -1227,23 +1232,23 @@ def test_price_follows_the_formula_actually_played(client):
     # Ali accepte seul ou à deux: validé seul, il paie le solo (60)
     r = pa.post("/me/book", json={"kind": "individuel", "start": start, "kinds": ["individuel", "duo"]}).json()
     client.post(f"/booking/requests/{r['id']}/accept", json={})
-    assert pa.get("/me/sessions").json()["upcoming"][0]["status"] in ("confirmee", "acceptee") and bal(pa) == 40000
+    assert pa.get("/me/sessions").json()["upcoming"][0]["status"] in ("confirmee", "acceptee") and bal(pa) == 100000  # payé après la séance
     # Bea le rejoint: ils jouent à deux, chacun paie le duo (40): Ali récupère 20
     sid = next(x["id"] for x in client.get("/sessions").json() if x["player_ids"] == [a["id"]])
     rb = pb.post("/me/book", json={"session_id": sid, "kinds": ["duo"]}).json()
     assert rb["price_millimes"] == 40000
     client.post(f"/booking/requests/{rb['id']}/accept", json={})
-    assert bal(pa) == 60000 and bal(pb) == 60000
+    assert bal(pa) == 100000 and bal(pb) == 100000
     # Bea annule (dans les délais): Ali rejoue seul et repaie le solo
     pb.post(f"/me/bookings/{rb['id']}/cancel")
-    assert bal(pa) == 40000 and bal(pb) == 100000
+    assert bal(pa) == 100000 and bal(pb) == 100000
     # qui n'a coché que « seul » reste seul: personne ne peut le rejoindre, il paie le solo
     start2 = _future_slot(ps, 54)
     r2 = ps.post("/me/book", json={"kind": "individuel", "start": start2, "kinds": ["individuel"]}).json()
     client.post(f"/booking/requests/{r2['id']}/accept", json={})
     sid2 = next(x["id"] for x in client.get("/sessions").json() if x["player_ids"] == [s["id"]])
     assert pb.post("/me/book", json={"session_id": sid2, "kinds": ["individuel", "duo", "groupe"]}).status_code == 409
-    assert bal(ps) == 40000
+    assert bal(ps) == 100000
 
 
 def test_recurring_manual_courts(client):
@@ -1430,8 +1435,8 @@ def test_late_cancel_replaced_by_another_player(client):
     [mine] = ali.get("/me/sessions").json()["upcoming"]
     assert mine["status"] in ("confirmee", "acceptee", "attente_joueurs")
     w = ali.get("/me").json()["wallets"][0]
-    assert w["due_millimes"] == r["price_millimes"]
-    assert pc.get("/me").json()["wallets"][0]["credits_millimes"] == 100000  # Sami récupère ses crédits
+    assert w["due_millimes"] == 0  # rien n'est dû avant la séance
+    assert pc.get("/me").json()["wallets"][0]["credits_millimes"] == 100000  # Sami n'a rien payé
     assert pc.get("/me/sessions").json()["upcoming"] == []
     names = {x["name"] for x in client.get("/players").json()}
     assert "Ali Ben Salah" in names  # le remplaçant devient élève du coach
@@ -1964,7 +1969,7 @@ def test_test_player_full_booking_cycle_with_test_coach(two_worlds):
     assert r["status"] == "en_attente" and r["credits_millimes"] == 100000  # rien n'est débité à la demande
     [req] = tc.get("/booking/requests").json()
     assert tc.post(f"/booking/requests/{req['id']}/accept", json={}).status_code == 200
-    assert tpc.get("/me").json()["wallets"][0]["credits_millimes"] == 40000  # 60 TND débités à la validation
+    assert tpc.get("/me").json()["wallets"][0]["credits_millimes"] == 100000  # rien de débité avant la séance
     assert tpc.post(f"/me/bookings/{r['id']}/cancel").json()["refunded"] is True
     assert tpc.get("/me").json()["wallets"][0]["credits_millimes"] == 100000
     assert real.get("/booking/requests").json() == []
@@ -2178,7 +2183,7 @@ def test_open_duration_shortened_by_the_strictest_and_same_slot_requests(client)
     assert rb["price_millimes"] == 40000  # 1 h à deux
     client.post(f"/booking/requests/{rb['id']}/accept", json={})
     s = next(x for x in client.get("/sessions").json() if x["id"] == sid)
-    assert s["duration_min"] == 60 and pa.get("/me").json()["credits_millimes"] == 160000  # Ali repaie 1 h, pas 1 h 30
+    assert s["duration_min"] == 60 and pa.get("/me").json()["credits_millimes"] == 200000  # payé après la séance
 
     # trois demandes du même créneau: deux en groupe 1 h 30, une seule 1 h
     later = (datetime.fromisoformat(start) + timedelta(days=2)).isoformat()
@@ -2243,7 +2248,7 @@ def test_coach_proposes_another_time_and_player_notifications(client):
     assert up[0]["status"] == "contre_proposition" and up[0]["proposed_start"]
     assert pc.post(f"/me/bookings/{r['id']}/proposal", json={"accept": True}).json()["status"] in ("acceptee", "confirmee")
     s = next(x for x in client.get("/sessions").json() if x["player_ids"] == [p["id"]] and x["start"][:13] == later.isoformat()[:13])
-    assert s["duration_min"] == 60 and pc.get("/me").json()["credits_millimes"] == 40000  # débité à l'acceptation
+    assert s["duration_min"] == 60 and pc.get("/me").json()["credits_millimes"] == 100000  # payé après la séance
     assert pc.post(f"/me/bookings/{r['id']}/proposal", json={"accept": True}).status_code == 409  # déjà répondu
     pc.post("/me/notifications/read")
     assert pc.get("/me/notifications").json()["unread"] == 0
@@ -2280,7 +2285,7 @@ def test_solo_accepted_keeps_session_open_and_plays_one_hour(client):
     assert s["kind"] == "individuel" and s["duration_min"] == 90 and s["open"]  # terrain gardé 1 h 30 pour un groupe
     mine = pc.get("/me/sessions").json()["upcoming"][0]
     assert mine["status"] == "confirmee" and mine["min_needed"] == 1
-    assert pc.get("/me").json()["credits_millimes"] == 140000  # 1 h seul, pas 1 h 30
+    assert pc.get("/me").json()["credits_millimes"] == 200000  # payé après la séance
     assert next(cb for cb in client.get("/court-bookings").json() if cb["session_id"] == s["id"])["state"] == "completable"  # confirmée, encore des places
 
     # à moins de 24 h et toujours seul: 1 h, la dernière demi-heure du terrain redevient libre
@@ -3120,3 +3125,16 @@ def test_coach_adds_any_level_directly_and_player_is_told(client):
     items = wc.get("/me/notifications").json()["items"]
     assert len(items) == before + 1 and items[0]["title"] == "Coach Test vous a ajouté à une séance"
     assert len(wc.get("/me/sessions").json()["upcoming"]) == 1  # la séance apparaît dans son appli
+
+
+def test_coach_dismisses_a_player_cancellation(client):
+    open_week(client)
+    p, pc = player_client(client)
+    slot = _future_slot(pc, 54)
+    free_court(client, slot)
+    r = pc.post("/me/book", json={"kind": "individuel", "start": slot}).json()
+    assert pc.post(f"/me/bookings/{r['id']}/cancel").status_code == 200
+    [c] = client.get("/booking/cancellations").json()
+    assert register("autre@b.tn").post(f"/booking/cancellations/{c['id']}/dismiss").status_code == 404
+    assert client.post(f"/booking/cancellations/{c['id']}/dismiss").json() == {"ok": True}
+    assert client.get("/booking/cancellations").json() == []  # retirée: plus affichée

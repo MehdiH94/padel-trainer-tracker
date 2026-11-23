@@ -15,7 +15,7 @@ const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dima
 const HOW = { individuel: "Seul", duo: "À deux", groupe: "En groupe" };
 const dur = (m) => (m % 60 ? `${Math.floor(m / 60) ? Math.floor(m / 60) + " h " : ""}${m % 60}` : `${m / 60} h`); // 90 -> « 1 h 30 »
 
-// Le prix est débité des crédits chez ce coach quand il valide la réservation; le solde peut passer en négatif (dette)
+// Le prix est payé après la séance (30 min après la fin): avec les crédits chez ce coach, ou sur place
 const payment = (me, coachId, price) => {
   const bal = me.wallets.find((x) => x.coach_id === coachId)?.credits_millimes ?? 0;
   const after = bal - price;
@@ -287,7 +287,7 @@ export function Book({ me, reload, go, coachParam }) {
         <b className="cap1">{dayLabel(done.start)} à {hhmm(done.start)}</b>
         <p className="mut">
           {confirmed ? `${done.coach_name} vous attend.` : `${done.coach_name} doit valider votre demande et confirmer le terrain.`}{" "}
-          {done.charged_millimes ? `${tnd(done.charged_millimes)} débités de vos crédits.` : `${tnd(done.price_millimes)} seront débités de vos crédits à la validation.`}
+          {done.charged_millimes ? `${tnd(done.charged_millimes)} débités de vos crédits.` : `${tnd(done.price_millimes)} : rien n'est débité maintenant, vous payez après la séance (vos crédits ou sur place).`}
         </p>
         <button onClick={() => go("planning")}>Voir mon planning</button>
       </div>

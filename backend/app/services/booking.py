@@ -345,14 +345,10 @@ def suggestions(db: Session, coach: Coach, player: Player, kinds: list[str]) -> 
 # --- Demandes -----------------------------------------------------------
 
 def _debit(db: Session, b: Booking) -> None:
-    """À la validation par le coach, le prix est débité des crédits du joueur chez ce coach, même si le solde
-    ne suffit pas: un solde négatif est ce que le joueur doit au coach (DP-001). Rien n'est débité à la demande."""
-    if b.charged_millimes:  # ancienne réservation déjà débitée au moment de la demande: pas deux fois
-        return
-    price = b.price_millimes
-    if price:
-        db.add(CreditTx(coach_id=b.coach_id, player_id=b.player_id, amount_millimes=-price, reason="reservation", booking_id=b.id))
-        b.charged_millimes = price
+    """Plus rien n'est débité à la validation: les crédits paient la séance seulement une fois effectuée, 30 min
+    après sa fin (`complete_finished`, `finance.settle`), le temps pour le joueur de payer sur place et pour le
+    coach de changer le prix ou d'annuler. Les anciennes réservations déjà débitées gardent leur débit."""
+    return
 
 
 def request_join(db: Session, coach: Coach, player: Player, s: TrainingSession, sms: SmsProvider | None = None, *, force_accept: bool = False,
@@ -972,8 +968,12 @@ def replace(db: Session, b: Booking, newcomer: Player) -> Booking:
     return nb
 
 
+SETTLE_AFTER = timedelta(minutes=30)  # délai après la fin avant « effectuée » et le paiement par les crédits
+
+
 def complete_finished(db: Session, coach_id: int | None = None, now: datetime | None = None) -> int:
-    """Une séance prévue dont l'heure de fin est passée devient « effectuée » toute seule (les crédits la paient):
+    """Une séance prévue terminée depuis 30 min devient « effectuée » toute seule (les crédits la paient alors, sauf
+    si elle a déjà été réglée sur place):
     le coach n'a plus à la valider. Pas les séances sans joueur, ni celles dont le groupe n'a jamais été formé
     (réservations encore en attente de joueurs ou du coach)."""
     from . import finance
@@ -983,7 +983,7 @@ def complete_finished(db: Session, coach_id: int | None = None, now: datetime | 
         q = q.where(TrainingSession.coach_id == coach_id)
     done = 0
     for s in db.scalars(q):
-        if aware(s.start) + timedelta(minutes=s.duration_min) > now or not s.attendances:
+        if aware(s.start) + timedelta(minutes=s.duration_min) + SETTLE_AFTER > now or not s.attendances:
             continue
         if db.scalar(select(Booking.id).where(Booking.session_id == s.id, Booking.status.in_(("en_attente", "attente_joueurs"))).limit(1)):
             continue

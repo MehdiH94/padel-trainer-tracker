@@ -28,7 +28,7 @@ function Head({ r }) {
         <span className="sep" /> <Icon name="clock" size={16} /> {hm(r.start, r.duration_min)}
         <span className="sep" /> <Icon name="wallet" size={16} /> {tnd(r.price_millimes ?? r.charged_millimes)}
         {r.price_millimes < r.base_millimes && <span className="promo-tag">−{Math.round(100 - (r.price_millimes * 100) / r.base_millimes)} %</span>}
-        <span className="mut small-p">{r.charged_millimes ? "débité des crédits" : "débité des crédits à la validation"}</span>
+        <span className="mut small-p">{r.charged_millimes ? "débité des crédits" : "payé après la séance"}</span>
       </div>
       {!r.join && (
         <div className="accepts" aria-label="Formules acceptées par le joueur">
@@ -146,10 +146,10 @@ function Pending({ r, clubs, reload }) {
           : hasCourt ? <button onClick={() => accept({ court_booking_id: +courtId })}><Icon name="check" size={16} /> Accepter avec ce terrain</button>
           : <button className="amber" onClick={() => accept({ club_id: clubId ? +clubId : null })}><Icon name="clock" size={16} /> Accepter · terrain à confirmer</button>}
         {!r.join && <button className="sec" onClick={() => setProposing(!proposing)}><Icon name="clock" size={16} /> Autre horaire</button>}
-        <button className="sec danger" onClick={async () => (await confirmDialog({ title: `Refuser la demande de ${r.name} ?`, message: r.charged_millimes ? `${tnd(r.charged_millimes)} de crédits lui seront rendus.` : "Rien n'a été débité de ses crédits.", confirm: "Refuser", cancel: "Retour", danger: true })) && act("refuse")}><Icon name="x" size={16} /> Refuser</button>
+        <button className="sec danger" onClick={async () => (await confirmDialog({ title: `Refuser la demande de ${r.name} ?`, message: r.charged_millimes ? `${tnd(r.charged_millimes)} de crédits lui seront rendus.` : "Rien ne lui a été débité.", confirm: "Refuser", cancel: "Retour", danger: true })) && act("refuse")}><Icon name="x" size={16} /> Refuser</button>
       </div>
       {proposing && <ProposeTime r={r} onDone={() => { setProposing(false); reload(); }} onCancel={() => setProposing(false)} />}
-      <div className="mut small-p">Accepter débite {tnd(r.price_millimes)} des crédits du joueur (le solde peut devenir négatif). Refuser ne débite rien.</div>
+      <div className="mut small-p">Rien n'est débité en acceptant : {tnd(r.price_millimes)} seront payés après la séance (crédits du joueur, ou sur place).</div>
     </div>
   );
 }
@@ -418,7 +418,10 @@ export default function Requests({ go, refreshSummary }) {
           {cancels.length > 0 && <h2 className="red-h"><span className="dot" /> Annulations des joueurs ({cancels.length})</h2>}
           {cancels.map((c) => (
             <div className="card req cancel-row" key={c.id}>
-              <div className="row"><b>{c.name}</b><span className="court-badge wait"><Icon name="x" size={12} /> {c.was_request ? "Demande annulée" : "A annulé"}</span></div>
+              <div className="row"><b>{c.name}</b>
+                <span className="row" style={{ gap: 6 }}><span className="court-badge wait"><Icon name="x" size={12} /> {c.was_request ? "Demande annulée" : "A annulé"}</span>
+                  <button className="small sec iconbtn" aria-label={`Ne plus afficher l'annulation de ${c.name}`} title="Ne plus afficher"
+                    onClick={() => { setCancels(cancels.filter((x) => x.id !== c.id)); api(`/booking/cancellations/${c.id}/dismiss`, { method: "POST" }).catch(() => {}); }}><Icon name="x" size={14} /></button></span></div>
               <div className="small-p cap1">{dayLabel(c.start)} · {hm(c.start, c.duration_min)}</div>
               <div className="mut small-p">Annulé le {dayLabel(c.cancelled_at)} à {hhmm(c.cancelled_at)}</div>
             </div>

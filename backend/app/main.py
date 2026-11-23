@@ -62,6 +62,7 @@ NEW_COLUMNS = [
     ("americanos", "created_at", "TIMESTAMP"),
     ("sessions", "share_token", "VARCHAR(32)"),
     ("players", "ftt_licence", "VARCHAR(20)"),
+    ("bookings", "cancel_seen_at", "TIMESTAMP"),
 ]
 def _ddl(ddl: str) -> str:
     """Types écrits pour SQLite, traduits pour PostgreSQL (sandbox et prod de l'usine)."""

@@ -270,9 +270,21 @@ def cancellations(coach: Coach = Depends(current_coach), db: Session = Depends(g
     from datetime import timedelta
     now = datetime.now(timezone.utc)
     rows = db.scalars(select(Booking).where(Booking.coach_id == coach.id, Booking.status == "annulee", Booking.cancelled_at.is_not(None),
+                                            Booking.cancel_seen_at.is_(None),  # pas celles que le coach a retirées (croix)
                                             Booking.cancelled_at >= now - timedelta(days=7)).order_by(Booking.cancelled_at.desc()))
     return [{"id": b.id, "name": db.get(Player, b.player_id).name, "start": b.start, "duration_min": b.duration_min, "kind": b.kind,
              "cancelled_at": b.cancelled_at, "was_request": b.session_id is None} for b in rows if aware(b.start) >= now]
+
+
+@router.post("/booking/cancellations/{booking_id}/dismiss")
+def dismiss_cancellation(booking_id: int, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Le coach retire une annulation de Demandes (petite croix): elle ne s'affiche plus."""
+    b = db.get(Booking, booking_id)
+    if not b or b.coach_id != coach.id or b.status != "annulee":
+        raise HTTPException(404, "Annulation introuvable")
+    b.cancel_seen_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/booking/summary")
