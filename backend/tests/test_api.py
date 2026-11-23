@@ -3174,17 +3174,19 @@ def test_admin_deletes_players_with_notifications_and_linked_fiches(client, monk
     assert TestClient(app).post("/auth/login", json={"email": "nadia@x.tn", "password": "secret1"}).status_code == 401
 
 
-def test_no_duplicate_when_the_coach_had_already_added_the_player(client):
-    """Le coach a ajouté Karim (sans compte); Karim s'inscrit seul puis réserve chez lui: sa fiche est reprise."""
+def test_same_phone_never_takes_over_the_coachs_record(client):
+    """Le coach a ajouté Karim (sans compte). Quelqu'un s'inscrit seul avec le même numéro (jamais vérifié) puis réserve
+    chez ce coach: il n'hérite pas de la fiche de Karim (historique, notes, crédits); une nouvelle fiche est créée,
+    l'administrateur fusionne s'il s'agit bien de la même personne."""
     open_week(client)
     karim = mkplayer(client, name="Karim", phone="98 765 432")
+    client.put(f"/players/{karim['id']}/notes", json={"notes": "privé"})
     pc = _public_player("Karim Jlassi", "98765432", "karim@x.tn")
     _, helper = player_client(client, name="Aide", phone="20 000 003")
     coach_id = pc.get("/me/coaches").json()[0]["id"]
     assert pc.post("/me/book", json={"kind": "individuel", "start": _future_slot(helper, 54), "coach_id": coach_id}).status_code == 201
-    mine = [p for p in client.get("/players").json() if p["name"].startswith("Karim")]
-    assert len(mine) == 1 and mine[0]["id"] == karim["id"] and mine[0]["has_account"] is True
-
+    mine = {p["id"]: p for p in client.get("/players").json() if p["name"].startswith("Karim")}
+    assert len(mine) == 2 and mine[karim["id"]]["has_account"] is False  # la fiche de Karim reste à lui
 
 def test_admin_merges_a_duplicate_into_the_players_account(client, monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "boss@padel.tn")

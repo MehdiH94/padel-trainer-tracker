@@ -27,20 +27,9 @@ def row_for_coach(db: Session, account: Player, coach: Coach, create: bool = Tru
             return p
     if not create:
         return None
-    # Le coach l'avait déjà ajouté (fiche sans compte, même téléphone ou même e-mail): cette fiche est reprise et
-    # reliée au compte, au lieu d'en créer une seconde (doublon).
-    import re
-    digits = lambda x: re.sub(r"\D", "", x or "")[-8:]  # noqa: E731
-    for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.account_id.is_(None), Player.password_hash.is_(None))):
-        same_phone = digits(account.phone) and digits(p.phone) == digits(account.phone)
-        same_mail = account.email and p.email and p.email.lower() == account.email.lower()
-        if same_phone or same_mail:
-            if same_mail:
-                p.email = None  # l'e-mail (unique) reste au compte
-            p.account_id, p.invite_token = account.id, None
-            db.flush()
-            share_profile(db, account)
-            return p
+    # Pas de rattachement automatique à une fiche existante du coach (même téléphone…): le téléphone n'est pas vérifié,
+    # quelqu'un pourrait prendre la fiche d'un autre. Le doublon est signalé à l'administrateur, qui fusionne
+    # (Administration › Joueurs, `admin_ops.merge_player`).
     p = Player(
         coach_id=coach.id, account_id=account.id, name=account.name, phone=account.phone, gender=account.gender,
         category=account.category, pref_kinds=account.pref_kinds, dominant_hand=account.dominant_hand, side=account.side,
