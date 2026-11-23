@@ -25,6 +25,8 @@ import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui
 import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
 import { CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
 import { AmericanoLink } from "./PlayerAmericano.jsx";
+import LangSwitch from "./LangSwitch.jsx";
+import { t } from "./i18n.js";
 
 function Login() {
   const [f, setF] = useState({ email: "", password: "", name: "", phone: "", accept_terms: false, website: "" });
@@ -56,24 +58,25 @@ function Login() {
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>Padel Boost</h1>
-        <p className="mut">{mode === "login" ? "Connectez-vous à votre espace" : mode === "forgot" ? "Recevez par e-mail un lien pour choisir un nouveau mot de passe." : "Créez votre espace coach"}</p>
-        {mode === "forgot" && sent && <div className="note ok" role="status"><Icon name="mail" size={14} /> Si un compte existe avec cette adresse, un e-mail vient de partir (regardez aussi dans les spams).</div>}
-        {mode === "register" && <label className="field"><span className="mut">Votre nom de coach</span><input value={f.name} onChange={set("name")} autoComplete="name" required /></label>}
+        <p className="mut">{t(mode === "login" ? "Connectez-vous à votre espace" : mode === "forgot" ? "Recevez par e-mail un lien pour choisir un nouveau mot de passe." : "Créez votre espace coach")}</p>
+        {mode === "forgot" && sent && <div className="note ok" role="status"><Icon name="mail" size={14} /> {t("Si un compte existe avec cette adresse, un e-mail vient de partir (regardez aussi dans les spams).")}</div>}
+        {mode === "register" && <label className="field"><span className="mut">{t("Votre nom de coach")}</span><input value={f.name} onChange={set("name")} autoComplete="name" required /></label>}
         {mode === "register" && <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />}
-        <label className="field"><span className="mut">E-mail</span><input type="email" value={f.email} onChange={set("email")} autoComplete="email" required /></label>
-        {mode !== "forgot" && <label className="field"><span className="mut">Mot de passe</span><input type="password" value={f.password} onChange={set("password")} autoComplete={mode === "login" ? "current-password" : "new-password"} required /></label>}
+        <label className="field"><span className="mut">{t("E-mail")}</span><input type="email" value={f.email} onChange={set("email")} autoComplete="email" required /></label>
+        {mode !== "forgot" && <label className="field"><span className="mut">{t("Mot de passe")}</span><input type="password" value={f.password} onChange={set("password")} autoComplete={mode === "login" ? "current-password" : "new-password"} required /></label>}
         {mode !== "forgot" && <label className="check" style={{ margin: "4px 0 10px" }}>
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Rester connecté sur cet appareil
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t("Rester connecté sur cet appareil")}
         </label>}
         {err && <div className="err" role="alert">{err}</div>}
         {mode === "register" && <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />}
-        {mode === "register" && <p className="mut small-p">Vous confirmerez votre adresse e-mail, puis un administrateur validera votre compte avant que vous puissiez commencer.</p>}
-        <button style={{ width: "100%" }} disabled={busy || (mode === "register" && (!!tnPhoneProblem(f.phone) || !f.accept_terms))}>{busy ? "Envoi…" : mode === "login" ? "Se connecter" : mode === "forgot" ? "Recevoir un lien" : "Créer mon compte coach"}</button>
+        {mode === "register" && <p className="mut small-p">{t("Vous confirmerez votre adresse e-mail, puis un administrateur validera votre compte avant que vous puissiez commencer.")}</p>}
+        <button style={{ width: "100%" }} disabled={busy || (mode === "register" && (!!tnPhoneProblem(f.phone) || !f.accept_terms))}>{t(busy ? "Envoi…" : mode === "login" ? "Se connecter" : mode === "forgot" ? "Recevoir un lien" : "Créer mon compte coach")}</button>
         <button type="button" className="link center" style={{ marginTop: 10 }} onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}>
-          {mode === "login" ? "Vous êtes coach ? Créer un compte" : mode === "forgot" ? "Retour à la connexion" : "J'ai déjà un compte"}
+          {t(mode === "login" ? "Vous êtes coach ? Créer un compte" : mode === "forgot" ? "Retour à la connexion" : "J'ai déjà un compte")}
         </button>
-        {mode === "login" && <button type="button" className="link center" style={{ display: "block", marginTop: 6 }} onClick={() => { setMode("forgot"); setErr(""); setSent(false); }}>Mot de passe oublié ?</button>}
-        {mode === "login" && <a className="link center" href="/inscription" style={{ display: "block", marginTop: 6 }}>Joueur ? Créer mon compte</a>}
+        {mode === "login" && <button type="button" className="link center" style={{ display: "block", marginTop: 6 }} onClick={() => { setMode("forgot"); setErr(""); setSent(false); }}>{t("Mot de passe oublié ?")}</button>}
+        {mode === "login" && <a className="link center" href="/inscription" style={{ display: "block", marginTop: 6 }}>{t("Joueur ? Créer mon compte")}</a>}
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}><LangSwitch compact /></div>
         <PageLinks />
       </form>
     </div>
@@ -88,8 +91,8 @@ function PlayerSearch({ onPick, onClose }) {
   const norm = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   const shown = (players ?? []).filter((p) => norm(p.name + " " + p.phone).includes(norm(q))).slice(0, 8);
   return (
-    <Modal onClose={onClose} label="Rechercher un joueur">
-      <div className="searchbox"><Icon name="search" size={18} /><input placeholder="Nom ou téléphone…" aria-label="Nom ou téléphone" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+    <Modal onClose={onClose} label={t("Rechercher un joueur")}>
+      <div className="searchbox"><Icon name="search" size={18} /><input placeholder={t("Nom ou téléphone…")} aria-label={t("Nom ou téléphone")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="searchlist">
         {players === null && <div className="skel" style={{ height: 44 }} />}
         {shown.map((p) => (
@@ -97,18 +100,18 @@ function PlayerSearch({ onPick, onClose }) {
             <Avatar name={p.name} size={32} /><span>{p.name}<small>{p.phone}</small></span><CategoryBadge category={p.category} />
           </button>
         ))}
-        {players && !shown.length && <p className="mut center">Aucun joueur trouvé.</p>}
+        {players && !shown.length && <p className="mut center">{t("Aucun joueur trouvé.")}</p>}
       </div>
     </Modal>
   );
 }
 
 const TABS = [
-  ["home", "home", "Accueil", Home],
-  ["requests", "inbox", "Demandes", Requests],
-  ["planning", "calendar", "Planning", Planning], // au milieu
-  ["players", "users", "Joueurs", Players],
-  ["finance", "wallet", "Finance", Finance],
+  ["home", "home", t("Accueil"), Home],
+  ["requests", "inbox", t("Demandes"), Requests],
+  ["planning", "calendar", t("Planning"), Planning], // au milieu
+  ["players", "users", t("Joueurs"), Players],
+  ["finance", "wallet", t("Finance"), Finance],
 ];
 const PAGES = { admin: Admin, americano: Americano, courts: Courts, settings: Settings, exercises: Exercises, session: SessionPlan };
 
@@ -161,13 +164,13 @@ function CoachApp() {
     <>
       <OfflineBar />
       <main id="main"><Page key={tab + (sub ?? "")} sub={sub} go={go} openPlayer={openPlayer} playerId={playerId} closePlayer={() => go("players")} onBack={() => (history.length > 1 ? history.back() : go("home"))} summary={summary} refreshSummary={refresh} /></main>
-      <nav aria-label="Navigation principale">
+      <nav aria-label={t("Navigation principale")}>
         <span className="brandmark"><img src="/logo.svg" alt="" width="26" height="26" /> Padel Boost</span>
         {TABS.map(([k, icon, label]) => (
           <button key={k} className={(navOn === k ? "on" : "") + (k === "players" && needPlayer && navOn !== "players" ? " hint-pulse" : "")} aria-current={navOn === k ? "page" : undefined} onClick={() => go(k)}>
             <span className="navico">
               <Icon name={icon} size={22} strokeWidth={navOn === k ? 2.3 : 1.8} />
-              {k === "requests" && alerts > 0 && <b className="navbadge" aria-label={`${alerts} à traiter`}>{alerts}</b>}
+              {k === "requests" && alerts > 0 && <b className="navbadge" aria-label={t("{n} à traiter", { n: alerts })}>{alerts}</b>}
             </span>
             {label}
           </button>
@@ -175,15 +178,15 @@ function CoachApp() {
       </nav>
       <div className="topbtns">
         {summary.admin && (
-          <button onClick={() => go("admin")} title="Administration" aria-label={`Administration (${summary.signups} inscription(s) à confirmer)`} className="navico">
+          <button onClick={() => go("admin")} title={t("Administration")} aria-label={t("Administration ({n} inscription(s) à confirmer)", { n: summary.signups })} className="navico">
             <Icon name="shield" size={17} />{summary.signups > 0 && <b className="navbadge">{summary.signups}</b>}
           </button>
         )}
-        <button onClick={() => go("americano")} title="Americano" aria-label="Americano" className="topbtn-a">A</button>
-        <button onClick={() => setSearch(true)} title="Rechercher un joueur" aria-label="Rechercher un joueur"><Icon name="search" size={17} /></button>
-        <a className="topbtn" href="/aide" title="Aide et démos" aria-label="Aide et démos"><Icon name="help" size={17} /></a>
-        <button onClick={() => go("settings")} title="Réglages" aria-label="Réglages"><Icon name="sliders" size={17} /></button>
-        <button onClick={() => { setToken(null); location.hash = ""; location.reload(); }} title="Se déconnecter" aria-label="Se déconnecter"><Icon name="logout" size={17} /></button>
+        <button onClick={() => go("americano")} title={t("Americano")} aria-label={t("Americano")} className="topbtn-a">A</button>
+        <button onClick={() => setSearch(true)} title={t("Rechercher un joueur")} aria-label={t("Rechercher un joueur")}><Icon name="search" size={17} /></button>
+        <a className="topbtn" href="/aide" title={t("Aide et démos")} aria-label={t("Aide et démos")}><Icon name="help" size={17} /></a>
+        <button onClick={() => go("settings")} title={t("Réglages")} aria-label={t("Réglages")}><Icon name="sliders" size={17} /></button>
+        <button onClick={() => { setToken(null); location.hash = ""; location.reload(); }} title={t("Se déconnecter")} aria-label={t("Se déconnecter")}><Icon name="logout" size={17} /></button>
       </div>
       {bravo && <Bravo step={bravo} steps={guide} onClose={() => setBravo(null)} go={(to) => { setBravo(null); go(to); }} />}
       {search && <PlayerSearch onClose={() => setSearch(false)} onPick={(id) => { setSearch(false); openPlayer(id); }} />}
@@ -197,20 +200,20 @@ function Bravo({ step, steps, onClose, go }) {
   const done = all.filter((s) => s.ok).length;
   const next = all.find((s) => !s.ok);
   return (
-    <Modal onClose={onClose} label="Étape terminée">
+    <Modal onClose={onClose} label={t("Étape terminée")}>
       <div className="bravo">
         <div className="bravo-ico" aria-hidden="true"><Icon name="checkCircle" size={34} /></div>
-        <b className="sheet-title">{next ? "Bravo, une étape de plus !" : "Votre espace est prêt !"}</b>
+        <b className="sheet-title">{t(next ? "Bravo, une étape de plus !" : "Votre espace est prêt !")}</b>
         <p>{step.bravo}</p>
         {all.length > 0 && (
           <>
             <div className="bar"><div style={{ width: `${(done / all.length) * 100}%`, background: "var(--green)" }} /></div>
-            <div className="mut small-p">{done} étape{done > 1 ? "s" : ""} sur {all.length} terminée{done > 1 ? "s" : ""}{next ? ` · prochaine : ${next.label}` : " : vos joueurs peuvent réserver en ligne."}</div>
+            <div className="mut small-p">{t(done > 1 ? "{done} étapes sur {total} terminées" : "{done} étape sur {total} terminée", { done, total: all.length })}{next ? t(" · prochaine : {label}", { label: next.label }) : t(" : vos joueurs peuvent réserver en ligne.")}</div>
           </>
         )}
         <div className="actions" style={{ flexDirection: "column" }}>
-          {next && <button onClick={() => go("home")}><Icon name="arrowR" size={15} /> Continuer le guide</button>}
-          <button className="sec" onClick={onClose}>{next ? "Rester sur cette page" : "Super !"}</button>
+          {next && <button onClick={() => go("home")}><Icon name="arrowR" size={15} /> {t("Continuer le guide")}</button>}
+          <button className="sec" onClick={onClose}>{t(next ? "Rester sur cette page" : "Super !")}</button>
         </div>
       </div>
     </Modal>
@@ -221,8 +224,8 @@ function Bravo({ step, steps, onClose, go }) {
 function AdminBar() {
   return (
     <div className="admin-bar" role="status">
-      <Icon name="shield" size={15} /> <span>Mode administrateur · espace du {actingAs()}</span>
-      <button className="small" onClick={stopActing}>Revenir à l'administration</button>
+      <Icon name="shield" size={15} /> <span>{t("Mode administrateur · espace du {who}", { who: actingAs() })}</span>
+      <button className="small" onClick={stopActing}>{t("Revenir à l'administration")}</button>
     </div>
   );
 }
@@ -234,31 +237,31 @@ function Waiting({ acc, reload }) {
   useEffect(() => { const t = setInterval(reload, 15000); return () => clearInterval(t); }, []);
   const emailOk = acc.email_verified; // « c'est fait » seulement quand le lien a vraiment été ouvert
   const resend = () => api("/auth/account/resend", { method: "POST", body: { base: location.origin } })
-    .then(() => { setSent(true); toast(`Nouveau lien envoyé à ${acc.email}`); }).catch(toastError);
+    .then(() => { setSent(true); toast(t("Nouveau lien envoyé à {email}", { email: acc.email })); }).catch(toastError);
   const logout = () => { setToken(null); location.reload(); };
   if (acc.signup_status === "refusee") return (
     <div className="login-wrap"><div className="login card center">
       <div className="bigcheck wait" style={{ margin: "0 auto 8px" }}><Icon name="alert" size={40} strokeWidth={1.6} /></div>
-      <h1>Compte refusé</h1>
-      <p className="mut">Un administrateur n'a pas confirmé ce compte. Contactez-le si vous pensez qu'il s'agit d'une erreur.</p>
-      <button className="sec" style={{ width: "100%" }} onClick={logout}>Se déconnecter</button>
+      <h1>{t("Compte refusé")}</h1>
+      <p className="mut">{t("Un administrateur n'a pas confirmé ce compte. Contactez-le si vous pensez qu'il s'agit d'une erreur.")}</p>
+      <button className="sec" style={{ width: "100%" }} onClick={logout}>{t("Se déconnecter")}</button>
     </div></div>
   );
   return (
     <div className="login-wrap">
       <div className="login card">
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
-        <h1>Bienvenue {acc.name.split(" ")[0]} !</h1>
-        <p className="mut">Votre compte {acc.role === "coach" ? "coach " : ""}est créé. Encore {emailOk ? "une étape" : "deux étapes"} avant de pouvoir l'utiliser :</p>
+        <h1>{t("Bienvenue {name} !", { name: acc.name.split(" ")[0] })}</h1>
+        <p className="mut">{t(acc.role === "coach" ? "Votre compte coach est créé." : "Votre compte est créé.")} {t(emailOk ? "Encore une étape avant de pouvoir l'utiliser :" : "Encore deux étapes avant de pouvoir l'utiliser :")}</p>
         <ol className="wait-steps">
           <li className={emailOk ? "ok" : "now"}>
             <Icon name={emailOk ? "checkCircle" : "mail"} size={20} />
             <div>
-              <b>Confirmer votre adresse e-mail</b>
-              {emailOk ? <div className="mut small-p">C'est fait.</div> : (
+              <b>{t("Confirmer votre adresse e-mail")}</b>
+              {emailOk ? <div className="mut small-p">{t("C'est fait.")}</div> : (
                 <>
-                  <div className="small-p">Ouvrez le lien envoyé à <b>{acc.email}</b> (pensez à regarder dans les spams).</div>
-                  <button className="small sec" style={{ marginTop: 6 }} disabled={sent} onClick={resend}>{sent ? "Lien renvoyé" : "Renvoyer le lien"}</button>
+                  <div className="small-p">{t("Ouvrez le lien envoyé à")} <b>{acc.email}</b> {t("(pensez à regarder dans les spams).")}</div>
+                  <button className="small sec" style={{ marginTop: 6 }} disabled={sent} onClick={resend}>{t(sent ? "Lien renvoyé" : "Renvoyer le lien")}</button>
                 </>
               )}
             </div>
@@ -266,13 +269,13 @@ function Waiting({ acc, reload }) {
           <li className={emailOk ? "now" : ""}>
             <Icon name="shield" size={20} />
             <div>
-              <b>Confirmation par un administrateur</b>
-              <div className="small-p">Un administrateur va vérifier et confirmer votre compte. Vous recevrez un e-mail, et vous pourrez alors utiliser l'application{acc.role === "coach" ? " : un guide vous montrera les premières étapes" : ""}.</div>
+              <b>{t("Confirmation par un administrateur")}</b>
+              <div className="small-p">{t(acc.role === "coach" ? "Un administrateur va vérifier et confirmer votre compte. Vous recevrez un e-mail, et vous pourrez alors utiliser l'application : un guide vous montrera les premières étapes." : "Un administrateur va vérifier et confirmer votre compte. Vous recevrez un e-mail, et vous pourrez alors utiliser l'application.")}</div>
             </div>
           </li>
         </ol>
-        <button style={{ width: "100%" }} onClick={reload}><Icon name="repeat" size={15} /> Vérifier maintenant</button>
-        <button className="link center" style={{ marginTop: 10, display: "block", width: "100%" }} onClick={logout}>Se déconnecter</button>
+        <button style={{ width: "100%" }} onClick={reload}><Icon name="repeat" size={15} /> {t("Vérifier maintenant")}</button>
+        <button className="link center" style={{ marginTop: 10, display: "block", width: "100%" }} onClick={logout}>{t("Se déconnecter")}</button>
       </div>
     </div>
   );

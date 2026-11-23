@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
+import { t } from "./i18n.js";
 
 // Retours à l'utilisateur sans les fenêtres grises du navigateur:
 //   toast("Paiement enregistré")                       message court en bas de l'écran
@@ -18,7 +19,7 @@ export function toast(message, { kind = "ok", action = null, ms = 4000 } = {}) {
 const dismiss = (id) => emit({ toasts: state.toasts.filter((t) => t.id !== id) });
 export const toastError = (x) => toast(x?.message ?? String(x), { kind: "ko", ms: 5000 });
 
-export function confirmDialog({ title, message = "", confirm = "Confirmer", cancel = "Retour", danger = false }) {
+export function confirmDialog({ title, message = "", confirm = t("Confirmer"), cancel = t("Retour"), danger = false }) {
   return new Promise((resolve) => emit({ dialog: { title, message, confirm, cancel, danger, resolve } }));
 }
 

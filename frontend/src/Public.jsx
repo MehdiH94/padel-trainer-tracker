@@ -3,32 +3,36 @@ import { useEffect, useState } from "react";
 import { api, getToken } from "./api.js";
 import Icon from "./Icon.jsx";
 import { PageLinks } from "./Pages.jsx";
+import LangSwitch from "./LangSwitch.jsx";
+import { isEn, LOCALE, t } from "./i18n.js";
+
+const dec = (v) => (isEn ? String(v) : String(v).replace(".", ",")); // note: virgule décimale en français
 
 
 // Étoiles de la note (lecture): pleines jusqu'à la note arrondie
 export function Stars({ value, size = 14 }) {
   const n = Math.round(value || 0);
   return (
-    <span className="stars" aria-label={value ? `${String(value).replace(".", ",")} sur 5` : "Pas encore d'avis"}>
+    <span className="stars" aria-label={value ? t("{v} sur 5", { v: dec(value) }) : t("Pas encore d'avis")}>
       {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name="star" size={size} className={i <= n ? "on" : ""} />)}
     </span>
   );
 }
 
 export function RatingLine({ rating, count }) {
-  if (!count) return <span className="mut small-p">Pas encore d'avis</span>;
-  return <span className="rating-line"><Stars value={rating} /> <b>{String(rating).replace(".", ",")}</b> <span className="mut">· {count} avis</span></span>;
+  if (!count) return <span className="mut small-p">{t("Pas encore d'avis")}</span>;
+  return <span className="rating-line"><Stars value={rating} /> <b>{dec(rating)}</b> <span className="mut">· {count > 1 ? t("{n} avis", { n: count }) : t("1 avis")}</span></span>;
 }
 
 export function ReviewList({ reviews }) {
-  if (!reviews?.length) return <p className="mut small-p">Pas encore d'avis : ils apparaissent après les premières séances.</p>;
+  if (!reviews?.length) return <p className="mut small-p">{t("Pas encore d'avis : ils apparaissent après les premières séances.")}</p>;
   return (
     <div className="reviews">
       {reviews.map((r) => (
         <div key={r.id} className="review">
           <div className="row"><b>{r.author}</b><Stars value={r.rating} size={12} /></div>
           {r.comment && <p>{r.comment}</p>}
-          <small className="mut">{new Date(r.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</small>
+          <small className="mut">{new Date(r.date).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" })}</small>
         </div>
       ))}
     </div>
@@ -41,7 +45,10 @@ function Shell({ children }) {
       <div className="page">
         <div className="page-top">
           <a href="/" className="page-brand"><img src="/logo.svg" alt="" width="28" height="28" /> Padel Boost</a>
-          {getToken() ? <a className="btnlink small" href="/">Mon espace</a> : <a className="btnlink small" href="/connexion">Se connecter</a>}
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <LangSwitch compact />
+            {getToken() ? <a className="btnlink small" href="/">{t("Mon espace")}</a> : <a className="btnlink small" href="/connexion">{t("Se connecter")}</a>}
+          </span>
         </div>
         {children}
         <PageLinks />
@@ -54,7 +61,7 @@ function Shell({ children }) {
 export function CoachPhoto({ c, size = 64 }) {
   const initials = c.name.split(" ").map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   return c.photo_url
-    ? <img className="coach-photo" src={c.photo_url} alt={`Photo de ${c.name}`} width={size} height={size} style={{ width: size, height: size }} />
+    ? <img className="coach-photo" src={c.photo_url} alt={t("Photo de {name}", { name: c.name })} width={size} height={size} style={{ width: size, height: size }} />
     : <span className="coach-photo initials" style={{ width: size, height: size, fontSize: size / 2.6 }} aria-hidden="true">{initials}</span>;
 }
 
@@ -64,12 +71,12 @@ export function CoachVideo({ c }) {
   if (c.youtube_id) {
     return (
       <div className="coach-video">
-        <iframe src={`https://www.youtube-nocookie.com/embed/${c.youtube_id}`} title={`Présentation de ${c.name}`} loading="lazy"
+        <iframe src={`https://www.youtube-nocookie.com/embed/${c.youtube_id}`} title={t("Présentation de {name}", { name: c.name })} loading="lazy"
           allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
       </div>
     );
   }
-  return <a className="btnlink sec" href={c.video_url} target="_blank" rel="noreferrer"><Icon name="arrowR" size={15} /> Voir sa vidéo de présentation</a>;
+  return <a className="btnlink sec" href={c.video_url} target="_blank" rel="noreferrer"><Icon name="arrowR" size={15} /> {t("Voir sa vidéo de présentation")}</a>;
 }
 
 function CoachCard({ c }) {
@@ -93,34 +100,34 @@ export function Landing() {
     <Shell>
       <section className="hero-land">
         <img src="/logo.svg" alt="" width="64" height="64" />
-        <h1>Réservez votre coach de padel en 30 secondes</h1>
-        <p>Choisissez votre coach, le jour et l'heure. Suivez votre progression séance après séance. Gratuit pour les joueurs et pour les coachs.</p>
+        <h1>{t("Réservez votre coach de padel en 30 secondes")}</h1>
+        <p>{t("Choisissez votre coach, le jour et l'heure. Suivez votre progression séance après séance. Gratuit pour les joueurs et pour les coachs.")}</p>
         <div className="land-cta">
-          <a className="btnlink big" href="/inscription">Je suis joueur : créer mon compte</a>
-          <a className="btnlink big sec" href="/connexion#coach">Je suis coach : créer mon espace</a>
+          <a className="btnlink big" href="/inscription">{t("Je suis joueur : créer mon compte")}</a>
+          <a className="btnlink big sec" href="/connexion#coach">{t("Je suis coach : créer mon espace")}</a>
         </div>
-        <a className="link" href="/connexion">J'ai déjà un compte</a>
+        <a className="link" href="/connexion">{t("J'ai déjà un compte")}</a>
       </section>
 
       <section className="land-points">
-        {[["calendar", "Réserver simplement", "Les créneaux libres de votre coach, seul, à deux ou en groupe. Rejoignez un joueur de votre niveau."],
-          ["activity", "Progresser", "Les retours de votre coach après chaque séance et votre toile de progression."],
-          ["users", "Pour les coachs", "Planning, terrains, joueurs, prix, paiements et rappels au même endroit."]].map(([i, t, d]) => (
-          <div key={t} className="card land-point"><Icon name={i} size={22} /><b>{t}</b><span className="mut small-p">{d}</span></div>
+        {[["calendar", t("Réserver simplement"), t("Les créneaux libres de votre coach, seul, à deux ou en groupe. Rejoignez un joueur de votre niveau.")],
+          ["activity", t("Progresser"), t("Les retours de votre coach après chaque séance et votre toile de progression.")],
+          ["users", t("Pour les coachs"), t("Planning, terrains, joueurs, prix, paiements et rappels au même endroit.")]].map(([i, title, d]) => (
+          <div key={title} className="card land-point"><Icon name={i} size={22} /><b>{title}</b><span className="mut small-p">{d}</span></div>
         ))}
       </section>
 
       <section>
-        <div className="row"><h2>Nos coachs</h2><a className="link" href="/coachs">Tout voir</a></div>
-        {coaches === null ? <div className="skel" style={{ height: 120 }} /> : coaches.length === 0 ? <p className="mut">Les premiers coachs arrivent bientôt.</p> : (
+        <div className="row"><h2>{t("Nos coachs")}</h2><a className="link" href="/coachs">{t("Tout voir")}</a></div>
+        {coaches === null ? <div className="skel" style={{ height: 120 }} /> : coaches.length === 0 ? <p className="mut">{t("Les premiers coachs arrivent bientôt.")}</p> : (
           <div className="coach-grid">{coaches.slice(0, 6).map((c) => <CoachCard key={c.id} c={c} />)}</div>
         )}
       </section>
 
       <section className="card land-help">
-        <b>Découvrir l'application</b>
-        <span className="mut small-p">Des démos en vidéo et les réponses aux questions fréquentes.</span>
-        <div className="actions"><a className="btnlink small sec" href="/aide">Voir les démos</a><a className="btnlink small sec" href="/faq">Questions fréquentes</a></div>
+        <b>{t("Découvrir l'application")}</b>
+        <span className="mut small-p">{t("Des démos en vidéo et les réponses aux questions fréquentes.")}</span>
+        <div className="actions"><a className="btnlink small sec" href="/aide">{t("Voir les démos")}</a><a className="btnlink small sec" href="/faq">{t("Questions fréquentes")}</a></div>
       </section>
     </Shell>
   );
@@ -134,10 +141,10 @@ export function Coaches() {
   const shown = (coaches ?? []).filter((c) => `${c.name} ${c.clubs.join(" ")}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <Shell>
-      <h1>Nos coachs</h1>
-      <div className="searchbox"><Icon name="search" size={16} /><input placeholder="Nom ou club…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher un coach" /></div>
+      <h1>{t("Nos coachs")}</h1>
+      <div className="searchbox"><Icon name="search" size={16} /><input placeholder={t("Nom ou club…")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Rechercher un coach")} /></div>
       {coaches === null && <div className="skel" style={{ height: 160 }} />}
-      {coaches && !shown.length && <p className="mut">Aucun coach trouvé.</p>}
+      {coaches && !shown.length && <p className="mut">{t("Aucun coach trouvé.")}</p>}
       <div className="coach-grid">{shown.map((c) => <CoachCard key={c.id} c={c} />)}</div>
     </Shell>
   );
@@ -148,7 +155,7 @@ export function CoachPublic({ id }) {
   const [c, setC] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => { api(`/public/coaches/${id}`).then(setC).catch((x) => setErr(x.message)); }, [id]);
-  if (err) return <Shell><p className="err">{err}</p><a className="link" href="/coachs">Voir les coachs</a></Shell>;
+  if (err) return <Shell><p className="err">{err}</p><a className="link" href="/coachs">{t("Voir les coachs")}</a></Shell>;
   if (!c) return <Shell><div className="skel" style={{ height: 200 }} /></Shell>;
   return (
     <Shell>
@@ -163,10 +170,10 @@ export function CoachPublic({ id }) {
       {c.bio && <p className="coach-bio">{c.bio}</p>}
       <CoachVideo c={c} />
       <div className="land-cta">
-        <a className="btnlink big" href={c.join_path}>Réserver avec {c.name.split(" ")[0]}</a>
-        {!getToken() && <a className="link" href="/connexion">J'ai déjà un compte</a>}
+        <a className="btnlink big" href={c.join_path}>{t("Réserver avec {name}", { name: c.name.split(" ")[0] })}</a>
+        {!getToken() && <a className="link" href="/connexion">{t("J'ai déjà un compte")}</a>}
       </div>
-      {c.reviews.length > 0 && <><h2>Avis des joueurs</h2><ReviewList reviews={c.reviews} /></>}
+      {c.reviews.length > 0 && <><h2>{t("Avis des joueurs")}</h2><ReviewList reviews={c.reviews} /></>}
     </Shell>
   );
 }
@@ -185,14 +192,14 @@ export function ResetPassword({ token }) {
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
-        <h1>Nouveau mot de passe</h1>
+        <h1>{t("Nouveau mot de passe")}</h1>
         {done ? (
-          <><p>C'est fait : votre mot de passe est changé.</p><a className="btnlink" href="/connexion">Se connecter</a></>
+          <><p>{t("C'est fait : votre mot de passe est changé.")}</p><a className="btnlink" href="/connexion">{t("Se connecter")}</a></>
         ) : (
           <>
-            <label className="field"><span className="mut">Nouveau mot de passe (6 caractères minimum)</span><input type="password" autoComplete="new-password" minLength={6} required value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+            <label className="field"><span className="mut">{t("Nouveau mot de passe (6 caractères minimum)")}</span><input type="password" autoComplete="new-password" minLength={6} required value={pw} onChange={(e) => setPw(e.target.value)} /></label>
             {err && <div className="err" role="alert">{err}</div>}
-            <button style={{ width: "100%" }}>Enregistrer</button>
+            <button style={{ width: "100%" }}>{t("Enregistrer")}</button>
           </>
         )}
       </form>

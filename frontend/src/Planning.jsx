@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, dayKey, hhmm, peek, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
+import { t, LOCALE } from "./i18n.js";
 import CourtCalendar, { offOn } from "./CourtCalendar.jsx";
 import { ManualForm } from "./Courts.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
@@ -28,7 +29,7 @@ function TimeOffForm({ onCancel, onDone }) {
     setBusy(true);
     try {
       const r = await api("/time-off", { method: "POST", body: { ...f, end_date: f.end_date < f.start_date ? f.start_date : f.end_date } });
-      toast(r.sessions_during ? `Absence ajoutée. Attention : ${r.sessions_during} séance${r.sessions_during > 1 ? "s" : ""} déjà prévue${r.sessions_during > 1 ? "s" : ""} pendant ces jours.` : "Absence ajoutée : aucun créneau ne sera proposé ces jours-là");
+      toast(r.sessions_during ? t(r.sessions_during > 1 ? "Absence ajoutée. Attention : {n} séances déjà prévues pendant ces jours." : "Absence ajoutée. Attention : {n} séance déjà prévue pendant ces jours.", { n: r.sessions_during }) : t("Absence ajoutée : aucun créneau ne sera proposé ces jours-là"));
       onDone();
     } catch (x) {
       toastError(x);
@@ -37,14 +38,14 @@ function TimeOffForm({ onCancel, onDone }) {
   };
   return (
     <form className="card" onSubmit={save}>
-      <h3 style={{ margin: "0 0 10px" }}>Absence</h3>
+      <h3 style={{ margin: "0 0 10px" }}>{t("Absence")}</h3>
       <div className="grid">
-        <label className="field"><span className="mut">Du</span><DateSelect label="Premier jour" value={f.start_date} to={365} onChange={(v) => setF({ ...f, start_date: v, end_date: f.end_date < v ? v : f.end_date })} /></label>
-        <label className="field"><span className="mut">Au (inclus)</span><DateSelect label="Dernier jour" value={f.end_date} to={365} onChange={(v) => setF({ ...f, end_date: v })} /></label>
+        <label className="field"><span className="mut">{t("Du")}</span><DateSelect label={t("Premier jour")} value={f.start_date} to={365} onChange={(v) => setF({ ...f, start_date: v, end_date: f.end_date < v ? v : f.end_date })} /></label>
+        <label className="field"><span className="mut">{t("Au (inclus)")}</span><DateSelect label={t("Dernier jour")} value={f.end_date} to={365} onChange={(v) => setF({ ...f, end_date: v })} /></label>
       </div>
-      <label className="field"><span className="mut">Raison (facultatif)</span><input value={f.reason} maxLength={120} placeholder="ex. Vacances, tournoi, formation…" onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
-      <p className="mut small-p">Ces jours-là, vos joueurs ne verront aucun créneau pour réserver.</p>
-      <div className="actions"><button className="sec" type="button" onClick={onCancel}>Annuler</button><button disabled={busy}>Enregistrer l'absence</button></div>
+      <label className="field"><span className="mut">{t("Raison (facultatif)")}</span><input value={f.reason} maxLength={120} placeholder={t("ex. Vacances, tournoi, formation…")} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
+      <p className="mut small-p">{t("Ces jours-là, vos joueurs ne verront aucun créneau pour réserver.")}</p>
+      <div className="actions"><button className="sec" type="button" onClick={onCancel}>{t("Annuler")}</button><button disabled={busy}>{t("Enregistrer l'absence")}</button></div>
     </form>
   );
 }
@@ -59,11 +60,11 @@ function EventForm({ initial, onCancel, onDone }) {
   const save = async (e) => {
     e.preventDefault();
     const minutes = toMin(f.end) - toMin(f.time);
-    if (minutes <= 0) return setErr("L'heure de fin doit être après l'heure de début.");
+    if (minutes <= 0) return setErr(t("L'heure de fin doit être après l'heure de début."));
     setBusy(true);
     try {
       await api("/coach-events", { method: "POST", body: { title: f.title, start: `${f.date}T${f.time}:00+01:00`, duration_min: minutes, note: f.note } });
-      toast("Ajouté au planning : aucune séance ne sera proposée à ce moment-là");
+      toast(t("Ajouté au planning : aucune séance ne sera proposée à ce moment-là"));
       onDone();
     } catch (x) {
       setErr(x.message);
@@ -72,17 +73,17 @@ function EventForm({ initial, onCancel, onDone }) {
   };
   return (
     <form className="card" onSubmit={save}>
-      <h3 style={{ margin: "0 0 10px" }}>Autre chose sur mon planning</h3>
-      <label className="field"><span className="mut">Quoi</span><input required maxLength={120} placeholder="ex. Tournoi, rendez-vous, réunion du club…" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
-      <label className="field"><span className="mut">Date</span><DateSelect label="Date" value={f.date} to={365} onChange={(v) => setF({ ...f, date: v })} /></label>
+      <h3 style={{ margin: "0 0 10px" }}>{t("Autre chose sur mon planning")}</h3>
+      <label className="field"><span className="mut">{t("Quoi")}</span><input required maxLength={120} placeholder={t("ex. Tournoi, rendez-vous, réunion du club…")} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+      <label className="field"><span className="mut">{t("Date")}</span><DateSelect label={t("Date")} value={f.date} to={365} onChange={(v) => setF({ ...f, date: v })} /></label>
       <div className="grid">
-        <label className="field"><span className="mut">Début</span><TimeSelect label="Début" value={f.time} onChange={(v) => setF({ ...f, time: v, end: toMin(f.end) > toMin(v) ? f.end : plusHour(v) })} /></label>
-        <label className="field"><span className="mut">Fin</span><TimeSelect label="Fin" value={f.end} onChange={(v) => setF({ ...f, end: v })} /></label>
+        <label className="field"><span className="mut">{t("Début")}</span><TimeSelect label={t("Début")} value={f.time} onChange={(v) => setF({ ...f, time: v, end: toMin(f.end) > toMin(v) ? f.end : plusHour(v) })} /></label>
+        <label className="field"><span className="mut">{t("Fin")}</span><TimeSelect label={t("Fin")} value={f.end} onChange={(v) => setF({ ...f, end: v })} /></label>
       </div>
-      <label className="field"><span className="mut">Note (facultatif)</span><input maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
-      <p className="mut small-p">Vos joueurs ne pourront pas réserver à ce moment-là.</p>
+      <label className="field"><span className="mut">{t("Note (facultatif)")}</span><input maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+      <p className="mut small-p">{t("Vos joueurs ne pourront pas réserver à ce moment-là.")}</p>
       {err && <div className="err" role="alert">{err}</div>}
-      <div className="actions"><button className="sec" type="button" onClick={onCancel}>Annuler</button><button disabled={busy}>Ajouter au planning</button></div>
+      <div className="actions"><button className="sec" type="button" onClick={onCancel}>{t("Annuler")}</button><button disabled={busy}>{t("Ajouter au planning")}</button></div>
     </form>
   );
 }
@@ -120,12 +121,12 @@ export default function Planning({ go, summary }) {
     api("/coach-events").then(setEvents).catch(() => {});
   };
   const removeEvent = async (ev) => {
-    if (!(await confirmDialog({ title: `Supprimer « ${ev.title} » ?`, message: "Ce créneau pourra de nouveau être proposé à vos joueurs.", confirm: "Supprimer", danger: true }))) return;
-    api(`/coach-events/${ev.id}`, { method: "DELETE" }).then(() => { toast("Supprimé du planning"); load(); }).catch(toastError);
+    if (!(await confirmDialog({ title: t("Supprimer « {title} » ?", { title: ev.title }), message: t("Ce créneau pourra de nouveau être proposé à vos joueurs."), confirm: t("Supprimer"), danger: true }))) return;
+    api(`/coach-events/${ev.id}`, { method: "DELETE" }).then(() => { toast(t("Supprimé du planning")); load(); }).catch(toastError);
   };
   const removeOff = async (o) => {
-    if (!(await confirmDialog({ title: "Supprimer cette absence ?", message: "Vos joueurs pourront de nouveau réserver ces jours-là.", confirm: "Supprimer", danger: true }))) return;
-    api(`/time-off/${o.id}`, { method: "DELETE" }).then(() => { toast("Absence supprimée"); load(); }).catch(toastError);
+    if (!(await confirmDialog({ title: t("Supprimer cette absence ?"), message: t("Vos joueurs pourront de nouveau réserver ces jours-là."), confirm: t("Supprimer"), danger: true }))) return;
+    api(`/time-off/${o.id}`, { method: "DELETE" }).then(() => { toast(t("Absence supprimée")); load(); }).catch(toastError);
   };
   // Séance créée: avec des places ouvertes, on propose tout de suite d'inviter des joueurs (message à personnaliser)
   const created = (s) => {
@@ -134,14 +135,14 @@ export default function Planning({ go, summary }) {
     load();
     if (s && s.open && s.kind !== "individuel" && s.player_ids.length < s.max_players && !s.invited?.length) setInviteFor(s.id); // déjà prévenus: rien à proposer
   };
-  const stopPromo = (p) => api(`/promotions/${p.id}`, { method: "DELETE" }).then(() => { toast("Promotion arrêtée"); load(); }).catch(toastError);
+  const stopPromo = (p) => api(`/promotions/${p.id}`, { method: "DELETE" }).then(() => { toast(t("Promotion arrêtée")); load(); }).catch(toastError);
   const removeCourt = async (cb) => {
-    if (!(await confirmDialog({ title: "Supprimer ce terrain ?", message: "Il ne sera plus proposé pour les réservations.", confirm: "Supprimer", danger: true }))) return;
-    api(`/court-bookings/${cb.id}`, { method: "DELETE" }).then(() => { toast("Terrain supprimé"); load(); }).catch(toastError);
+    if (!(await confirmDialog({ title: t("Supprimer ce terrain ?"), message: t("Il ne sera plus proposé pour les réservations."), confirm: t("Supprimer"), danger: true }))) return;
+    api(`/court-bookings/${cb.id}`, { method: "DELETE" }).then(() => { toast(t("Terrain supprimé")); load(); }).catch(toastError);
   };
   const createAt = (cb) => {
-    const t = new Date(cb.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(cb.start) ? cb.start : cb.start + "Z");
-    setPrefill({ date: ymd(t), time: hhmm(cb.start), club_id: String(cb.club_id), court_booked: true, court: cb.court_label || "" });
+    const d = new Date(cb.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(cb.start) ? cb.start : cb.start + "Z");
+    setPrefill({ date: ymd(d), time: hhmm(cb.start), club_id: String(cb.club_id), court_booked: true, court: cb.court_label || "" });
     setAdding(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -171,7 +172,7 @@ export default function Planning({ go, summary }) {
     setMonday(m);
     setSel(ymd(m));
   };
-  const fmtDay = (d, opt) => d.toLocaleDateString("fr-FR", { timeZone: TZ, ...opt });
+  const fmtDay = (d, opt) => d.toLocaleDateString(LOCALE, { timeZone: TZ, ...opt });
   const sameMonth = fmtDay(week[0], { month: "long" }) === fmtDay(week[6], { month: "long" });
   const weekRange = `${fmtDay(week[0], { day: "numeric", ...(sameMonth ? {} : { month: "short" }) })} – ${fmtDay(week[6], { day: "numeric", month: "long" })}`;
   const isThisWeek = ymd(monday) === ymd(mondayOf(new Date()));
@@ -179,13 +180,13 @@ export default function Planning({ go, summary }) {
 
   return (
     <>
-      <h1 style={{ margin: 0 }}>Planning</h1>
+      <h1 style={{ margin: 0 }}>{t("Planning")}</h1>
       <div className="plan-tools">
         <div className="plan-tools-in">
-          <button className="small sec" onClick={() => go("americano")}><Icon name="trophy" size={15} /> Americano</button>
-          <button className="small sec" onClick={() => go("exercises")}><Icon name="ball" size={15} /> Exercices</button>
+          <button className="small sec" onClick={() => go("americano")}><Icon name="trophy" size={15} /> {t("Americano")}</button>
+          <button className="small sec" onClick={() => go("exercises")}><Icon name="ball" size={15} /> {t("Exercices")}</button>
           <button className="small sec" onClick={() => go("courts")}>
-            <Icon name="pin" size={15} /> Mes terrains{summary?.waiting_court > 0 && <b className="pillcount" aria-label={`${summary.waiting_court} en attente`}>{summary.waiting_court}</b>}
+            <Icon name="pin" size={15} /> {t("Mes terrains")}{summary?.waiting_court > 0 && <b className="pillcount" aria-label={t("{n} en attente", { n: summary.waiting_court })}>{summary.waiting_court}</b>}
           </button>
         </div>
       </div>
@@ -196,27 +197,27 @@ export default function Planning({ go, summary }) {
         <DonePanel s={toRate.find((s) => s.id === openRate)} name={name} byId={byId} strokes={strokes} onSaved={load} onClose={() => setOpenRate(null)} />
       )}
 
-      <div className="seg mini" role="tablist" aria-label="Affichage" style={{ margin: "10px 0" }}>
-        <button role="tab" aria-selected={view === "calendrier"} className={view === "calendrier" ? "on" : ""} onClick={() => setView("calendrier")}><Icon name="calendar" size={14} /> Calendrier</button>
-        <button role="tab" aria-selected={view === "liste"} className={view === "liste" ? "on" : ""} onClick={() => setView("liste")}><Icon name="list" size={14} /> Jour par jour</button>
+      <div className="seg mini" role="tablist" aria-label={t("Affichage")} style={{ margin: "10px 0" }}>
+        <button role="tab" aria-selected={view === "calendrier"} className={view === "calendrier" ? "on" : ""} onClick={() => setView("calendrier")}><Icon name="calendar" size={14} /> {t("Calendrier")}</button>
+        <button role="tab" aria-selected={view === "liste"} className={view === "liste" ? "on" : ""} onClick={() => setView("liste")}><Icon name="list" size={14} /> {t("Jour par jour")}</button>
       </div>
 
       {/* Semaine affichée: flèches de part et d'autre, ou glisser le doigt sur le planning */}
       <div className="weekbar">
-        <button className="small sec iconbtn" aria-label="Semaine précédente" onClick={() => shift(-1)}><Icon name="chevL" size={18} /></button>
+        <button className="small sec iconbtn" aria-label={t("Semaine précédente")} onClick={() => shift(-1)}><Icon name="chevL" size={18} /></button>
         <div className="weekbar-label">
           <b>{weekRange}</b>
-          {isThisWeek ? <small>Cette semaine</small> : <button className="link small-p" onClick={() => { setMonday(mondayOf(new Date())); setSel(today); }}>Aujourd'hui</button>}
+          {isThisWeek ? <small>{t("Cette semaine")}</small> : <button className="link small-p" onClick={() => { setMonday(mondayOf(new Date())); setSel(today); }}>{t("Aujourd'hui")}</button>}
         </div>
-        <button className="small sec iconbtn" aria-label="Semaine suivante" disabled={ymd(monday) >= ymd(maxMonday)} onClick={() => shift(1)}><Icon name="chevR" size={18} /></button>
+        <button className="small sec iconbtn" aria-label={t("Semaine suivante")} disabled={ymd(monday) >= ymd(maxMonday)} onClick={() => shift(1)}><Icon name="chevR" size={18} /></button>
       </div>
 
       {view === "calendrier" && (
         <>
           <div className="row" style={{ gap: 6, justifyContent: "flex-start", marginBottom: 8 }}>
-            <button className="small sec" onClick={() => { setAddingCourt(!addingCourt); setAddingOff(false); }}><Icon name="plus" size={15} /> Terrain</button>
-            <button className="small sec" onClick={() => { setAddingOff(!addingOff); setAddingCourt(false); setAddingEvent(null); }}><Icon name="sun" size={15} /> Absence</button>
-            <button className="small sec" onClick={() => { setAddingEvent(addingEvent ? null : {}); setAddingCourt(false); setAddingOff(false); }}><Icon name="plus" size={15} /> Autre</button>
+            <button className="small sec" onClick={() => { setAddingCourt(!addingCourt); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Terrain")}</button>
+            <button className="small sec" onClick={() => { setAddingOff(!addingOff); setAddingCourt(false); setAddingEvent(null); }}><Icon name="sun" size={15} /> {t("Absence")}</button>
+            <button className="small sec" onClick={() => { setAddingEvent(addingEvent ? null : {}); setAddingCourt(false); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Autre")}</button>
           </div>
           {addingEvent && <EventForm key={JSON.stringify(addingEvent)} initial={addingEvent} onCancel={() => setAddingEvent(null)} onDone={() => { setAddingEvent(null); load(); }} />}
           {addingCourt && <ManualForm key={JSON.stringify(courtAt)} initial={courtAt} clubs={clubs} onCancel={() => { setAddingCourt(false); setCourtAt(null); }} onDone={() => { setAddingCourt(false); setCourtAt(null); load(); }} />}
@@ -229,8 +230,8 @@ export default function Planning({ go, summary }) {
                 renderDone: (s, close) => (
                   <DonePanel s={s} name={name} byId={byId} strokes={strokes} onSaved={load} scroll={false}>
                     <div className="actions" style={{ marginTop: 10 }}>
-                      <button className="small sec" onClick={() => { close(); duplicate(s); }}><Icon name="copy" size={14} /> Copier à la semaine suivante</button>
-                      <button className="small sec" onClick={() => { close(); setStatus(s.id, "annulee"); }}>Pas eu lieu ? Annuler</button>
+                      <button className="small sec" onClick={() => { close(); duplicate(s); }}><Icon name="copy" size={14} /> {t("Copier à la semaine suivante")}</button>
+                      <button className="small sec" onClick={() => { close(); setStatus(s.id, "annulee"); }}>{t("Pas eu lieu ? Annuler")}</button>
                     </div>
                   </DonePanel>
                 ) }}
@@ -252,8 +253,8 @@ export default function Planning({ go, summary }) {
           const items = (byDay[k] || []).filter((s) => s.status !== "annulee");
           return (
             <button key={k} className={"day" + (k === sel ? " on" : "") + (k === today ? " today" : "")} onClick={() => setSel(k)}>
-              <span className="dn">{d.toLocaleDateString("fr-FR", { weekday: "short", timeZone: TZ }).replace(".", "")}</span>
-              <span className="dd">{d.toLocaleDateString("fr-FR", { day: "numeric", timeZone: TZ })}</span>
+              <span className="dn">{d.toLocaleDateString(LOCALE, { weekday: "short", timeZone: TZ }).replace(".", "")}</span>
+              <span className="dd">{d.toLocaleDateString(LOCALE, { day: "numeric", timeZone: TZ })}</span>
               <span className="dots">{items.slice(0, 4).map((s, i) => <i key={i} style={{ background: s.status === "effectuee" && s.feedback_missing ? "var(--red)" : KIND[s.kind]?.color }} />)}</span>
             </button>
           );
@@ -265,14 +266,14 @@ export default function Planning({ go, summary }) {
       </div>
 
       {adding && <SessionForm players={players} onDone={created} />}
-      {offOn(offs, sel) && <div className="note warn" style={{ marginBottom: 8 }}><Icon name="sun" size={15} /> Absent ce jour-là{offOn(offs, sel).reason && ` · ${offOn(offs, sel).reason}`} : aucun créneau n'est proposé aux joueurs.</div>}
+      {offOn(offs, sel) && <div className="note warn" style={{ marginBottom: 8 }}><Icon name="sun" size={15} /> {t("Absent ce jour-là")}{offOn(offs, sel).reason && ` · ${offOn(offs, sel).reason}`} : {t("aucun créneau n'est proposé aux joueurs.")}</div>}
 
       {sessions === null && <Loading rows={2} />}
       {events.filter((e) => dayKey(e.start) === sel).map((e) => (
         <div key={"e" + e.id} className="card sess ev-card">
           <div className="row">
             <div><div className="time">{hhmm(e.start)} <span className="mut">→ {hhmm(new Date(new Date(e.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(e.start) ? e.start : e.start + "Z").getTime() + e.duration_min * 60000).toISOString())}</span></div><b>{e.title}</b>{e.note && <div className="mut small-p">{e.note}</div>}</div>
-            <button className="small sec iconbtn" aria-label={`Supprimer ${e.title}`} onClick={() => removeEvent(e)}><Icon name="trash" size={15} /></button>
+            <button className="small sec iconbtn" aria-label={t("Supprimer {title}", { title: e.title })} onClick={() => removeEvent(e)}><Icon name="trash" size={15} /></button>
           </div>
         </div>
       ))}
@@ -280,22 +281,22 @@ export default function Planning({ go, summary }) {
 
       {done.length > 0 && (
         <>
-          <h2>Séances effectuées ({done.length})</h2>
+          <h2>{t("Séances effectuées ({n})", { n: done.length })}</h2>
           <div className="donelist">
             {done.map((s) => (
               <div key={s.id} className={"donerow" + (openDone === s.id ? " on" : "")}>
                 <button className="donerow-head" aria-expanded={openDone === s.id} onClick={() => setOpenDone(openDone === s.id ? null : s.id)}>
-                  {s.feedback_missing ? <i className="todo-dot" title="À noter" /> : <i style={{ background: KIND[s.kind]?.color }} />}
+                  {s.feedback_missing ? <i className="todo-dot" title={t("À noter")} /> : <i style={{ background: KIND[s.kind]?.color }} />}
                   <b>{hhmm(s.start)}</b>
-                  <span className="donerow-names"><PlayerTags ids={s.player_ids} byId={byId} first empty="Sans joueur" /></span>
+                  <span className="donerow-names"><PlayerTags ids={s.player_ids} byId={byId} first empty={t("Sans joueur")} /></span>
                   <PaySummary s={s} />
                   <Icon name={openDone === s.id ? "chevD" : "chevR"} size={15} />
                 </button>
                 {openDone === s.id && (
                   <DonePanel s={s} name={name} byId={byId} strokes={strokes} onSaved={load} scroll={false}>
                     <div className="actions" style={{ marginTop: 10 }}>
-                      <button className="small sec" onClick={() => duplicate(s)}><Icon name="copy" size={14} /> Copier à la semaine suivante</button>
-                      <button className="small sec" onClick={() => setStatus(s.id, "annulee")}>Pas eu lieu ? Annuler</button>
+                      <button className="small sec" onClick={() => duplicate(s)}><Icon name="copy" size={14} /> {t("Copier à la semaine suivante")}</button>
+                      <button className="small sec" onClick={() => setStatus(s.id, "annulee")}>{t("Pas eu lieu ? Annuler")}</button>
                     </div>
                   </DonePanel>
                 )}
@@ -307,13 +308,13 @@ export default function Planning({ go, summary }) {
       {sessions !== null && list.length === 0 && !adding && !events.some((e) => dayKey(e.start) === sel) && (
         <div className="card empty">
           <Icon name="sun" size={32} />
-          <b>Journée libre</b>
-          <div className="mut">Aucune séance ce jour-là.</div>
+          <b>{t("Journée libre")}</b>
+          <div className="mut">{t("Aucune séance ce jour-là.")}</div>
         </div>
       )}
       </>}
       {inviteFor && <InvitePlayers sessionId={inviteFor} onClose={() => setInviteFor(null)} onDone={() => { setInviteFor(null); load(); }} />}
-      <button className="fab" onClick={() => setAdding(!adding)}>{adding ? <><Icon name="x" size={18} /> Fermer</> : <><Icon name="plus" size={18} /> Séance</>}</button>
+      <button className="fab" onClick={() => setAdding(!adding)}>{adding ? <><Icon name="x" size={18} /> {t("Fermer")}</> : <><Icon name="plus" size={18} /> {t("Séance")}</>}</button>
     </>
   );
 }

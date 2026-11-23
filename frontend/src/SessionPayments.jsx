@@ -3,6 +3,7 @@ import { api, tnd } from "./api.js";
 import Icon from "./Icon.jsx";
 import { confirmDialog, toast, toastError } from "./feedback.jsx";
 import { PlayerTag } from "./ui.jsx";
+import { t } from "./i18n.js";
 
 // Reste à régler par un joueur pour une séance effectuée
 export const leftToPay = (x) => Math.max(0, x.due_millimes - x.paid_millimes);
@@ -12,8 +13,8 @@ export function PaySummary({ s }) {
   if (!s.payments?.length) return null;
   const left = s.payments.reduce((a, x) => a + leftToPay(x), 0);
   return left > 0
-    ? <span className="paytag ko">Reste {tnd(left)}</span>
-    : <span className="paytag ok"><Icon name="check" size={12} /> Tout réglé</span>;
+    ? <span className="paytag ko">{t("Reste {x}", { x: tnd(left) })}</span>
+    : <span className="paytag ok"><Icon name="check" size={12} /> {t("Tout réglé")}</span>;
 }
 
 // Choix du joueur affiché (un seul à la fois): pastilles + « Joueur 2/3 » avec flèches
@@ -23,11 +24,11 @@ export function PlayerSwitch({ ids, cur, setCur, byId, name, mark }) {
   return (
     <div className="pswitch">
       <div className="pswitch-nav">
-        <button className="small sec iconbtn" aria-label="Joueur précédent" disabled={i === 0} onClick={() => setCur(ids[i - 1])}><Icon name="chevL" size={16} /></button>
-        <span>Joueur <b>{i + 1}</b> / {ids.length}</span>
-        <button className="small sec iconbtn" aria-label="Joueur suivant" disabled={i === ids.length - 1} onClick={() => setCur(ids[i + 1])}><Icon name="chevR" size={16} /></button>
+        <button className="small sec iconbtn" aria-label={t("Joueur précédent")} disabled={i === 0} onClick={() => setCur(ids[i - 1])}><Icon name="chevL" size={16} /></button>
+        <span>{t("Joueur")} <b>{i + 1}</b> / {ids.length}</span>
+        <button className="small sec iconbtn" aria-label={t("Joueur suivant")} disabled={i === ids.length - 1} onClick={() => setCur(ids[i + 1])}><Icon name="chevR" size={16} /></button>
       </div>
-      <div className="chips" role="tablist" aria-label="Joueurs de la séance">
+      <div className="chips" role="tablist" aria-label={t("Joueurs de la séance")}>
         {ids.map((id) => (
           <button key={id} role="tab" aria-selected={id === cur} className={"chip small" + (id === cur ? " on" : "")} onClick={() => setCur(id)}>
             {byId?.(id) ? <PlayerTag p={byId(id)} first /> : name(id).split(" ")[0]}{mark?.(id) ? " •" : ""}
@@ -54,7 +55,7 @@ export default function SessionPayments({ s, name, byId, onPaid, playerId }) {
     e.preventDefault();
     try {
       await api("/payments", { method: "POST", body: { player_id: cur, session_id: s.id, amount_millimes: Math.round(Number(String(form.amount).replace(",", ".")) * 1000), method: form.method } });
-      toast(`Paiement de ${first} enregistré`);
+      toast(t("Paiement de {name} enregistré", { name: first }));
       setForm(null);
       setErr("");
       onPaid?.();
@@ -66,13 +67,13 @@ export default function SessionPayments({ s, name, byId, onPaid, playerId }) {
   const paid = x.credit_millimes + x.paid_millimes; // ce qu'il a payé pour la séance: rendu en entier (jamais une partie)
   async function refund() {
     const ok = await confirmDialog({
-      title: paid > 0 ? `Êtes-vous sûr de vouloir rembourser ${tnd(paid)} à ${name(cur)} ?` : `Êtes-vous sûr de vouloir rembourser ${name(cur)} ?`,
-      message: paid > 0 ? "Tout ce qu'il a payé pour cette séance revient sur ses crédits chez vous, et elle ne lui est plus facturée." : "Il n'a rien payé : la séance ne lui sera simplement plus facturée.",
-      confirm: "Oui, rembourser", cancel: "Non", danger: true,
+      title: paid > 0 ? t("Êtes-vous sûr de vouloir rembourser {x} à {name} ?", { x: tnd(paid), name: name(cur) }) : t("Êtes-vous sûr de vouloir rembourser {name} ?", { name: name(cur) }),
+      message: paid > 0 ? t("Tout ce qu'il a payé pour cette séance revient sur ses crédits chez vous, et elle ne lui est plus facturée.") : t("Il n'a rien payé : la séance ne lui sera simplement plus facturée."),
+      confirm: t("Oui, rembourser"), cancel: t("Non"), danger: true,
     });
     if (!ok) return;
     api(`/sessions/${s.id}/refund/${cur}`, { method: "POST" })
-      .then(() => { toast(paid > 0 ? `${tnd(paid)} remboursés à ${first}` : `${first} : séance plus facturée`); onPaid?.(); })
+      .then(() => { toast(paid > 0 ? t("{x} remboursés à {name}", { x: tnd(paid), name: first }) : t("{name} : séance plus facturée", { name: first })); onPaid?.(); })
       .catch(toastError);
   }
   return (
@@ -81,23 +82,23 @@ export default function SessionPayments({ s, name, byId, onPaid, playerId }) {
       <div className="paycard">
         <div className="paycard-head">
           <b>{byId?.(cur) ? <PlayerTag p={byId(cur)} /> : name(cur)}</b>
-          {x.refunded ? <span className="paytag">Absent · remboursé</span>
-            : x.credit_millimes > 0 ? <span className="paytag ok">Payé en crédits · {tnd(x.credit_millimes)}</span>
-              : <span className={"paytag " + (left ? "ko" : "ok")}>Réglé {tnd(x.paid_millimes)} / {tnd(x.due_millimes)}</span>}
+          {x.refunded ? <span className="paytag">{t("Absent · remboursé")}</span>
+            : x.credit_millimes > 0 ? <span className="paytag ok">{t("Payé en crédits · {x}", { x: tnd(x.credit_millimes) })}</span>
+              : <span className={"paytag " + (left ? "ko" : "ok")}>{t("Réglé {a} / {b}", { a: tnd(x.paid_millimes), b: tnd(x.due_millimes) })}</span>}
         </div>
         {!x.refunded && !form && (
           <div className="pay-actions">
-            {left > 0 && <button className="small" onClick={() => setForm({ amount: (left / 1000).toFixed(3), method: "especes" })}><Icon name="wallet" size={15} /> Encaisser {tnd(left)}</button>}
-            <button className="small sec" onClick={refund}><Icon name="x" size={15} /> Absent ? Rembourser{paid > 0 ? ` ${tnd(paid)}` : ""}</button>
+            {left > 0 && <button className="small" onClick={() => setForm({ amount: (left / 1000).toFixed(3), method: "especes" })}><Icon name="wallet" size={15} /> {t("Encaisser {x}", { x: tnd(left) })}</button>}
+            <button className="small sec" onClick={refund}><Icon name="x" size={15} /> {t("Absent ? Rembourser")}{paid > 0 ? ` ${tnd(paid)}` : ""}</button>
           </div>
         )}
         {form && (
           <form className="payform" onSubmit={save}>
-            <span className="inputunit"><input inputMode="decimal" aria-label="Montant encaissé" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /><em>TND</em></span>
-            <select aria-label="Moyen de paiement" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="especes">Espèces</option><option value="virement">Virement</option></select>
+            <span className="inputunit"><input inputMode="decimal" aria-label={t("Montant encaissé")} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /><em>TND</em></span>
+            <select aria-label={t("Moyen de paiement")} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="especes">{t("Espèces")}</option><option value="virement">{t("Virement")}</option></select>
             <div className="pay-actions">
-              <button className="small">Enregistrer</button>
-              <button type="button" className="small sec" onClick={() => setForm(null)}>Annuler</button>
+              <button className="small">{t("Enregistrer")}</button>
+              <button type="button" className="small sec" onClick={() => setForm(null)}>{t("Annuler")}</button>
             </div>
           </form>
         )}

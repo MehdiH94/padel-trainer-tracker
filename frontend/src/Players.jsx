@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, emailProblem, peek, tnd, useContactCheck } from "./api.js";
 import Icon from "./Icon.jsx";
 import { toast } from "./feedback.jsx";
+import { t } from "./i18n.js";
 import InviteLink from "./InviteLink.jsx";
 import PlayerPage from "./PlayerPage.jsx";
 import { guideHidden } from "./guide.js";
@@ -14,20 +15,20 @@ function CoachLink() {
   const [path, setPath] = useState(() => peek("/auth/coach-link")?.path ?? null);
   useEffect(() => { if (open && !path) api("/auth/coach-link").then((r) => setPath(r.path)).catch(() => {}); }, [open]);
   const url = path && location.origin + path;
-  const msg = url && `Bonjour ! Créez votre compte Padel Boost avec ce lien pour réserver vos séances avec moi et suivre votre progression : ${url}`;
-  const copy = async () => { try { await navigator.clipboard.writeText(url); toast("Lien copié"); } catch { /* sans presse-papiers: le lien reste affiché */ } };
+  const msg = url && t("Bonjour ! Créez votre compte Padel Boost avec ce lien pour réserver vos séances avec moi et suivre votre progression : {url}", { url });
+  const copy = async () => { try { await navigator.clipboard.writeText(url); toast(t("Lien copié")); } catch { /* sans presse-papiers: le lien reste affiché */ } };
   return (
     <div className="card coach-link">
       <button className="row plain" style={{ width: "100%" }} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span><Icon name="link" size={16} /> <b>Mon lien d'inscription</b> <span className="mut small-p">· pour tous mes joueurs</span></span>
+        <span><Icon name="link" size={16} /> <b>{t("Mon lien d'inscription")}</b> <span className="mut small-p">· {t("pour tous mes joueurs")}</span></span>
         <Icon name={open ? "chevD" : "chevR"} size={16} />
       </button>
       {open && (
         <>
-          <div className="mut small-p" style={{ margin: "6px 0" }}>Envoyez-le à un groupe : chaque joueur crée son compte et devient votre élève (vous êtes son coach favori). L'administrateur confirme ensuite son inscription.</div>
+          <div className="mut small-p" style={{ margin: "6px 0" }}>{t("Envoyez-le à un groupe : chaque joueur crée son compte et devient votre élève (vous êtes son coach favori). L'administrateur confirme ensuite son inscription.")}</div>
           {url ? (
             <>
-              <div className="linkbox"><input readOnly value={url} aria-label="Mon lien d'inscription" onFocus={(e) => e.target.select()} /><button type="button" className="small" onClick={copy}><Icon name="copy" size={15} /> Copier</button></div>
+              <div className="linkbox"><input readOnly value={url} aria-label={t("Mon lien d'inscription")} onFocus={(e) => e.target.select()} /><button type="button" className="small" onClick={copy}><Icon name="copy" size={15} /> {t("Copier")}</button></div>
               <div className="actions"><a className="btnlink wa" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={15} /> WhatsApp</a></div>
             </>
           ) : <div className="skel" style={{ height: 40 }} />}
@@ -79,73 +80,73 @@ export default function Players({ playerId, openPlayer, closePlayer, go }) {
     .sort((a, b) => CATEGORIES.indexOf(b.category) - CATEGORIES.indexOf(a.category) || a.name.localeCompare(b.name));
   return (
     <>
-      <h1>Joueurs <span className="mut">({list.length})</span></h1>
+      <h1>{t("Joueurs")} <span className="mut">({list.length})</span></h1>
       <CoachLink />
-      <div className="searchbox"><Icon name="search" size={18} /><input placeholder="Rechercher un joueur…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="searchbox"><Icon name="search" size={18} /><input placeholder={t("Rechercher un joueur…")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="chips" style={{ marginBottom: 6 }}>
-        <button className={"chip small" + (cat === "all" ? " on" : "")} onClick={() => setCat("all")}>Tous</button>
+        <button className={"chip small" + (cat === "all" ? " on" : "")} onClick={() => setCat("all")}>{t("Tous")}</button>
         {[...TIERS].reverse().map((c) => <button key={c} className={"chip small" + (cat === c ? " on" : "")} onClick={() => setCat(c)}>{c}</button>)}
         <span className="vsep" />
-        {[["all", "Mixte"], ["M", "Hommes"], ["F", "Dames"]].map(([k, l]) => <button key={k} className={"chip small" + (gender === k ? " on" : "")} onClick={() => setGender(k)}>{l}</button>)}
+        {[["all", t("Mixte")], ["M", t("Hommes")], ["F", t("Dames")]].map(([k, l]) => <button key={k} className={"chip small" + (gender === k ? " on" : "")} onClick={() => setGender(k)}>{l}</button>)}
       </div>
 
       {added?.invite_path && (
         <div className="card">
-          <div className="row"><b><Icon name="checkCircle" size={16} /> {added.name} est dans votre liste</b><button className="small sec iconbtn" aria-label="Fermer" onClick={() => setAdded(null)}><Icon name="x" size={15} /></button></div>
+          <div className="row"><b><Icon name="checkCircle" size={16} /> {t("{name} est dans votre liste", { name: added.name })}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={() => setAdded(null)}><Icon name="x" size={15} /></button></div>
           {added.copied ? (
             <div className="note ok" style={{ marginTop: 8 }}>
-              <Icon name="copy" size={14} /> <b>Lien copié dans votre presse-papiers !</b> Envoyez-le à {added.name.split(" ")[0]} (WhatsApp, SMS, e-mail) : sa fiche est déjà remplie, il n'a plus qu'à créer son compte.
+              <Icon name="copy" size={14} /> <b>{t("Lien copié dans votre presse-papiers !")}</b> {t("Envoyez-le à {name} (WhatsApp, SMS, e-mail) : sa fiche est déjà remplie, il n'a plus qu'à créer son compte.", { name: added.name.split(" ")[0] })}
             </div>
-          ) : <div className="mut small-p">Copiez ce lien et envoyez-le à {added.name.split(" ")[0]} : sa fiche est pré-remplie, il la complète et crée son compte.</div>}
+          ) : <div className="mut small-p">{t("Copiez ce lien et envoyez-le à {name} : sa fiche est pré-remplie, il la complète et crée son compte.", { name: added.name.split(" ")[0] })}</div>}
           <InviteLink player={added} path={added.invite_path} onCopied={() => setAdded({ ...added, copied: true })} />
           {added.first && added.copied && !guideHidden() && (
-            <button style={{ width: "100%", marginTop: 10 }} onClick={() => go("home")}><Icon name="arrowR" size={15} /> C'est envoyé : continuer le guide</button>
+            <button style={{ width: "100%", marginTop: 10 }} onClick={() => go("home")}><Icon name="arrowR" size={15} /> {t("C'est envoyé : continuer le guide")}</button>
           )}
         </div>
       )}
       {adding && (
         <form className="card" onSubmit={add}>
-          <label className="field"><span className="mut">Nom complet</span><input value={f.name} onChange={set("name")} required /></label>
-          <label className="field"><span className="mut">Téléphone (facultatif, 8 chiffres)</span><input inputMode="tel" placeholder="22 123 456" value={f.phone} onChange={set("phone")} aria-invalid={!!taken.phone} /></label>
+          <label className="field"><span className="mut">{t("Nom complet")}</span><input value={f.name} onChange={set("name")} required /></label>
+          <label className="field"><span className="mut">{t("Téléphone (facultatif, 8 chiffres)")}</span><input inputMode="tel" placeholder="22 123 456" value={f.phone} onChange={set("phone")} aria-invalid={!!taken.phone} /></label>
           {taken.phone && <div className="err" role="alert">{taken.phone}</div>}
-          <label className="field"><span className="mut">E-mail (facultatif)</span><input type="email" value={f.email} onChange={set("email")} aria-invalid={!!(badEmail || taken.email)} /></label>
+          <label className="field"><span className="mut">{t("E-mail (facultatif)")}</span><input type="email" value={f.email} onChange={set("email")} aria-invalid={!!(badEmail || taken.email)} /></label>
           {(badEmail || taken.email) && <div className="err" role="alert">{badEmail || taken.email}</div>}
           <div className="grid">
-            <label className="field"><span className="mut">Genre</span>
-              <select value={f.gender} onChange={set("gender")}><option value="M">Homme</option><option value="F">Dame</option></select>
+            <label className="field"><span className="mut">{t("Genre")}</span>
+              <select value={f.gender} onChange={set("gender")}><option value="M">{t("Homme")}</option><option value="F">{t("Dame")}</option></select>
             </label>
-            <label className="field"><span className="mut">Classement</span>
+            <label className="field"><span className="mut">{t("Classement")}</span>
               <select value={f.category} onChange={set("category")}>{CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}</select>
             </label>
           </div>
           {err && <div className="err">{err}</div>}
-          <button style={{ width: "100%" }} disabled={!!(badEmail || taken.email || taken.phone)}>Ajouter le joueur</button>
+          <button style={{ width: "100%" }} disabled={!!(badEmail || taken.email || taken.phone)}>{t("Ajouter le joueur")}</button>
         </form>
       )}
       {shown.map((p) => (
         <div className="card row pl" key={p.id} onClick={() => openPlayer(p.id)}>
           <div className="row g10">
             <Avatar name={p.name} size={44} />
-            <div><b>{p.name}</b>{p.vip && <span className="vip-tag"><Icon name="star" size={11} /> VIP</span>}<div className="mut">{p.phone || "Pas de téléphone"}{p.has_account && <> · <Icon name="shield" size={13} /> compte actif{!p.email_verified && <span className="unverified"> · e-mail non vérifié</span>}</>}{p.signup_status === "a_valider" && <span className="unverified"> · inscription à confirmer</span>}{p.invite_path && <> · <Icon name="link" size={13} /> lien à envoyer</>}</div></div>
+            <div><b>{p.name}</b>{p.vip && <span className="vip-tag"><Icon name="star" size={11} /> VIP</span>}<div className="mut">{p.phone || t("Pas de téléphone")}{p.has_account && <> · <Icon name="shield" size={13} /> {t("compte actif")}{!p.email_verified && <span className="unverified"> · {t("e-mail non vérifié")}</span>}</>}{p.signup_status === "a_valider" && <span className="unverified"> · {t("inscription à confirmer")}</span>}{p.invite_path && <> · <Icon name="link" size={13} /> {t("lien à envoyer")}</>}</div></div>
           </div>
           <div style={{ textAlign: "right" }}>
             <CategoryBadge category={p.category} gender={p.gender} />
             {/* un seul montant chez ce coach: ce qu'il doit (séances non réglées + crédits passés dans le rouge), sinon ses crédits */}
             {unpaid[p.id] > 0
-              ? <div className="red" style={{ fontSize: ".82rem" }}>{tnd(unpaid[p.id])} dû</div>
-              : p.credits_millimes > 0 && <div className="mut" style={{ fontSize: ".8rem" }}><Icon name="wallet" size={12} /> {tnd(p.credits_millimes)} de crédits</div>}
+              ? <div className="red" style={{ fontSize: ".82rem" }}>{t("{amount} dû", { amount: tnd(unpaid[p.id]) })}</div>
+              : p.credits_millimes > 0 && <div className="mut" style={{ fontSize: ".8rem" }}><Icon name="wallet" size={12} /> {t("{amount} de crédits", { amount: tnd(p.credits_millimes) })}</div>}
           </div>
         </div>
       ))}
-      {!shown.length && list.length > 0 && <p className="mut">Aucun joueur trouvé.</p>}
+      {!shown.length && list.length > 0 && <p className="mut">{t("Aucun joueur trouvé.")}</p>}
       {list.length === 0 && !adding && !added && (
         <div className="card empty first-player">
           <Icon name="userPlus" size={30} />
-          <b>Ajoutez votre premier élève</b>
-          <div className="mut">Touchez le bouton « + Joueur » en bas de l'écran : nom et niveau suffisent (téléphone facultatif). Il reçoit ensuite un lien pour créer son compte.</div>
+          <b>{t("Ajoutez votre premier élève")}</b>
+          <div className="mut">{t("Touchez le bouton « + Joueur » en bas de l'écran : nom et niveau suffisent (téléphone facultatif). Il reçoit ensuite un lien pour créer son compte.")}</div>
         </div>
       )}
-      <button className={"fab" + (list.length === 0 && !adding ? " hint-pulse" : "")} onClick={() => setAdding(!adding)}>{adding ? <><Icon name="x" size={18} /> Fermer</> : <><Icon name="plus" size={18} /> Joueur</>}</button>
+      <button className={"fab" + (list.length === 0 && !adding ? " hint-pulse" : "")} onClick={() => setAdding(!adding)}>{adding ? <><Icon name="x" size={18} /> {t("Fermer")}</> : <><Icon name="plus" size={18} /> {t("Joueur")}</>}</button>
     </>
   );
 }

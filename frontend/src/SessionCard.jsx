@@ -5,6 +5,7 @@ import DirectAdd from "./DirectAdd.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import MessagePlayers from "./MessagePlayers.jsx";
 import Icon from "./Icon.jsx";
+import { t } from "./i18n.js";
 import { AvatarStack, COURT_STATUS, KIND, PlayerTags, STATUS, Where } from "./ui.jsx";
 
 export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPrepare, onChanged }) {
@@ -38,61 +39,61 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
       </div>
       <div className="tags">
         {s.court_status && s.status === "prevue" && <span className={"court-badge " + COURT_STATUS[s.court_status].cls}><Icon name="pin" size={12} /> {COURT_STATUS[s.court_status].label}</span>}
-        {s.open && short && free > 0 && <span className="court-badge wait"><Icon name="users" size={12} /> {free} place{free > 1 ? "s" : ""} libre{free > 1 ? "s" : ""}</span>}
-        {s.open && s.status === "prevue" && s.played_min < s.duration_min && <span className="court-badge idle"><Icon name="clock" size={12} /> {s.played_min} min s'il reste {s.player_ids.length > 1 ? "à " + s.player_ids.length : "seul"}</span>}
-        {s.level && <span className="court-badge idle">Niveau {s.level}</span>}
-        {canInvite && !short && s.player_ids.length > 0 && <span className="court-badge ok"><Icon name="plus" size={12} /> Confirmée · encore {s.max_players - s.player_ids.length} place{s.max_players - s.player_ids.length > 1 ? "s" : ""} à compléter</span>}
-        {short && !waiting.length && <span className="court-badge wait"><Icon name="clock" size={12} /> En attente de joueurs {s.player_ids.length}/{s.min_players}</span>}
-        {waiting.length > 0 && <span className="court-badge wait"><Icon name="send" size={12} /> {waiting.length} joueur{waiting.length > 1 ? "s" : ""} prévenu{waiting.length > 1 ? "s" : ""} · en attente de réponse</span>}
+        {s.open && short && free > 0 && <span className="court-badge wait"><Icon name="users" size={12} /> {t(free > 1 ? "{n} places libres" : "{n} place libre", { n: free })}</span>}
+        {s.open && s.status === "prevue" && s.played_min < s.duration_min && <span className="court-badge idle"><Icon name="clock" size={12} /> {s.player_ids.length > 1 ? t("{m} min s'il reste à {n}", { m: s.played_min, n: s.player_ids.length }) : t("{m} min s'il reste seul", { m: s.played_min })}</span>}
+        {s.level && <span className="court-badge idle">{t("Niveau {level}", { level: s.level })}</span>}
+        {canInvite && !short && s.player_ids.length > 0 && <span className="court-badge ok"><Icon name="plus" size={12} /> {t(s.max_players - s.player_ids.length > 1 ? "Confirmée · encore {n} places à compléter" : "Confirmée · encore {n} place à compléter", { n: s.max_players - s.player_ids.length })}</span>}
+        {short && !waiting.length && <span className="court-badge wait"><Icon name="clock" size={12} /> {t("En attente de joueurs {n}/{min}", { n: s.player_ids.length, min: s.min_players })}</span>}
+        {waiting.length > 0 && <span className="court-badge wait"><Icon name="send" size={12} /> {t(waiting.length > 1 ? "{n} joueurs prévenus · en attente de réponse" : "{n} joueur prévenu · en attente de réponse", { n: waiting.length })}</span>}
       </div>
       {(waiting.length > 0 || declined.length > 0) && (
         <div className="invited small-p">
-          {waiting.length > 0 && <div><Icon name="clock" size={13} /> <b>Pas encore répondu :</b> {waiting.map((x) => x.name).join(", ")}</div>}
-          {declined.length > 0 && <div className="mut"><Icon name="x" size={13} /> Ont refusé : {declined.map((x) => x.name).join(", ")}</div>}
+          {waiting.length > 0 && <div><Icon name="clock" size={13} /> <b>{t("Pas encore répondu :")}</b> {waiting.map((x) => x.name).join(", ")}</div>}
+          {declined.length > 0 && <div className="mut"><Icon name="x" size={13} /> {t("Ont refusé :")} {declined.map((x) => x.name).join(", ")}</div>}
         </div>
       )}
       <div className="row" style={{ marginTop: 10 }}>
-        {names.length ? <AvatarStack names={names} /> : <span className="mut">Aucun joueur</span>}
+        {names.length ? <AvatarStack names={names} /> : <span className="mut">{t("Aucun joueur")}</span>}
         <div style={{ textAlign: "right" }}>
           <div className="who">{byId ? <PlayerTags ids={s.player_ids} byId={byId} empty="" /> : names.join(", ")}</div>
           {s.price_millimes > 0 && (
-            <div className="mut">{tnd(s.price_millimes)}{s.price_mode === "groupe" ? " (total)" : s.kind !== "individuel" ? " / joueur" : ""}</div>
+            <div className="mut">{tnd(s.price_millimes)}{s.price_mode === "groupe" ? " " + t("(total)") : s.kind !== "individuel" ? " / " + t("joueur") : ""}</div>
           )}
         </div>
       </div>
       {onPrepare && s.status === "prevue" && toDate(s.start).getTime() + s.duration_min * 60000 > Date.now() && ( /* séance passée: plus rien à préparer */
         <button className={"prepare" + (s.has_plan ? " done" : "")} onClick={() => onPrepare(s)}>
           <Icon name={s.has_plan ? "checkCircle" : "sparkles"} size={16} />
-          <span>{s.has_plan ? "Plan de séance prêt" : "Préparer la séance"}<small>{s.has_plan ? "Voir les exercices" : "Points faibles et exercices"}</small></span>
+          <span>{s.has_plan ? t("Plan de séance prêt") : t("Préparer la séance")}<small>{s.has_plan ? t("Voir les exercices") : t("Points faibles et exercices")}</small></span>
           <Icon name="chevR" size={16} />
         </button>
       )}
       {canInvite && (
         <button className={"small" + (short ? "" : " sec")} style={{ marginTop: 10, width: "100%" }} onClick={() => setInviting(true)}>
-          <Icon name="users" size={15} /> Compléter la séance · {s.max_players - s.player_ids.length} place{s.max_players - s.player_ids.length > 1 ? "s" : ""} libre{s.max_players - s.player_ids.length > 1 ? "s" : ""}
+          <Icon name="users" size={15} /> {t("Compléter la séance")} · {t(s.max_players - s.player_ids.length > 1 ? "{n} places libres" : "{n} place libre", { n: s.max_players - s.player_ids.length })}
         </button>
       )}
       {canInvite && (
         <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => setAdding(true)}>
-          <Icon name="userPlus" size={15} /> Inscrire directement · tous niveaux
+          <Icon name="userPlus" size={15} /> {t("Inscrire directement · tous niveaux")}
         </button>
       )}
       {canInvite && s.player_ids.length > 0 && (
         <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => setWriting(true)}>
-          <Icon name="message" size={15} /> Écrire aux inscrits{short ? " (pas assez de joueurs)" : ""}
+          <Icon name="message" size={15} /> {t("Écrire aux inscrits")}{short ? " " + t("(pas assez de joueurs)") : ""}
         </button>
       )}
       {canInvite && (
         <button className="small sec" style={{ marginTop: 6, width: "100%" }} onClick={() => shareLink(s, setShareUrl, onChanged)}>
-          <Icon name="link" size={15} /> Copier le lien d'invitation
+          <Icon name="link" size={15} /> {t("Copier le lien d'invitation")}
         </button>
       )}
       {shareUrl && (
-        <Modal onClose={() => setShareUrl("")} label="Lien d'invitation">
-          <b className="sheet-title">Lien d'invitation</b>
-          <p className="small-p">Envoyez ce lien au joueur : il verra la séance et pourra demander à la rejoindre, même s'il n'est pas encore dans votre liste.</p>
-          <div className="linkbox"><input readOnly value={shareUrl} onFocus={(e) => e.target.select()} aria-label="Lien d'invitation" />
-            <button className="small" onClick={() => navigator.clipboard?.writeText(shareUrl).then(() => toast("Lien copié : envoyez-le au joueur"), () => {})}><Icon name="copy" size={15} /> Copier</button></div>
+        <Modal onClose={() => setShareUrl("")} label={t("Lien d'invitation")}>
+          <b className="sheet-title">{t("Lien d'invitation")}</b>
+          <p className="small-p">{t("Envoyez ce lien au joueur : il verra la séance et pourra demander à la rejoindre, même s'il n'est pas encore dans votre liste.")}</p>
+          <div className="linkbox"><input readOnly value={shareUrl} onFocus={(e) => e.target.select()} aria-label={t("Lien d'invitation")} />
+            <button className="small" onClick={() => navigator.clipboard?.writeText(shareUrl).then(() => toast(t("Lien copié : envoyez-le au joueur")), () => {})}><Icon name="copy" size={15} /> {t("Copier")}</button></div>
         </Modal>
       )}
       {writing && <MessagePlayers sessionId={s.id} onClose={() => setWriting(false)} onDone={() => { setWriting(false); onChanged?.(); }} />}
@@ -101,8 +102,8 @@ export default function SessionCard({ s, name, byId, onStatus, onDuplicate, onPr
       {/* plus de bouton « Effectuée »: la séance passe effectuée toute seule à la fin; une séance passée peut être annulée si elle n'a pas eu lieu */}
       {(s.status === "prevue" || s.status === "effectuee") && onStatus && (
         <div className="actions">
-          <button className="small sec" onClick={() => onStatus(s.id, "annulee")}>{s.status === "effectuee" ? "Pas eu lieu ? Annuler" : "Annuler"}</button>
-          {onDuplicate && <button className="small sec iconbtn" title="Copier à la semaine suivante" aria-label="Copier à la semaine suivante" onClick={() => onDuplicate(s)}><Icon name="copy" size={15} /></button>}
+          <button className="small sec" onClick={() => onStatus(s.id, "annulee")}>{s.status === "effectuee" ? t("Pas eu lieu ? Annuler") : t("Annuler")}</button>
+          {onDuplicate && <button className="small sec iconbtn" title={t("Copier à la semaine suivante")} aria-label={t("Copier à la semaine suivante")} onClick={() => onDuplicate(s)}><Icon name="copy" size={15} /></button>}
         </div>
       )}
     </div>
@@ -117,7 +118,7 @@ async function shareLink(s, show, onChanged) {
     if (!s.open) onChanged?.();
     try {
       await navigator.clipboard.writeText(url);
-      toast("Lien copié : envoyez-le au joueur");
+      toast(t("Lien copié : envoyez-le au joueur"));
     } catch {
       show(url);
     }

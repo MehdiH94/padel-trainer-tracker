@@ -11,6 +11,8 @@ import { VerifyBanner } from "./VerifyEmail.jsx";
 import { FttCard } from "./PlayerFtt.jsx";
 import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
+import { t, LOCALE } from "./i18n.js";
+import LangSwitch from "./LangSwitch.jsx";
 import { Avatar, CategoryBadge, InstallCard, Loading, OfflineBar, PushCard, PushToggle, reduction } from "./ui.jsx";
 
 // ---------------------------------------------------------------- Accueil
@@ -23,18 +25,18 @@ function bookPromo(p, go) {
 }
 
 // « 12 décembre » à partir de « 2026-12-12 »
-const shortDay = (ymd) => new Date(ymd + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
-const absenceText = (a) => (a.now ? `absent jusqu'au ${shortDay(a.end_date)}` : a.start_date === a.end_date ? `absent le ${shortDay(a.end_date)}` : `absent du ${shortDay(a.start_date)} au ${shortDay(a.end_date)}`) + (a.reason ? ` (${a.reason})` : "");
+const shortDay = (ymd) => new Date(ymd + "T12:00:00Z").toLocaleDateString(LOCALE, { day: "numeric", month: "long", timeZone: "UTC" });
+const absenceText = (a) => (a.now ? t("absent jusqu'au {date}", { date: shortDay(a.end_date) }) : a.start_date === a.end_date ? t("absent le {date}", { date: shortDay(a.end_date) }) : t("absent du {start} au {end}", { start: shortDay(a.start_date), end: shortDay(a.end_date) })) + (a.reason ? ` (${a.reason})` : "");
 
 // Autre horaire proposé par le coach (comme une invitation de réunion): accepter = séance acceptée à ce nouvel horaire
 export const answerProposal = (bookingId, yes, reload) => api(`/me/bookings/${bookingId}/proposal`, { method: "POST", body: { accept: yes } })
-  .then(() => { toast(yes ? "C'est noté : séance acceptée à ce nouvel horaire" : "Proposition refusée"); reload(); })
+  .then(() => { toast(yes ? t("C'est noté : séance acceptée à ce nouvel horaire") : t("Proposition refusée")); reload(); })
   .catch(toastError);
 
 function ProposalCard({ s, reload }) {
   return (
     <div className="card proposal-card">
-      <div className="mut small-p"><b>{s.coach_name}</b> ne peut pas <s>{dayLabel(s.start)} à {hhmm(s.start)}</s>, mais vous propose :</div>
+      <div className="mut small-p"><b>{s.coach_name}</b> {t("ne peut pas")} <s>{t("{day} à {time}", { day: dayLabel(s.start), time: hhmm(s.start) })}</s>{t(", mais vous propose :")}</div>
       <div className="row g10" style={{ alignItems: "flex-start", marginTop: 6 }}>
         <DateBlock iso={s.proposed_start} />
         <div style={{ flex: 1 }}>
@@ -43,8 +45,8 @@ function ProposalCard({ s, reload }) {
         </div>
       </div>
       <div className="actions">
-        <button onClick={() => answerProposal(s.booking_id, true, reload)}><Icon name="check" size={16} /> Accepter</button>
-        <button className="sec" onClick={() => answerProposal(s.booking_id, false, reload)}>Refuser</button>
+        <button onClick={() => answerProposal(s.booking_id, true, reload)}><Icon name="check" size={16} /> {t("Accepter")}</button>
+        <button className="sec" onClick={() => answerProposal(s.booking_id, false, reload)}>{t("Refuser")}</button>
       </div>
     </div>
   );
@@ -67,21 +69,22 @@ function AccountSheet({ me, onClose }) {
     } catch (x) { toastError(x); setBusy(false); }
   };
   return (
-    <Modal onClose={onClose} label="Mon compte">
-      <div className="row"><b className="sheet-title">Mon compte</b><button className="small sec iconbtn" aria-label="Fermer" onClick={onClose}><Icon name="x" size={15} /></button></div>
+    <Modal onClose={onClose} label={t("Mon compte")}>
+      <div className="row"><b className="sheet-title">{t("Mon compte")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button></div>
       <p className="mut small-p">{me?.name}{me?.email ? ` · ${me.email}` : ""}</p>
       <div className="card"><PushToggle /></div>
+      <div className="card row"><span>{t("Langue")}</span><LangSwitch /></div>
       <div className="actions" style={{ marginTop: 8 }}>
-        <a className="btnlink small sec" href="/aide">Aide et démos</a><a className="btnlink small sec" href="/faq">Questions fréquentes</a><a className="btnlink small sec" href="/conditions">Conditions</a>
+        <a className="btnlink small sec" href="/aide">{t("Aide et démos")}</a><a className="btnlink small sec" href="/faq">{t("Questions fréquentes")}</a><a className="btnlink small sec" href="/conditions">{t("Conditions")}</a>
       </div>
       {!del ? (
-        <button className="link danger-txt" style={{ marginTop: 14 }} onClick={() => setDel(true)}>Supprimer mon compte</button>
+        <button className="link danger-txt" style={{ marginTop: 14 }} onClick={() => setDel(true)}>{t("Supprimer mon compte")}</button>
       ) : (
         <div className="card warn-card" style={{ marginTop: 12 }}>
-          <b>Supprimer mon compte</b>
-          <p className="small-p">Vos informations (nom, e-mail, téléphone, objectifs, planning, avis) sont effacées et vous ne pourrez plus vous connecter. L'historique de vos séances reste chez vos coachs, de façon anonyme. Annulez d'abord vos séances à venir.</p>
-          <label className="field"><span className="mut">Votre mot de passe, pour confirmer</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
-          <div className="actions"><button className="sec" onClick={() => setDel(false)}>Annuler</button><button className="danger" disabled={!pw || busy} onClick={remove}>Supprimer définitivement</button></div>
+          <b>{t("Supprimer mon compte")}</b>
+          <p className="small-p">{t("Vos informations (nom, e-mail, téléphone, objectifs, planning, avis) sont effacées et vous ne pourrez plus vous connecter. L'historique de vos séances reste chez vos coachs, de façon anonyme. Annulez d'abord vos séances à venir.")}</p>
+          <label className="field"><span className="mut">{t("Votre mot de passe, pour confirmer")}</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
+          <div className="actions"><button className="sec" onClick={() => setDel(false)}>{t("Annuler")}</button><button className="danger" disabled={!pw || busy} onClick={remove}>{t("Supprimer définitivement")}</button></div>
         </div>
       )}
     </Modal>
@@ -96,9 +99,9 @@ function Notifications({ data, go, reload, onClose }) {
     go("book");
   };
   return (
-    <Modal onClose={onClose} label="Notifications">
-      <div className="row"><b className="sheet-title">Notifications</b><button className="small sec iconbtn" aria-label="Fermer" onClick={onClose}><Icon name="x" size={15} /></button></div>
-      {data.items.length === 0 && <p className="mut">Aucune notification pour l'instant.</p>}
+    <Modal onClose={onClose} label={t("Notifications")}>
+      <div className="row"><b className="sheet-title">{t("Notifications")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button></div>
+      {data.items.length === 0 && <p className="mut">{t("Aucune notification pour l'instant.")}</p>}
       {data.items.map((n) => (
         <div key={n.id} className={"notif" + (n.read ? "" : " unread")}>
           <span className="news-ico"><Icon name={NOTIF_ICON[n.kind] ?? "bell"} size={16} /></span>
@@ -108,13 +111,13 @@ function Notifications({ data, go, reload, onClose }) {
             <div className="notif-body">{n.body}</div>
             {n.proposal?.open && (
               <div className="actions">
-                <button className="small" onClick={() => { onClose(); answerProposal(n.proposal.booking_id, true, reload); }}>Accepter</button>
-                <button className="small sec" onClick={() => { onClose(); answerProposal(n.proposal.booking_id, false, reload); }}>Refuser</button>
+                <button className="small" onClick={() => { onClose(); answerProposal(n.proposal.booking_id, true, reload); }}>{t("Accepter")}</button>
+                <button className="small sec" onClick={() => { onClose(); answerProposal(n.proposal.booking_id, false, reload); }}>{t("Refuser")}</button>
               </div>
             )}
-            {(n.kind === "promo" || n.kind === "place") && <button className="small sec" style={{ marginTop: 6 }} onClick={() => book(n)}>Voir les créneaux</button>}
-            {n.kind === "invitation_groupe" && n.group_token && <button className="small" style={{ marginTop: 6 }} onClick={() => { onClose(); go(`groupe/${n.group_token}`); }}>Voir l'invitation</button>}
-            {n.kind === "invitation" && <button className="small sec" style={{ marginTop: 6 }} onClick={() => { onClose(); go("home"); }}>Voir la proposition</button>}
+            {(n.kind === "promo" || n.kind === "place") && <button className="small sec" style={{ marginTop: 6 }} onClick={() => book(n)}>{t("Voir les créneaux")}</button>}
+            {n.kind === "invitation_groupe" && n.group_token && <button className="small" style={{ marginTop: 6 }} onClick={() => { onClose(); go(`groupe/${n.group_token}`); }}>{t("Voir l'invitation")}</button>}
+            {n.kind === "invitation" && <button className="small sec" style={{ marginTop: 6 }} onClick={() => { onClose(); go("home"); }}>{t("Voir la proposition")}</button>}
           </div>
         </div>
       ))}
@@ -129,14 +132,14 @@ const DAY = 86400000;
 const recent = (iso, days) => iso && Date.now() - toDate(iso).getTime() < days * DAY;
 
 function NextSession({ s, go }) {
-  if (!s) return <div className="next-card empty"><Icon name="calendar" size={18} /> Aucune séance prévue : réservez la prochaine !</div>;
+  if (!s) return <div className="next-card empty"><Icon name="calendar" size={18} /> {t("Aucune séance prévue : réservez la prochaine !")}</div>;
   const start = toDate(s.start);
   const today = dayKey(s.start) === dayKey(new Date().toISOString());
   const hoursLeft = Math.round((start - Date.now()) / 3600000);
-  const when = today ? (hoursLeft <= 0 ? "En cours" : `Aujourd'hui · dans ${hoursLeft} h`) : hoursLeft < 48 && dayKey(new Date(Date.now() + DAY).toISOString()) === dayKey(s.start) ? "Demain" : dayLabel(s.start);
+  const when = today ? (hoursLeft <= 0 ? t("En cours") : t("Aujourd'hui · dans {n} h", { n: hoursLeft })) : hoursLeft < 48 && dayKey(new Date(Date.now() + DAY).toISOString()) === dayKey(s.start) ? t("Demain") : dayLabel(s.start);
   return (
     <button className={"next-card" + (today ? " today" : "")} onClick={() => go("planning")}>
-      <span className="next-label">Prochaine séance</span>
+      <span className="next-label">{t("Prochaine séance")}</span>
       <span className="next-when cap1">{when}</span>
       <span className="next-time">{hhmm(s.start)} <small>· {s.duration_min} min · {KIND_LABEL[s.kind]}</small></span>
       <span className="next-where"><Icon name="user" size={13} /> {s.coach_name}{s.club && <> · <Icon name="pin" size={13} /> {s.club}</>}</span>
@@ -144,28 +147,28 @@ function NextSession({ s, go }) {
     </button>
   );
 }
-const KIND_LABEL = { individuel: "Seul", duo: "À deux", groupe: "En groupe" };
+const KIND_LABEL = { individuel: t("Seul"), duo: t("À deux"), groupe: t("En groupe") };
 
 function Home({ me, sessions, progress, proposals, promos, events, go, reload }) {
   const answer = (p, what) => api(`/me/proposals/${p.id}/${what}`, { method: "POST" })
-    .then(() => { toast(what === "accept" ? "C'est noté, vous êtes inscrit !" : "Proposition refusée"); reload(); })
+    .then(() => { toast(what === "accept" ? t("C'est noté, vous êtes inscrit !") : t("Proposition refusée")); reload(); })
     .catch(toastError);
   const debts = me.wallets.filter((w) => w.due_millimes > 0);
   // « Quoi de neuf »: seulement ce qui est récent ou à faire
   const news = [];
   const last = progress?.last_session;
-  if (last && recent(last.start, 7)) news.push({ k: "fb", icon: "message", tone: "ok", text: <>Nouveau retour de votre coach sur la séance du {dayLabel(last.start)}</>, go: "progress" });
-  events.filter((e) => e.coach_feedback && recent(e.feedback_at, 14)).forEach((e) => news.push({ k: "m" + e.id, icon: "swords", tone: "ok", text: <><b>{e.coach_name}</b> a commenté votre {e.kind === "tournoi" ? "tournoi" : "match"} du {dayLabel(e.start)}</>, go: "planning" }));
-  events.filter((e) => e.kind !== "autre" && toDate(e.start) < new Date() && recent(e.start, 14) && !e.result && e.rating == null).forEach((e) => news.push({ k: "r" + e.id, icon: "edit", tone: "warn", text: <>Comment s'est passé votre {e.kind === "tournoi" ? "tournoi" : "match"} du {dayLabel(e.start)} ? Ajoutez le résultat.</>, go: "planning" }));
-  sessions.upcoming.filter((s) => s.status === "invitation" && s.group).forEach((s) => news.push({ k: "g" + s.booking_id, icon: "users", tone: "ok", text: <><b>{s.group.host}</b> vous invite à un entraînement le {dayLabel(s.start)} à {hhmm(s.start)}</>, go: `groupe/${s.group.token}` }));
+  if (last && recent(last.start, 7)) news.push({ k: "fb", icon: "message", tone: "ok", text: <>{t("Nouveau retour de votre coach sur la séance du {day}", { day: dayLabel(last.start) })}</>, go: "progress" });
+  events.filter((e) => e.coach_feedback && recent(e.feedback_at, 14)).forEach((e) => news.push({ k: "m" + e.id, icon: "swords", tone: "ok", text: <><b>{e.coach_name}</b> {t(e.kind === "tournoi" ? "a commenté votre tournoi du {day}" : "a commenté votre match du {day}", { day: dayLabel(e.start) })}</>, go: "planning" }));
+  events.filter((e) => e.kind !== "autre" && toDate(e.start) < new Date() && recent(e.start, 14) && !e.result && e.rating == null).forEach((e) => news.push({ k: "r" + e.id, icon: "edit", tone: "warn", text: <>{t(e.kind === "tournoi" ? "Comment s'est passé votre tournoi du {day} ? Ajoutez le résultat." : "Comment s'est passé votre match du {day} ? Ajoutez le résultat.", { day: dayLabel(e.start) })}</>, go: "planning" }));
+  sessions.upcoming.filter((s) => s.status === "invitation" && s.group).forEach((s) => news.push({ k: "g" + s.booking_id, icon: "users", tone: "ok", text: <><b>{s.group.host}</b> {t("vous invite à un entraînement le {day} à {time}", { day: dayLabel(s.start), time: hhmm(s.start) })}</>, go: `groupe/${s.group.token}` }));
   (me.absences ?? []).forEach((a, i) => news.push({ k: "a" + i, icon: "sun", tone: "warn", text: <><b>{a.coach_name}</b> {absenceText(a)}</> }));
   const counters = sessions.upcoming.filter((s) => s.status === "contre_proposition"); // autre horaire proposé par le coach
   const nothing = !proposals.length && !promos.length && !news.length && !counters.length;
   return (
     <>
       <div className="hero home-hero">
-        <div className="hero-top">{me.coach_name ? `Votre coach · ${me.coach_name}` : "Bienvenue sur Padel Boost"}</div>
-        <div className="row"><h1>Salut {me.name.split(" ")[0]}</h1><CategoryBadge category={me.category} /></div>
+        <div className="hero-top">{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</div>
+        <div className="row"><h1>{t("Salut {name}", { name: me.name.split(" ")[0] })}</h1><CategoryBadge category={me.category} /></div>
         <NextSession s={sessions.upcoming[0]} go={go} />
       </div>
 
@@ -173,21 +176,21 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       {debts.map((w) => (
         <button key={w.coach_id} className="debt-card" onClick={() => go("credits")}>
           <Icon name="wallet" size={20} />
-          <span><b>Vous devez {tnd(w.due_millimes)} à {w.coach_name}</b><small>À régler directement auprès de votre coach.</small></span>
+          <span><b>{t("Vous devez {amount} à {name}", { amount: tnd(w.due_millimes), name: w.coach_name })}</b><small>{t("À régler directement auprès de votre coach.")}</small></span>
           <Icon name="chevR" size={16} />
         </button>
       ))}
       {!me.coach_name && (
         <div className="card" style={{ marginBottom: 10 }}>
-          <b><Icon name="users" size={16} /> Choisissez votre coach</b>
-          <div className="mut small-p">Vous n'avez pas encore de coach : découvrez-les dans « Réserver », avec leur page, leurs clubs et leurs prix. Votre première réservation vous rattache au coach choisi.</div>
+          <b><Icon name="users" size={16} /> {t("Choisissez votre coach")}</b>
+          <div className="mut small-p">{t("Vous n'avez pas encore de coach : découvrez-les dans « Réserver », avec leur page, leurs clubs et leurs prix. Votre première réservation vous rattache au coach choisi.")}</div>
         </div>
       )}
-      <button className="cta" onClick={() => go("book")}><Icon name="calendar" size={20} /> Réserver une séance <Icon name="chevR" size={18} /></button>
+      <button className="cta" onClick={() => go("book")}><Icon name="calendar" size={20} /> {t("Réserver une séance")} <Icon name="chevR" size={18} /></button>
       <InstallCard />
       <PushCard />
 
-      {!nothing && <h2 className="accent-h"><Icon name="sparkles" size={16} /> Quoi de neuf</h2>}
+      {!nothing && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
       <AmericanoNews />
       {counters.map((s) => <ProposalCard key={s.booking_id} s={s} reload={reload} />)}
       {proposals.map((p) => (
@@ -195,18 +198,18 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
           <div className="row g10" style={{ alignItems: "flex-start" }}>
             <DateBlock iso={p.start} />
             <div style={{ flex: 1 }}>
-              <div className="mut small-p"><b>{p.coach_name}</b> vous propose une séance</div>
+              <div className="mut small-p"><b>{p.coach_name}</b> {t("vous propose une séance")}</div>
               <div className="row"><b>{hhmm(p.start)} · {p.duration_min} min</b><KindPill kind={p.kind} /></div>
               {p.club && <div className="mut"><Icon name="pin" size={13} /> {p.club}</div>}
               <div className="partners">
                 {p.partners.map((x) => <span key={x.name} className="partner"><Avatar name={x.name} size={22} /> {x.name.split(" ")[0]} <CategoryBadge category={x.category} /></span>)}
               </div>
-              <div className="mut">{p.spots_left} place{p.spots_left > 1 ? "s" : ""} libre{p.spots_left > 1 ? "s" : ""} · <b>{tnd(p.price_millimes)}</b></div>
+              <div className="mut">{t(p.spots_left > 1 ? "{n} places libres" : "{n} place libre", { n: p.spots_left })} · <b>{tnd(p.price_millimes)}</b></div>
             </div>
           </div>
           <div className="actions">
-            <button onClick={() => answer(p, "accept")}><Icon name="check" size={16} /> Accepter</button>
-            <button className="sec" onClick={() => answer(p, "decline")}>Refuser</button>
+            <button onClick={() => answer(p, "accept")}><Icon name="check" size={16} /> {t("Accepter")}</button>
+            <button className="sec" onClick={() => answer(p, "decline")}>{t("Refuser")}</button>
           </div>
         </div>
       ))}
@@ -216,10 +219,10 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
             <DateBlock iso={p.start} />
             <div style={{ flex: 1 }}>
               <div className="row"><b>{hhmm(p.start)} · {p.club}</b><span className="promo-tag">{reduction(p)}</span></div>
-              <div className="mut"><Icon name="user" size={13} /> {p.coach_name} · terrain déjà réservé</div>
+              <div className="mut"><Icon name="user" size={13} /> {p.coach_name} · {t("terrain déjà réservé")}</div>
             </div>
           </div>
-          <button style={{ width: "100%", marginTop: 10 }} onClick={() => bookPromo(p, go)}>J'en profite</button>
+          <button style={{ width: "100%", marginTop: 10 }} onClick={() => bookPromo(p, go)}>{t("J'en profite")}</button>
         </div>
       ))}
       {news.length > 0 && (
@@ -240,13 +243,13 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
 }
 
 // Prévient le joueur quand une de ses réservations change pendant qu'il a l'appli ouverte
-const NEWS = { confirmee: "est confirmée", acceptee: "est acceptée par le coach", attente_joueurs: "est acceptée (en attente d'autres joueurs)" };
+const NEWS = { confirmee: t("est confirmée"), acceptee: t("est acceptée par le coach"), attente_joueurs: t("est acceptée (en attente d'autres joueurs)") };
 function announce(before, after) {
   if (!before) return;
   const old = Object.fromEntries(before.upcoming.filter((s) => s.booking_id).map((s) => [s.booking_id, s.status]));
   for (const s of after.upcoming) {
     if (s.booking_id && old[s.booking_id] && old[s.booking_id] !== s.status && NEWS[s.status]) {
-      toast(`Votre séance du ${dayLabel(s.start)} à ${hhmm(s.start)} ${NEWS[s.status]}`);
+      toast(t("Votre séance du {day} à {time} {status}", { day: dayLabel(s.start), time: hhmm(s.start), status: NEWS[s.status] }));
     }
   }
 }
@@ -271,7 +274,7 @@ export default function PlayerApp() {
   if (!data) return <main><Loading hero rows={3} /></main>;
   const props = { ...data, go: setTab, reload: load };
   const todo = data.events.filter((e) => toDate(e.start) <= new Date() && !e.result && e.rating == null).length;
-  const TABS = [["home", "home", "Accueil"], ["progress", "activity", "Progression"], ["book", "calendar", "Réserver"], ["planning", "list", "Planning"], ["credits", "wallet", "Crédits"]];
+  const TABS = [["home", "home", t("Accueil")], ["progress", "activity", t("Progression")], ["book", "calendar", t("Réserver")], ["planning", "list", t("Planning")], ["credits", "wallet", t("Crédits")]];
   const badge = { home: data.proposals.length, planning: todo };
   return (
     <>
@@ -294,11 +297,11 @@ export default function PlayerApp() {
         ))}
       </nav>
       <div className="topbtns">
-        <button className="bell" onClick={() => setBell(true)} title="Notifications" aria-label={`Notifications${data.notifs.unread ? ` (${data.notifs.unread} non lues)` : ""}`}>
+        <button className="bell" onClick={() => setBell(true)} title={t("Notifications")} aria-label={t("Notifications") + (data.notifs.unread ? " " + t("({n} non lues)", { n: data.notifs.unread }) : "")}>
           <Icon name="bell" size={17} />{data.notifs.unread > 0 && <b className="navbadge">{data.notifs.unread}</b>}
         </button>
-        <button onClick={() => setAccount(true)} title="Mon compte" aria-label="Mon compte"><Icon name="user" size={17} /></button>
-        <button onClick={() => { setToken(null); location.reload(); }} title="Se déconnecter" aria-label="Se déconnecter"><Icon name="logout" size={17} /></button>
+        <button onClick={() => setAccount(true)} title={t("Mon compte")} aria-label={t("Mon compte")}><Icon name="user" size={17} /></button>
+        <button onClick={() => { setToken(null); location.reload(); }} title={t("Se déconnecter")} aria-label={t("Se déconnecter")}><Icon name="logout" size={17} /></button>
       </div>
       {account && <AccountSheet me={data.me} onClose={() => setAccount(false)} />}
       {bell && <Notifications data={data.notifs} go={setTab} reload={load} onClose={() => { setBell(false); load(); }} />}

@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { api, peek, tnd, hhmm } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Avatar, ago, ContactLinks, Loading } from "./ui.jsx";
+import { t } from "./i18n.js";
 
 const KINDS = {
-  impaye: ["alert", "Impayés"],
-  seance: ["ball", "Séances demain"],
-  invitation: ["link", "Invitations"],
-  credits: ["card", "Crédits bas"],
+  impaye: ["alert", t("Impayés")],
+  seance: ["ball", t("Séances demain")],
+  invitation: ["link", t("Invitations")],
+  credits: ["card", t("Crédits bas")],
 };
 
 export default function Reminders({ openPlayer }) {
@@ -17,7 +18,7 @@ export default function Reminders({ openPlayer }) {
   const [edits, setEdits] = useState({});
   const load = () => api(url).then(setItems);
   useEffect(() => { load(); }, []);
-  if (!items) return <><h1>Relances</h1><Loading rows={3} /></>;
+  if (!items) return <><h1>{t("Relances")}</h1><Loading rows={3} /></>;
 
   const counts = Object.fromEntries(Object.keys(KINDS).map((k) => [k, items.filter((i) => i.kind === k).length]));
   const shown = items.filter((i) => kind === "all" || i.kind === kind);
@@ -25,17 +26,17 @@ export default function Reminders({ openPlayer }) {
 
   return (
     <>
-      <h1>Relances</h1>
-      <p className="mut" style={{ marginTop: -6 }}>Touchez un bouton : l'application SMS, WhatsApp ou e-mail s'ouvre avec le message déjà écrit. Il ne reste qu'à envoyer.</p>
+      <h1>{t("Relances")}</h1>
+      <p className="mut" style={{ marginTop: -6 }}>{t("Touchez un bouton : l'application SMS, WhatsApp ou e-mail s'ouvre avec le message déjà écrit. Il ne reste qu'à envoyer.")}</p>
 
       <div className="chips" style={{ marginBottom: 12 }}>
-        <button className={"chip" + (kind === "all" ? " on" : "")} onClick={() => setKind("all")}>Tout ({items.length})</button>
+        <button className={"chip" + (kind === "all" ? " on" : "")} onClick={() => setKind("all")}>{t("Tout")} ({items.length})</button>
         {Object.entries(KINDS).map(([k, [icon, label]]) => (
           <button key={k} className={"chip" + (kind === k ? " on" : "")} onClick={() => setKind(k)}><Icon name={icon} size={14} /> {label} ({counts[k]})</button>
         ))}
       </div>
 
-      {shown.length === 0 && <div className="card empty"><Icon name="checkCircle" size={34} /><b>Rien à relancer</b></div>}
+      {shown.length === 0 && <div className="card empty"><Icon name="checkCircle" size={34} /><b>{t("Rien à relancer")}</b></div>}
       {shown.map((i) => {
         const text = edits[i.key] ?? i.message;
         return (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, dayKey, hhmm, shortDate } from "./api.js";
 import FeedbackEditor from "./FeedbackEditor.jsx";
 import Icon from "./Icon.jsx";
+import { t } from "./i18n.js";
 import SessionPayments, { PlayerSwitch } from "./SessionPayments.jsx";
 import { AvatarStack, KIND, PlayerTag } from "./ui.jsx";
 
@@ -14,14 +15,14 @@ export function ToRate({ list, openId, setOpen, name, title }) {
   const today = dayKey(new Date().toISOString());
   return (
     <div className="card torate">
-      <div className="row"><b><i className="todo-dot" /> {list.length} séance{list.length > 1 ? "s" : ""} à noter{title ?? ""}</b><span className="mut small-p">retour et araignée</span></div>
+      <div className="row"><b><i className="todo-dot" /> {t(list.length > 1 ? "{n} séances à noter" : "{n} séance à noter", { n: list.length })}{title ?? ""}</b><span className="mut small-p">{t("retour et araignée")}</span></div>
       <div className="donestrip" style={{ marginTop: 8 }}>
         {list.map((s) => (
           <button key={s.id} className={"donechip" + (openId === s.id ? " on" : "")} onClick={() => setOpen(openId === s.id ? null : s.id)}>
             <i className="todo" />
             <AvatarStack names={s.player_ids.map(name)} size={24} />
             <b>{hhmm(s.start)}</b>
-            <small>{dayKey(s.start) === today ? "aujourd'hui" : shortDate(s.start)}</small>
+            <small>{dayKey(s.start) === today ? t("aujourd'hui") : shortDate(s.start)}</small>
           </button>
         ))}
       </div>
@@ -45,7 +46,7 @@ export default function DonePanel({ s, name, byId, strokes, onSaved, onClose, ch
     <div className="card donepanel" ref={ref}>
       <div className="row">
         <b className="cap1">{shortDate(s.start)} · {hhmm(s.start)} · {KIND[s.kind].label}</b>
-        {onClose && <button className="small sec iconbtn" aria-label="Fermer" onClick={onClose}><Icon name="x" size={15} /></button>}
+        {onClose && <button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button>}
       </div>
       {/* un joueur à la fois: règlement puis retour de séance */}
       <PlayerSwitch ids={list.map((x) => x.player_id)} cur={cur?.player_id} setCur={setWho} byId={byId} name={name}
@@ -53,15 +54,15 @@ export default function DonePanel({ s, name, byId, strokes, onSaved, onClose, ch
       {list.length === 1 && <div className="mut" style={{ margin: "4px 0" }}><PlayerTag p={byId?.(cur.player_id) ?? cur} /></div>}
       {s.payments?.length > 0 && cur && (
         <>
-          <div className="mut small-p" style={{ marginTop: 8 }}>Règlement</div>
+          <div className="mut small-p" style={{ marginTop: 8 }}>{t("Règlement")}</div>
           <SessionPayments s={s} name={name} byId={byId} onPaid={onSaved} playerId={cur.player_id} />
         </>
       )}
-      <div className="mut small-p" style={{ marginTop: 8 }}>Retour de séance</div>
+      <div className="mut small-p" style={{ marginTop: 8 }}>{t("Retour de séance")}</div>
       {cur && <FeedbackEditor key={cur.player_id} h={cur} playerId={cur.player_id} name={byId?.(cur.player_id)?.name} strokes={strokes} rate onSaved={() => { load(); onSaved(); }} />}
       {idx >= 0 && idx < list.length - 1 && (
         <button className="sec" style={{ width: "100%", marginTop: 8 }} onClick={() => { setWho(list[idx + 1].player_id); ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
-          Joueur suivant : {name(list[idx + 1].player_id).split(" ")[0]} <Icon name="chevR" size={16} />
+          {t("Joueur suivant :")} {name(list[idx + 1].player_id).split(" ")[0]} <Icon name="chevR" size={16} />
         </button>
       )}
       {children}

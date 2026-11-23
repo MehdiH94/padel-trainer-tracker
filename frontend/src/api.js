@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LOCALE, t, tErr } from "./i18n.js";
 const TZ = "Africa/Tunis";
 
 // « Rester connecté » (par défaut): la connexion est gardée sur l'appareil (localStorage) et renouvelée à chaque
@@ -56,20 +57,20 @@ export function stopActing() {
 
 // Message d'erreur compréhensible, jamais un simple code (« Erreur 422 »)
 const BY_STATUS = {
-  400: "Demande incorrecte. Vérifiez les informations saisies.",
-  401: "Identifiants incorrects ou session expirée. Reconnectez-vous.",
-  403: "Vous n'avez pas le droit de faire cette action.",
-  404: "Élément introuvable : il a peut-être été supprimé. Rechargez la page.",
-  409: "Cette action n'est plus possible : les informations ont changé entre-temps. Rechargez la page.",
-  413: "Fichier ou texte trop volumineux.",
-  422: "Certaines informations sont invalides. Vérifiez le formulaire.",
-  429: "Trop de tentatives. Patientez une minute puis réessayez.",
+  400: t("Demande incorrecte. Vérifiez les informations saisies."),
+  401: t("Identifiants incorrects ou session expirée. Reconnectez-vous."),
+  403: t("Vous n'avez pas le droit de faire cette action."),
+  404: t("Élément introuvable : il a peut-être été supprimé. Rechargez la page."),
+  409: t("Cette action n'est plus possible : les informations ont changé entre-temps. Rechargez la page."),
+  413: t("Fichier ou texte trop volumineux."),
+  422: t("Certaines informations sont invalides. Vérifiez le formulaire."),
+  429: t("Trop de tentatives. Patientez une minute puis réessayez."),
 };
 function explain(status, detail) {
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail) && detail.length) return detail.map((d) => d.msg?.replace(/^Value error, /, "") ?? String(d)).join(" ");
-  if (status >= 500) return "Le serveur a rencontré un problème. Réessayez dans un instant ; si cela continue, prévenez l'administrateur.";
-  return BY_STATUS[status] ?? "Action impossible pour le moment. Réessayez.";
+  if (status >= 500) return t("Le serveur a rencontré un problème. Réessayez dans un instant ; si cela continue, prévenez l'administrateur.");
+  return BY_STATUS[status] ?? t("Action impossible pour le moment. Réessayez.");
 }
 
 // Dernière réponse de chaque lecture (GET): un écran déjà visité s'affiche tout de suite avec ces données,
@@ -88,7 +89,7 @@ export async function api(path, { method = "GET", body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error("Pas de connexion internet. Réessayez une fois connecté.");
+    throw new Error(t("Pas de connexion internet. Réessayez une fois connecté."));
   }
   if (res.status === 401 && !path.startsWith("/auth/")) {
     setToken(null);
@@ -96,7 +97,7 @@ export async function api(path, { method = "GET", body } = {}) {
   }
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    throw new Error(explain(res.status, e.detail));
+    throw new Error(tErr(explain(res.status, e.detail))); // message du serveur, traduit si l'anglais est choisi
   }
   if (method !== "GET") {
     window.dispatchEvent(new Event("data:changed")); // ex. guide « Bien démarrer »
@@ -113,11 +114,11 @@ export const tnd = (m) => (m / 1000).toFixed(3).replace(".", ",") + " TND";
 const asUtc = (iso) => (/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
 export const toDate = (iso) => new Date(asUtc(iso));
 export const shortDate = (iso) =>
-  toDate(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: TZ });
+  toDate(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", timeZone: TZ });
 export const hhmm = (iso) =>
-  new Date(asUtc(iso)).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  new Date(asUtc(iso)).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 export const dayLabel = (iso) =>
-  new Date(asUtc(iso)).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
+  new Date(asUtc(iso)).toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
 export const dayKey = (iso) => new Date(asUtc(iso)).toLocaleDateString("fr-CA", { timeZone: TZ });
 
 
@@ -163,7 +164,7 @@ export function useContactCheck(email, phone, exclude) {
 }
 
 // Format d'e-mail (vérifié pendant la saisie, avant l'envoi): message en clair, ou null si correct
-export const emailProblem = (v) => (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim()) ? "Adresse e-mail invalide : elle doit être de la forme nom@exemple.com." : null);
+export const emailProblem = (v) => (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim()) ? t("Adresse e-mail invalide : elle doit être de la forme nom@exemple.com.") : null);
 
 // --- Notifications du téléphone (Web Push): Android (Chrome), iPhone avec l'appli ajoutée à l'écran d'accueil (iOS 16.4+)
 const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
@@ -178,7 +179,7 @@ export async function pushState() {
 }
 export async function enablePush() {
   const perm = await Notification.requestPermission();
-  if (perm !== "granted") throw new Error("Notifications refusées : autorisez-les dans les réglages du téléphone.");
+  if (perm !== "granted") throw new Error(t("Notifications refusées : autorisez-les dans les réglages du téléphone."));
   const reg = await navigator.serviceWorker.ready;
   const { key } = await api("/push/key");
   const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) }));

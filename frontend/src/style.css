@@ -1117,3 +1117,4 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .ftt-rank-txt { flex: 1; min-width: 0; display: grid; }
 .ftt-licence { width: 100%; display: grid; gap: 4px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .direct-list { max-height: 50vh; overflow: auto; margin: 6px 0; }
+.lang-switch { display: inline-flex; width: auto; } .lang-switch button { flex: none; padding: 5px 12px; } .lang-switch.compact button { padding: 4px 9px; font-weight: 700; }
