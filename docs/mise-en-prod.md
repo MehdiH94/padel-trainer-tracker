@@ -1,3 +1,14 @@
+## Mise en prod du 2026-11-23 : crédits payés après la séance, annulations à retirer, anglais
+Ce qui change pour les utilisateurs :
+- Joueurs : plus rien n'est débité des crédits à la confirmation d'une séance ; la séance passe « effectuée » 30 min après sa fin et c'est alors que les crédits la paient (un paiement sur place pendant ce délai s'ajoute aux crédits, qui paient ensuite la séance). Les réservations déjà débitées gardent leur débit.
+- Coachs : chaque annulation de joueur dans Demandes a une petite croix pour la retirer.
+- Toute l'interface (joueurs, coachs, pages publiques, administration, messages d'erreur) existe en anglais ; choix FR / EN sur l'accueil du site, la connexion, « Mon compte » du joueur et les Réglages du coach (anglais par défaut si le téléphone est en anglais). E-mails et notifications restent en français.
+Tickets inclus : aucun (a68600f..)
+Migrations de données : nouvelle colonne bookings.cancel_seen_at (NEW_COLUMNS) ; aucune donnée modifiée.
+Risques et retour arrière : moyen (règle des crédits, beaucoup de textes touchés). Les séances terminées depuis moins de 30 min au moment de la mise en prod passeront « effectuées » 30 min après leur fin. Sauvegarde de la base et retour à a68600f gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (177 tests backend, build du front) ; sandbox relancée et vérifiée à l'écran en anglais et en français.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-22 : le coach inscrit directement ses joueurs
 Ce qui change pour les utilisateurs : sur une séance à venir pas encore pleine, nouveau bouton « Inscrire directement · tous niveaux » : le coach choisit un ou plusieurs de ses joueurs, quel que soit leur niveau, inscrits tout de suite sans proposition à accepter. Le joueur est prévenu (notification dans l'appli, sur le téléphone s'il les a activées, et e-mail « Coach X vous a ajouté à une séance » avec le jour, l'heure, le club et la formule). Même message quand le coach ajoute un joueur depuis sa fiche. « Compléter la séance » (prévenir des joueurs de niveau compatible) ne change pas.
 Tickets inclus : aucun (6fbfe7e..ae294e0)
