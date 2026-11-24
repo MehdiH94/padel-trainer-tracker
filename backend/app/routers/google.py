@@ -94,18 +94,20 @@ def google_login(body: GoogleIn, request: Request, db: Session = Depends(get_db)
     email = data["email"].strip().lower()
     coach = db.scalar(select(Coach).where(func.lower(Coach.email) == email))
     if coach:
-        if not coach.email_verified_at:
+        taken = not coach.email_verified_at
+        if taken:
             _take_back(coach)
             db.commit()
-        return session_for(coach.id, "coach")
+        return session_for(coach.id, "coach") | ({"taken_back": True} if taken else {})
     player = db.scalar(select(Player).where(func.lower(Player.email) == email))
     if player and player.signup_status == "refusee":
         raise HTTPException(403, "Ce compte a été fermé.")
     if player and player.password_hash:  # compte existant: même adresse, vérifiée par Google
-        if not player.email_verified_at:
+        taken = not player.email_verified_at
+        if taken:
             _take_back(player)
             db.commit()
-        return session_for(player.id, "player")
+        return session_for(player.id, "player") | ({"taken_back": True} if taken else {})
     name = (data.get("name") or "").strip()
     prefill = {"name": name, "phone": "", "gender": "M", "category": "P100-"}
     if player:  # fiche créée par un coach avec cette adresse: elle devient son compte

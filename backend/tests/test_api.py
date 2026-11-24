@@ -3275,7 +3275,7 @@ def test_google_takes_back_an_unverified_account(client, monkeypatch):
     assert squatter.get("/me").status_code == 200 and squatter.get("/auth/account").json()["email_verified"] is False
     _google(monkeypatch, "victime@gmail.com")
     s = anon.post("/auth/google/login", json={"credential": "x"}).json()
-    assert s["role"] == "player"
+    assert s["role"] == "player" and s["taken_back"] is True  # l'écran l'explique à la personne
     assert squatter.get("/me").status_code == 401  # session d'avant fermée
     assert squatter.post("/auth/refresh").status_code == 401
     assert anon.post("/auth/login", json={"email": "victime@gmail.com", "password": "secret1"}).status_code == 401  # ancien mot de passe annulé

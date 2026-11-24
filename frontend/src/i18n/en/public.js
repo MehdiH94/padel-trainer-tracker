@@ -272,4 +272,5 @@ export default {
   "ou avec votre e-mail": "or with your e-mail",
   "Votre profil": "Your profile",
   "Connecté avec Google ({email}). Encore quelques informations pour votre coach :": "Signed in with Google ({email}). A few more details for your coach:",
+  "Compte sécurisé avec Google : votre ancien mot de passe ne marche plus et vos autres appareils ont été déconnectés. Continuez avec Google, ou choisissez un nouveau mot de passe avec « Mot de passe oublié ».": "Account secured with Google: your old password no longer works and your other devices were signed out. Continue with Google, or choose a new password with “Forgot password”.",
 };

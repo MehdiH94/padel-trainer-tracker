@@ -299,6 +299,11 @@ function Account() {
 }
 
 export default function App() {
+  useEffect(() => { // message laissé avant un rechargement (ex. compte sécurisé avec Google)
+    let msg = null;
+    try { msg = localStorage.getItem("notice"); localStorage.removeItem("notice"); } catch { /* stockage indisponible */ }
+    if (msg) setTimeout(() => toast(msg, { ms: 12000 }), 600);
+  }, []);
   let page;
   const path = location.pathname;
   if (getToken()) { // connecté après un lien (séance, americano…): on y revient

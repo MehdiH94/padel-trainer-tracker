@@ -27,6 +27,9 @@ function loadScript() {
 async function signIn(credential, coachToken, onProfile) {
   const r = await api("/auth/google/login", { method: "POST", body: { credential } });
   if (r.need_profile) return onProfile({ ...r, coach_token: coachToken || null });
+  if (r.taken_back) { // adresse jamais vérifiée avant: ancien mot de passe annulé, autres sessions fermées
+    try { localStorage.setItem("notice", t("Compte sécurisé avec Google : votre ancien mot de passe ne marche plus et vos autres appareils ont été déconnectés. Continuez avec Google, ou choisissez un nouveau mot de passe avec « Mot de passe oublié ».")); } catch { /* stockage indisponible */ }
+  }
   setSession(r, true);
   location.href = "/";
 }
