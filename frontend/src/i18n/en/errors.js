@@ -225,6 +225,14 @@ const T = {
   "La date de fin doit être après la date de début.": "The end date must be after the start date.",
   "Une absence dure au plus un an.": "An absence can last one year at most.",
   "Absence introuvable": "Absence not found",
+  "Connexion Google impossible : réessayez.": "Google sign-in failed: please try again.",
+  "Votre adresse Google n'est pas vérifiée.": "Your Google address is not verified.",
+  "Ce compte a été fermé.": "This account has been closed.",
+  "Inscription expirée : recommencez avec Google.": "Sign-up expired: please start again with Google.",
+  "Indiquez votre nom.": "Please enter your name.",
+  "Cette adresse e-mail a déjà un compte : connectez-vous avec Google.": "This e-mail already has an account: sign in with Google.",
+  "Cette fiche a déjà un compte : connectez-vous.": "This record already has an account: please sign in.",
+  "Ce numéro est déjà celui d'un autre élève de ce coach.": "This number already belongs to another of this coach's players.",
 };
 
 export default T;

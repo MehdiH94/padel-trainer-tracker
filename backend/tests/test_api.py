@@ -3206,3 +3206,61 @@ def test_admin_merges_a_duplicate_into_the_players_account(client, monkeypatch):
     alis = [p for p in client.get("/players").json() if p["name"].startswith("Ali")]
     assert len(alis) == 1 and alis[0]["has_account"] is True  # une seule fiche chez le coach
     assert any(alis[0]["id"] in s["player_ids"] for s in client.get("/sessions").json() if s["start"].startswith("2026-01-05"))  # historique gardé
+
+
+def _google(monkeypatch, email, name="Nadia Google", verified=True):
+    from app.routers import google
+    monkeypatch.setattr(google, "verify", lambda cred: {"email": email, "name": name, "email_verified": verified, "sub": "123"}
+                        if verified else (_ for _ in ()).throw(google.HTTPException(401, "Votre adresse Google n'est pas vérifiée.")))
+
+
+def test_google_sign_in_existing_accounts_and_new_player(client, monkeypatch):
+    anon = TestClient(app)
+    assert anon.get("/auth/google/config").json()["client_id"].endswith(".apps.googleusercontent.com")
+    # coach existant (même adresse): connecté comme coach
+    _google(monkeypatch, "A@B.tn")
+    assert anon.post("/auth/google/login", json={"credential": "x"}).json()["role"] == "coach"
+    # joueur existant: connecté, adresse considérée vérifiée
+    p, pc = player_client(client)
+    _google(monkeypatch, f"p{p['id']}@x.tn")
+    r = anon.post("/auth/google/login", json={"credential": "x"}).json()
+    assert r["role"] == "player"
+    # nouvelle adresse: profil à compléter, puis compte créé (sans confirmation d'e-mail à faire)
+    _google(monkeypatch, "nouveau@gmail.com", "Nouveau Joueur")
+    r = anon.post("/auth/google/login", json={"credential": "x"}).json()
+    assert r["need_profile"] is True and r["name"] == "Nouveau Joueur" and r["email"] == "nouveau@gmail.com"
+    body = {"signup": r["signup"], "name": "Nouveau Joueur", "phone": "22 333 444", "gender": "M", "category": "P250-", "accept_terms": True}
+    assert anon.post("/auth/google/signup", json={**body, "accept_terms": False}).status_code == 422
+    assert anon.post("/auth/google/signup", json={**body, "signup": "faux"}).status_code == 401
+    s = anon.post("/auth/google/signup", json=body).json()
+    assert s["role"] == "player"
+    me = login_as(TestClient(app), s["token"])
+    acc = me.get("/auth/account").json()
+    assert acc["pending"] is False and acc["email_verified"] is True
+    # ensuite, Google le connecte directement; une seconde inscription avec la même adresse est refusée
+    assert anon.post("/auth/google/login", json={"credential": "x"}).json()["role"] == "player"
+    assert anon.post("/auth/google/signup", json=body).status_code == 409
+    # pas de mot de passe connu: la connexion par mot de passe ne marche pas
+    assert anon.post("/auth/login", json={"email": "nouveau@gmail.com", "password": "secret1"}).status_code == 401
+
+
+def test_google_takes_over_a_coach_record_with_the_same_verified_email(client, monkeypatch):
+    """Le coach avait mis l'adresse du joueur sur sa fiche (sans compte): Google prouve que c'est bien la sienne."""
+    karim = mkplayer(client, name="Karim", phone="98 765 432", email="karim@gmail.com")
+    anon = TestClient(app)
+    _google(monkeypatch, "karim@gmail.com", "Karim J")
+    r = anon.post("/auth/google/login", json={"credential": "x"}).json()
+    assert r["need_profile"] is True and r["name"] == "Karim" and r["phone"] == "+21698765432"
+    s = anon.post("/auth/google/signup", json={"signup": r["signup"], "name": "Karim Jlassi", "phone": "98 765 432", "accept_terms": True}).json()
+    assert s["role"] == "player"
+    mine = [x for x in client.get("/players").json() if x["name"].startswith("Karim")]
+    assert len(mine) == 1 and mine[0]["id"] == karim["id"] and mine[0]["has_account"] is True
+
+
+def test_google_redirect_mode_checks_csrf(client):
+    anon = TestClient(app)
+    r = anon.post("/auth/google", content="credential=abc&g_csrf_token=t1", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+    assert r.status_code == 400  # cookie absent
+    anon.cookies.set("g_csrf_token", "t1")
+    r = anon.post("/auth/google", content="credential=abc&g_csrf_token=t1", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/google-retour#c=abc"

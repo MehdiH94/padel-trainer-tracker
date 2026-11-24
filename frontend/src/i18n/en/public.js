@@ -268,4 +268,8 @@ export default {
   "Inscrivez vos joueurs, confirmez le terrain et son prix, puis enregistrez.": "Add your players, confirm the court and its price, then save.",
   "Encore une question ? Voir les": "Still have a question? See the",
   "questions fréquentes": "frequently asked questions",
+  "La connexion avec Google n'est pas disponible pour le moment.": "Sign-in with Google is not available right now.",
+  "ou avec votre e-mail": "or with your e-mail",
+  "Votre profil": "Your profile",
+  "Connecté avec Google ({email}). Encore quelques informations pour votre coach :": "Signed in with Google ({email}). A few more details for your coach:",
 };

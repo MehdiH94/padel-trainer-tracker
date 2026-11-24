@@ -1130,3 +1130,7 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .inputunit { max-width: 210px; } .inputunit em { white-space: nowrap; }
 /* Planning: les séances passées restent affichées, un peu plus pâles */
 .cal-block.past { opacity: .62; }
+/* « Continuer avec Google » */
+.google-btn { display: flex; justify-content: center; min-height: 44px; margin: 4px 0 2px; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: .82rem; margin: 10px 0 6px; }
+.or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--line); }

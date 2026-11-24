@@ -25,6 +25,7 @@ import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui
 import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
 import { CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
 import { AmericanoLink } from "./PlayerAmericano.jsx";
+import { GoogleButton, GoogleProfile, GoogleReturn, OrLine } from "./GoogleSignIn.jsx";
 import LangSwitch from "./LangSwitch.jsx";
 import { t } from "./i18n.js";
 
@@ -35,6 +36,7 @@ function Login() {
   const [sent, setSent] = useState(false); // « mot de passe oublié »: lien envoyé
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState(null); // premier passage avec Google: profil à compléter
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function submit(e) {
     e.preventDefault();
@@ -53,12 +55,14 @@ function Login() {
       setBusy(false);
     }
   }
+  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>Padel Boost</h1>
         <p className="mut">{t(mode === "login" ? "Connectez-vous à votre espace" : mode === "forgot" ? "Recevez par e-mail un lien pour choisir un nouveau mot de passe." : "Créez votre espace coach")}</p>
+        {mode === "login" && <><GoogleButton onProfile={setGoogle} onError={setErr} /><OrLine /></>}
         {mode === "forgot" && sent && <div className="note ok" role="status"><Icon name="mail" size={14} /> {t("Si un compte existe avec cette adresse, un e-mail vient de partir (regardez aussi dans les spams).")}</div>}
         {mode === "register" && <label className="field"><span className="mut">{t("Votre nom de coach")}</span><input value={f.name} onChange={set("name")} autoComplete="name" required /></label>}
         {mode === "register" && <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />}
@@ -307,6 +311,7 @@ export default function App() {
   else if (path.startsWith("/conditions")) page = <Terms />; // pages publiques: conditions, FAQ, aide et démos
   else if (location.pathname.startsWith("/faq")) page = <Faq />;
   else if (location.pathname.startsWith("/aide")) page = <Help />;
+  else if (path.startsWith("/google-retour")) page = <GoogleReturn />; // retour de Google (iPhone, appli installée)
   else if (path.startsWith("/americano/")) page = <AmericanoLink token={path.split("/")[2]} />; // lien d'un americano partagé par un coach
   else if (location.pathname.startsWith("/invite/")) page = <Invite token={location.pathname.split("/")[2]} />;
   else if (location.pathname.startsWith("/inscription")) page = <Signup coachToken={location.pathname.split("/")[2] || null} />; // /inscription/<jeton> = lien d'un coach

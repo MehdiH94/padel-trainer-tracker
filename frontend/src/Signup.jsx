@@ -5,6 +5,7 @@ import { ProfileQuestions } from "./PlayerSetup.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
 import { t } from "./i18n.js";
+import { GoogleButton, GoogleProfile, OrLine } from "./GoogleSignIn.jsx";
 
 // Inscription publique (lien de la page d'administration, publicité…): le joueur crée son compte sans coach.
 // Il voit ensuite tous les coachs et en choisit un en réservant. Avec le lien d'un coach (/inscription/<jeton>,
@@ -16,6 +17,7 @@ export default function Signup({ coachToken }) {
   useEffect(() => { if (coachToken) api(`/auth/join/${coachToken}`).then(setCoach).catch((x) => setError(x.message)); }, [coachToken]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const badEmail = emailProblem(f.email);
   async function submit(e) {
@@ -30,12 +32,15 @@ export default function Signup({ coachToken }) {
       setBusy(false);
     }
   }
+  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>{t("Créer mon compte")}</h1>
         <p className="mut">{coach ? t("{name} vous invite à créer votre compte : réservez vos séances avec lui et suivez votre progression.", { name: coach.coach_name }) : t("Réservez vos séances de padel avec le coach de votre choix et suivez votre progression.")}</p>
+        <GoogleButton coachToken={coachToken} onProfile={setGoogle} onError={setError} />
+        <OrLine />
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
         <div className="grid">

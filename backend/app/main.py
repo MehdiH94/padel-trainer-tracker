@@ -12,7 +12,7 @@ from sqlalchemy import inspect, select, text
 from .db import Base, SessionLocal, engine
 from .constants import TIERS
 from .routers import admin, auth, replace, booking, clubs, dashboard, exercises, me, payments, players, profile, promotions, reminders, sessions, timeoff
-from .routers import account, americano, coach_events, community, events, ftt
+from .routers import account, americano, coach_events, community, events, google, ftt
 from .routers import session_link
 from .routers import finance as finance_router  # onglet Finance (le module services.finance garde son nom)
 from .notify import Notifier
@@ -172,7 +172,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Padel Trainer Tracker", lifespan=lifespan)
 app.add_exception_handler(RequestValidationError, validation_handler)  # erreurs de formulaire expliquées en français
-for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano, session_link, ftt):
+for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano, google, session_link, ftt):
     app.include_router(r.router)
 
 
