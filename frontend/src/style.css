@@ -1178,11 +1178,13 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .land-ticks { list-style: none; margin: 2px 0 4px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-weight: 600; font-size: .92rem; }
 .land-ticks li { display: inline-flex; align-items: center; gap: 4px; }
 .land-ticks .icon { color: var(--accent); }
-.land-google { background: #fff; border-radius: 99px; padding: 2px; }
-.land-google .google-btn { margin: 0; }
+.land-google { display: flex; justify-content: center; }
+.land-google .google-btn { margin: 0; border-radius: 99px; overflow: hidden; background: transparent; min-height: 0; line-height: 0; }
+.land-google .google-btn iframe { color-scheme: light; }
 .land-coaches h2 { margin-top: 6px; }
 .coach-faces { display: grid; grid-auto-flow: column; grid-auto-columns: 86px; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x mandatory; }
 .coach-face { display: grid; justify-items: center; gap: 4px; text-align: center; text-decoration: none; color: var(--txt); scroll-snap-align: start; }
 .coach-face b { font-size: .9rem; }
 .coach-face span { font-size: .72rem; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .coach-face .coach-photo { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--brand-ring); }
+.land-google .google-btn { width: 100%; justify-content: center; }
