@@ -109,7 +109,8 @@ def refresh(creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Se
         raise HTTPException(409, "Accès administrateur limité à 12 h")
     uid, role = int(data["sub"]), data.get("role")
     user = db.get(Coach, uid) if role == "coach" else db.get(Player, uid) if role == "player" else None
-    if user is None or (role == "player" and (user.password_hash is None or user.signup_status == "refusee")):
+    from ..auth import revoked
+    if user is None or revoked(user, data) or (role == "player" and (user.password_hash is None or user.signup_status == "refusee")):
         raise HTTPException(401, "Session expirée : reconnectez-vous.")
     return session_for(uid, role)
 

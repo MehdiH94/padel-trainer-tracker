@@ -68,6 +68,16 @@ def _read_signup(token: str) -> dict:
     return data
 
 
+def _take_back(user) -> None:
+    """Compte dont l'adresse n'avait jamais été vérifiée: quelqu'un d'autre a pu le créer avec l'adresse de cette
+    personne. Google prouve qu'elle en est propriétaire: l'ancien mot de passe est annulé et les sessions déjà
+    ouvertes sont fermées avant de l'y connecter (« Mot de passe oublié » pour en choisir un nouveau)."""
+    now = datetime.now(timezone.utc)
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.sessions_since = now
+    user.email_verified_at = now
+
+
 @router.get("/config")
 def config():
     return {"client_id": client_id()}
@@ -85,7 +95,7 @@ def google_login(body: GoogleIn, request: Request, db: Session = Depends(get_db)
     coach = db.scalar(select(Coach).where(func.lower(Coach.email) == email))
     if coach:
         if not coach.email_verified_at:
-            coach.email_verified_at = datetime.now(timezone.utc)
+            _take_back(coach)
             db.commit()
         return session_for(coach.id, "coach")
     player = db.scalar(select(Player).where(func.lower(Player.email) == email))
@@ -93,7 +103,7 @@ def google_login(body: GoogleIn, request: Request, db: Session = Depends(get_db)
         raise HTTPException(403, "Ce compte a été fermé.")
     if player and player.password_hash:  # compte existant: même adresse, vérifiée par Google
         if not player.email_verified_at:
-            player.email_verified_at = datetime.now(timezone.utc)
+            _take_back(player)
             db.commit()
         return session_for(player.id, "player")
     name = (data.get("name") or "").strip()

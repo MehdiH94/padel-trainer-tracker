@@ -3217,11 +3217,11 @@ def _google(monkeypatch, email, name="Nadia Google", verified=True):
 def test_google_sign_in_existing_accounts_and_new_player(client, monkeypatch):
     anon = TestClient(app)
     assert anon.get("/auth/google/config").json()["client_id"].endswith(".apps.googleusercontent.com")
+    p, pc = player_client(client)
     # coach existant (même adresse): connecté comme coach
     _google(monkeypatch, "A@B.tn")
     assert anon.post("/auth/google/login", json={"credential": "x"}).json()["role"] == "coach"
     # joueur existant: connecté, adresse considérée vérifiée
-    p, pc = player_client(client)
     _google(monkeypatch, f"p{p['id']}@x.tn")
     r = anon.post("/auth/google/login", json={"credential": "x"}).json()
     assert r["role"] == "player"
@@ -3264,3 +3264,30 @@ def test_google_redirect_mode_checks_csrf(client):
     anon.cookies.set("g_csrf_token", "t1")
     r = anon.post("/auth/google", content="credential=abc&g_csrf_token=t1", headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/google-retour#c=abc"
+
+
+def test_google_takes_back_an_unverified_account(client, monkeypatch):
+    """Quelqu'un a créé un compte avec l'adresse Gmail d'un autre (jamais vérifiée): quand le vrai propriétaire se
+    connecte avec Google, l'ancien mot de passe et les sessions ouvertes ne marchent plus."""
+    anon = TestClient(app)
+    r = anon.post("/auth/signup", json={"accept_terms": True, "name": "Usurpateur", "phone": "20 111 999", "email": "victime@gmail.com", "password": "secret1"})
+    squatter = login_as(TestClient(app), r.json()["token"])
+    assert squatter.get("/me").status_code == 200 and squatter.get("/auth/account").json()["email_verified"] is False
+    _google(monkeypatch, "victime@gmail.com")
+    s = anon.post("/auth/google/login", json={"credential": "x"}).json()
+    assert s["role"] == "player"
+    assert squatter.get("/me").status_code == 401  # session d'avant fermée
+    assert squatter.post("/auth/refresh").status_code == 401
+    assert anon.post("/auth/login", json={"email": "victime@gmail.com", "password": "secret1"}).status_code == 401  # ancien mot de passe annulé
+    owner = login_as(TestClient(app), s["token"])
+    assert owner.get("/me").status_code == 200 and owner.get("/auth/account").json()["email_verified"] is True
+    # compte déjà vérifié: rien n'est fermé
+    from app.models import Player
+    p, pc = player_client(client)
+    db = TestSession()
+    db.get(Player, p["id"]).email_verified_at = datetime.now(timezone.utc)
+    db.commit()
+    db.close()
+    _google(monkeypatch, f"p{p['id']}@x.tn")
+    anon.post("/auth/google/login", json={"credential": "x"})
+    assert pc.get("/me").status_code == 200

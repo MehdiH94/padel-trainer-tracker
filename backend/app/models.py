@@ -34,6 +34,7 @@ class Coach(Base):
     vip_price_grid: Mapped[str | None] = mapped_column(Text, nullable=True)
     reset_token: Mapped[str | None] = mapped_column(String(48), nullable=True)  # « mot de passe oublié » (1 h)
     reset_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    sessions_since: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # jetons émis avant: refusés (sessions fermées)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # conditions d'utilisation acceptées
     # Les joueurs réservent au plus ce nombre de jours à l'avance (une semaine à 3 mois)
     booking_horizon_days: Mapped[int] = mapped_column(Integer, default=14)
@@ -87,6 +88,7 @@ class Player(Base):
     vip: Mapped[bool] = mapped_column(default=False)  # dans la liste VIP de ce coach (fiche du coach): prix VIP
     reset_token: Mapped[str | None] = mapped_column(String(48), nullable=True)  # « mot de passe oublié » (1 h)
     reset_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    sessions_since: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # jetons émis avant: refusés (sessions fermées)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # conditions d'utilisation acceptées
     # Critères de l'araignée propres à ce joueur (liste JSON); None = ceux du coach
     criteria: Mapped[str | None] = mapped_column(Text, nullable=True)

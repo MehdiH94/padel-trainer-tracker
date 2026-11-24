@@ -28,7 +28,8 @@ def create_token(user_id: int, role: str = "coach", admin_id: int | None = None)
     """Jeton de connexion. admin_id: l'administrateur agit dans l'espace de ce compte (valable 12 h)."""
     # 60 jours, renouvelés à chaque ouverture de l'appli (/auth/refresh): on reste connecté tant qu'on s'en sert
     exp = datetime.now(timezone.utc) + (timedelta(hours=12) if admin_id else timedelta(days=60))
-    data = {"sub": str(user_id), "role": role, "exp": exp}
+    now = datetime.now(timezone.utc).timestamp()
+    data = {"sub": str(user_id), "role": role, "exp": exp, "iat": int(now), "t": now}  # t: heure précise (sessions fermées)
     if admin_id:
         data["admin"] = admin_id
     return jwt.encode(data, SECRET, algorithm="HS256")
@@ -43,13 +44,23 @@ def _decode(creds: HTTPAuthorizationCredentials | None) -> dict:
         raise HTTPException(401, "Jeton invalide")
 
 
+def revoked(user, data: dict) -> bool:
+    """Jeton émis avant `sessions_since` (sessions fermées, ex. compte repris par son vrai propriétaire avec Google)."""
+    since = getattr(user, "sessions_since", None)
+    if not since or data.get("admin"):
+        return False
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+    return float(data.get("t", data.get("iat", 0))) < since.timestamp()
+
+
 def current_coach(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> Coach:
     data = _decode(creds)
     coach = db.get(Coach, int(data["sub"])) if data.get("role") == "coach" else None
-    if coach is None:
+    if coach is None or revoked(coach, data):
         raise HTTPException(401, "Jeton invalide")
     from .services.signups import coach_pending
     if coach_pending(coach) and not data.get("admin"):  # l'administrateur peut ouvrir un compte en attente
@@ -63,7 +74,7 @@ def current_player(
 ) -> Player:
     data = _decode(creds)
     player = db.get(Player, int(data["sub"])) if data.get("role") == "player" else None
-    if player is None or player.signup_status == "refusee":  # inscription refusée par l'administrateur
+    if player is None or player.signup_status == "refusee" or revoked(player, data):  # refusée par l'administrateur, ou sessions fermées
         raise HTTPException(401, "Jeton invalide")
     from .services.signups import player_pending
     if player_pending(player) and not data.get("admin"):
