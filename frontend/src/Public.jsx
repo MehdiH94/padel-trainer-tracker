@@ -192,67 +192,57 @@ export function Coaches() {
   );
 }
 
-// Aperçu sans compte: les prochains créneaux libres du coach et les groupes où il reste de la place. Réserver un
-// créneau demande un compte (Google ou e-mail, par le lien de ce coach): Réserver s'ouvre ensuite réglé sur ce
-// coach, ce jour et cette heure (filtres gardés dans « book-filters », comme l'écran Réserver).
-const KINDS_FR = () => ({ individuel: t("Seul"), duo: t("À deux"), groupe: t("En groupe") });
+// Aperçu sans compte, simple: pour chaque jour, les plages où le coach est disponible (« de 9 h 30 à 12 h ») et le
+// prix le plus bas par joueur. Le détail (formule, heure exacte) se voit dans Réserver, avec un compte: toucher une
+// plage prépare Réserver sur ce coach, ce jour et cette heure (filtres « book-filters », comme l'écran Réserver).
 const tnd0 = (m) => `${Math.round(m / 1000)} TND`;
-const dayKeyT = (iso) => toDate(iso).toLocaleDateString("fr-CA", { timeZone: "Africa/Tunis" });
 
 function CoachSlots({ c, onGoogle }) {
   const [data, setData] = useState(null);
   const [day, setDay] = useState(null);
-  const [pick, setPick] = useState(null); // { start, kinds }
   const [ask, setAsk] = useState(false);
   const [err, setErr] = useState("");
-  useEffect(() => { api(`/public/coaches/${c.id}/slots`).then((d) => { setData(d); setDay(d.slots[0] ? dayKeyT(d.slots[0].start) : d.sessions[0] ? dayKeyT(d.sessions[0].start) : null); }).catch(() => setData({ slots: [], sessions: [] })); }, [c.id]);
+  useEffect(() => { api(`/public/coaches/${c.id}/slots`).then((d) => { setData(d); setDay(d.days[0]?.day ?? null); }).catch(() => setData({ days: [] })); }, [c.id]);
   if (!data) return <div className="skel" style={{ height: 120, margin: "12px 0" }} />;
-  if (!data.slots.length && !data.sessions.length) return null;
-  const items = [...data.sessions.map((x) => ({ ...x, group: true })), ...data.slots].filter((x) => dayKeyT(x.start) === day).sort((a, b) => (a.start < b.start ? -1 : 1));
-  const days = [...new Set([...data.slots, ...data.sessions].map((x) => dayKeyT(x.start)))].sort();
-  const K = KINDS_FR();
-  const hm = (iso) => toDate(iso).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
-  const book = () => {
-    const tz = toDate(pick.start).toLocaleString("en-GB", { timeZone: "Africa/Tunis", hour: "2-digit", hour12: false });
-    const filters = { coachIds: [c.id], places: [], day: dayKeyT(pick.start), period: "", hour: String(+tz), kinds: pick.kinds };
-    try { sessionStorage.setItem("book-filters", JSON.stringify(filters)); } catch { /* stockage indisponible */ }
+  if (!data.days.length) return null;
+  const cur = data.days.find((d) => d.day === day) ?? data.days[0];
+  const hm = (iso) => {
+    const x = toDate(iso).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
+    return isEn ? x : x.replace(":", " h ").replace(" h 00", " h").replace(/^0/, "");
+  };
+  const book = (w) => {
+    const h = +toDate(w.start).toLocaleString("en-GB", { timeZone: "Africa/Tunis", hour: "2-digit", hour12: false });
+    try { sessionStorage.setItem("book-filters", JSON.stringify({ coachIds: [c.id], places: [], day: cur.day, period: "", hour: String(h) })); } catch { /* stockage indisponible */ }
     if (getToken()) { location.href = "/#/book"; return; }
     setNext("/#/book");
     setAsk(true);
   };
   return (
     <section className="coach-slots">
-      <h2>{t("Ses prochains créneaux")}</h2>
+      <h2>{t("Ses disponibilités")}</h2>
       <div className="slot-days">
-        {days.map((d) => {
-          const dt = new Date(d + "T12:00:00Z");
+        {data.days.map((d) => {
+          const dt = new Date(d.day + "T12:00:00Z");
           return (
-            <button key={d} type="button" className={"slot-day" + (d === day ? " on" : "")} onClick={() => { setDay(d); setPick(null); }}>
+            <button key={d.day} type="button" className={"slot-day" + (d.day === cur.day ? " on" : "")} onClick={() => setDay(d.day)}>
               <span>{dt.toLocaleDateString(LOCALE, { weekday: "short", timeZone: "UTC" })}</span><b>{dt.getUTCDate()}</b>
             </button>
           );
         })}
       </div>
-      <div className="slot-list">
-        {items.map((x) => {
-          const on = pick && pick.start === x.start && !!pick.group === !!x.group;
-          return (
-            <button key={(x.group ? "g" : "s") + x.start} type="button" className={"slot-item" + (on ? " on" : "") + (x.group ? " group" : "")}
-              onClick={() => setPick({ start: x.start, group: !!x.group, kinds: x.group ? [x.kind] : x.kinds })}>
-              <b>{hm(x.start)}</b>
-              {x.group
-                ? <span>{K[x.kind]}{x.level ? ` · ${x.level}` : ""} · {t(x.spots_left > 1 ? "{n} places" : "{n} place", { n: x.spots_left })}</span>
-                : <span>{x.kinds.map((k) => K[k]).join(" · ")}</span>}
-              <em>{x.group ? tnd0(x.price) : t("dès {price}", { price: tnd0(x.price_from) })}{t(" / joueur")}</em>
-            </button>
-          );
-        })}
+      <div className="slot-windows">
+        {cur.windows.map((w) => (
+          <button key={w.start} type="button" className="slot-window" onClick={() => book(w)}>
+            <span>{t("De {a} à {b}", { a: hm(w.start), b: hm(w.end) })}</span>
+            <Icon name="chevR" size={16} />
+          </button>
+        ))}
+        <p className="slot-price">{t("dès {price}", { price: tnd0(cur.price_from) })}{t(" / joueur")}</p>
       </div>
-      {pick && <button className="btnlink big slot-book" onClick={book}>{t("Réserver ce créneau")}</button>}
       {ask && (
         <Modal onClose={() => setAsk(false)} label={t("Créez votre compte pour réserver")}>
           <b className="sheet-title">{t("Créez votre compte pour réserver")}</b>
-          <p className="mut small-p">{t("Gratuit, en quelques secondes. Ensuite, votre créneau est prêt à confirmer.")}</p>
+          <p className="mut small-p">{t("Gratuit, en quelques secondes. Ensuite, choisissez votre heure et réservez.")}</p>
           <GoogleButton coachToken={c.join_path.split("/").pop()} onProfile={(d) => { setAsk(false); onGoogle(d); }} onError={setErr} />
           {err && <div className="err" role="alert">{err}</div>}
           <a className="btnlink big" style={{ marginTop: 8 }} href={c.join_path}>{t("Créer mon compte avec mon e-mail")}</a>

@@ -3316,8 +3316,10 @@ def test_public_slots_preview_without_account(client):
     s = client.post("/sessions", json={"start": _future_slot(pc, 30), "kind": "groupe", "player_ids": [p["id"]], "price_millimes": 30000}).json()[0]
     client.post(f"/sessions/{s['id']}/share-link")  # séance ouverte aux demandes
     r = TestClient(app).get(f"/public/coaches/{coach_id}/slots").json()  # sans compte
-    assert r["slots"] and all({"start", "kinds", "price_from"} <= set(x) for x in r["slots"])
-    assert all(x["price_from"] >= 20000 for x in r["slots"])
-    assert r["sessions"] and r["sessions"][0]["spots_left"] >= 1 and "players" not in r["sessions"][0]  # jamais de nom
-    assert "Sami" not in str(r)
+    assert r["days"] and all({"day", "windows", "price_from"} <= set(d) for d in r["days"])
+    assert all(d["price_from"] >= 20000 and d["windows"] for d in r["days"])
+    for d in r["days"]:  # plages fusionnées, dans l'ordre, sans chevauchement
+        w = d["windows"]
+        assert all(x["start"] < x["end"] for x in w) and all(w[i]["end"] < w[i + 1]["start"] for i in range(len(w) - 1))
+    assert "Sami" not in str(r) and "kind" not in str(r)  # ni nom ni formule
     assert TestClient(app).get("/public/coaches/9999/slots").status_code == 404

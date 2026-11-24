@@ -330,4 +330,7 @@ export default {
   "Créez votre compte pour réserver": "Create your account to book",
   "Gratuit, en quelques secondes. Ensuite, votre créneau est prêt à confirmer.": "Free, in a few seconds. Then your slot is ready to confirm.",
   "Créer mon compte avec mon e-mail": "Create my account with my e-mail",
+  "Ses disponibilités": "Availability",
+  "De {a} à {b}": "{a} – {b}",
+  "Gratuit, en quelques secondes. Ensuite, choisissez votre heure et réservez.": "Free, in a few seconds. Then choose your time and book.",
 };

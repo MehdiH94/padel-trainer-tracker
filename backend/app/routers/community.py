@@ -149,8 +149,9 @@ def public_coach(coach_id: int, db: Session = Depends(get_db)):
 
 @router.get("/public/coaches/{coach_id}/slots")
 def public_slots(coach_id: int, days: int = 7, db: Session = Depends(get_db)):
-    """Aperçu sans compte: créneaux libres du coach sur les prochains jours (formules possibles et prix de départ par
-    joueur) et séances à plusieurs où il reste de la place (niveau, places; jamais de nom). Réserver demande un compte."""
+    """Aperçu sans compte, volontairement simple: pour chacun des prochains jours, les plages horaires où le coach est
+    disponible (créneaux libres et séances à plusieurs où il reste de la place, fusionnés: « de 9 h 30 à 12 h ») et
+    le prix le plus bas par joueur. Le détail (formule, heure exacte, groupes) se voit dans Réserver, avec un compte."""
     from datetime import datetime, timedelta, timezone
     from ..models import TrainingSession
     from ..services import groups as grp
@@ -163,26 +164,36 @@ def public_slots(coach_id: int, days: int = 7, db: Session = Depends(get_db)):
     g = grid(c)
     now = datetime.now(timezone.utc)
     last = now.astimezone(TUNIS).date() + timedelta(days=max(1, min(days, 14)) - 1)
-    feasible: dict[datetime, set[int]] = {}  # début -> durées possibles à ce début (même calcul que l'écran Réserver)
-    for minutes in (60, 90):
+    spans: list[tuple[datetime, datetime, int]] = []  # (début, fin, prix le plus bas par joueur)
+    feasible: dict[datetime, set[int]] = {}
+    for minutes in (60, 90):  # même calcul que l'écran Réserver
         if any(minutes in g.get(k, {}) for k in g):
             for start in free_slots(db, c, minutes=minutes):
                 if start.astimezone(TUNIS).date() <= last:
                     feasible.setdefault(start, set()).add(minutes)
-    slots = []
-    for start, mins in sorted(feasible.items()):
-        opts = [(k, m, price) for k, by in g.items() for m, price in by.items() if m in mins and grp.can_open(k, start)]
+    for start, mins in feasible.items():
+        opts = [(m, price) for k, by in g.items() for m, price in by.items() if m in mins and grp.can_open(k, start)]
         if opts:
-            slots.append({"start": start, "kinds": sorted({k for k, _, _ in opts}, key=list(g).index),
-                          "price_from": min(price for _, _, price in opts)})
-    open_sessions = []
+            spans.append((start, start + timedelta(minutes=max(m for m, _ in opts)), min(pr for _, pr in opts)))
     for s in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == c.id, TrainingSession.status == "prevue",
                                                       TrainingSession.open.is_(True), TrainingSession.kind != "individuel")):
-        if aware(s.start) < now + timedelta(hours=2) or aware(s.start).astimezone(TUNIS).date() > last or spots_left(db, s) <= 0:
+        st = aware(s.start)
+        if st < now + timedelta(hours=2) or st.astimezone(TUNIS).date() > last or spots_left(db, s) <= 0:
             continue
-        open_sessions.append({"start": s.start, "duration_min": s.duration_min, "kind": s.kind, "club": s.club, "level": s.level or "",
-                              "spots_left": spots_left(db, s), "price": (g.get(s.kind) or {}).get(s.duration_min) or s.price_millimes})
-    return {"slots": slots, "sessions": sorted(open_sessions, key=lambda x: x["start"])}
+        spans.append((st, st + timedelta(minutes=s.duration_min), (g.get(s.kind) or {}).get(s.duration_min) or s.price_millimes))
+    by_day: dict[str, list[tuple[datetime, datetime, int]]] = {}
+    for a, b, pr in spans:
+        by_day.setdefault(a.astimezone(TUNIS).date().isoformat(), []).append((a, b, pr))
+    out = []
+    for day in sorted(by_day):
+        windows: list[list] = []
+        for a, b, _ in sorted(by_day[day]):
+            if windows and a <= windows[-1][1]:  # se touchent ou se chevauchent: une seule plage
+                windows[-1][1] = max(windows[-1][1], b)
+            else:
+                windows.append([a, b])
+        out.append({"day": day, "windows": [{"start": a, "end": b} for a, b in windows], "price_from": min(pr for _, _, pr in by_day[day])})
+    return {"days": out}
 
 
 @router.get("/public/coaches/{coach_id}/photo")

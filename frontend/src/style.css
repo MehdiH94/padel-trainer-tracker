@@ -1208,3 +1208,8 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .slot-item.group:hover { background: var(--green-l); }
 .slot-item.on, .slot-item.on:hover { background: var(--brand-xl); border-color: var(--brand); }
 .slot-book { width: 100%; }
+.slot-windows { display: grid; gap: 6px; margin-top: 8px; }
+.slot-window { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); color: var(--txt); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; font-weight: 700; font-size: 1.02rem; }
+.slot-window:hover { background: var(--brand-xl); border-color: var(--brand); }
+.slot-window .icon { color: var(--brand); }
+.slot-price { margin: 2px 2px 0; font-weight: 700; color: var(--brand-d); }
