@@ -1128,3 +1128,6 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .admin-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--amber-l); color: var(--warn-txt); border-radius: 10px; padding: 8px 10px; }
 .note.per-player { display: flex; gap: 8px; align-items: flex-start; background: var(--brand-xl); border: 1px solid var(--brand-ring); color: var(--txt); border-radius: 10px; padding: 8px 10px; font-size: .88rem; } .note.per-player .icon { color: var(--brand-d); margin-top: 2px; }
 .inputunit { max-width: 210px; } .inputunit em { white-space: nowrap; }
+/* Planning: les séances passées restent affichées, un peu plus pâles; séance effectuée sans terrain enregistré */
+.cal-block.effectuee, .cal-dot.effectuee, .cal-pill.effectuee { background: #64748b; }
+.cal-block.past { opacity: .62; }

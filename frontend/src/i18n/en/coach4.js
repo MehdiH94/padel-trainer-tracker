@@ -358,4 +358,6 @@ export default {
   "Sans coach": "No coach",
   "Doublon possible : c'est peut-être le même joueur que": "Possible duplicate: this may be the same player as",
   "Fusionner avec {nom}": "Merge with {nom}",
+  "Séance effectuée (sans terrain enregistré)": "Session done (no court recorded)",
+  "Effectuée": "Done",
 };
