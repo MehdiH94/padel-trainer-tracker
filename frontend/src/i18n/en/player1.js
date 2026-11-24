@@ -259,4 +259,5 @@ export default {
   "Durées : seul 1 h · à deux ou en groupe 1 h ou 1 h 30 · annulation jusqu'à 24 h avant (seul) ou 48 h avant (à deux, en groupe).":
     "Lengths: solo 1 h · pair or group 1 h or 1 h 30 · cancellation up to 24 h before (solo) or 48 h before (pair, group).",
   "Avis des joueurs": "Player reviews",
+  "Voir ma progression": "See my progress",
 };

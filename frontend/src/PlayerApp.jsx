@@ -54,7 +54,7 @@ function ProposalCard({ s, reload }) {
 
 // Notifications de l'appli: messages des coachs (promotions, places libres, invitations, horaires proposés)
 // et suivi des réservations. Ouvrir la liste les marque comme lues.
-const NOTIF_ICON = { promo: "sparkles", place: "pin", invitation: "users", invitation_groupe: "users", contre_proposition: "clock", message: "bell" };
+const NOTIF_ICON = { promo: "sparkles", place: "pin", invitation: "users", invitation_groupe: "users", contre_proposition: "clock", message: "bell", araignee: "activity", americano: "trophy" };
 // Mon compte: notifications du téléphone, aide, suppression du compte (données effacées, historique anonyme chez les coachs)
 function AccountSheet({ me, onClose }) {
   const [del, setDel] = useState(false);
@@ -118,6 +118,7 @@ function Notifications({ data, go, reload, onClose }) {
             {(n.kind === "promo" || n.kind === "place") && <button className="small sec" style={{ marginTop: 6 }} onClick={() => book(n)}>{t("Voir les créneaux")}</button>}
             {n.kind === "invitation_groupe" && n.group_token && <button className="small" style={{ marginTop: 6 }} onClick={() => { onClose(); go(`groupe/${n.group_token}`); }}>{t("Voir l'invitation")}</button>}
             {n.kind === "invitation" && <button className="small sec" style={{ marginTop: 6 }} onClick={() => { onClose(); go("home"); }}>{t("Voir la proposition")}</button>}
+            {n.kind === "araignee" && <button className="small sec" style={{ marginTop: 6 }} onClick={() => { onClose(); go("progress"); }}>{t("Voir ma progression")}</button>}
           </div>
         </div>
       ))}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
 import { api, disablePush, enablePush, pushState } from "./api.js";
@@ -417,17 +417,45 @@ export function SkillSliders({ playerId, skills, onSaved }) {
   const [vals, setVals] = useState(() => Object.fromEntries(skills.map((s) => [s.stroke, s.score])));
   const [i, setI] = useState(0);
   const [done, setDone] = useState(false);
-  useEffect(() => { setVals(Object.fromEntries(skills.map((s) => [s.stroke, s.score]))); }, [skills.map((s) => s.stroke + s.score).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [okStroke, setOkStroke] = useState(null); // dernière note enregistrée (petit « Enregistré »)
+  // Chaque jauge est enregistrée dès que le coach la lâche (0,6 s sans bouger), sans attendre « Suivant »:
+  // le bouton « Enregistrer » du retour de séance ou la fermeture de l'écran ne font rien perdre.
+  const saved = useRef(Object.fromEntries(skills.map((s) => [s.stroke, s.score])));
+  const latest = useRef(vals);
+  const pending = useRef(null);
+  const timer = useRef(null);
+  useEffect(() => {
+    const fresh = Object.fromEntries(skills.map((s) => [s.stroke, s.score]));
+    saved.current = { ...fresh, ...Object.fromEntries(Object.entries(saved.current).filter(([k]) => k === pending.current)) };
+    if (!pending.current) { setVals(fresh); latest.current = fresh; }
+  }, [skills.map((s) => s.stroke + s.score).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flush = () => {
+    clearTimeout(timer.current);
+    const stroke = pending.current;
+    pending.current = null;
+    const value = stroke ? latest.current[stroke] : null;
+    if (!stroke || value == null || saved.current[stroke] === value) return Promise.resolve();
+    saved.current[stroke] = value;
+    return api(`/players/${playerId}/skills`, { method: "POST", body: { stroke, value: Math.round(value * 10) } })
+      .then(() => { setOkStroke(stroke); onSaved?.(); })
+      .catch((x) => { saved.current[stroke] = undefined; toastError(x); });
+  };
+  useEffect(() => () => { flush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!skills.length) return null;
   const cur = skills[Math.min(i, skills.length - 1)];
   const v = vals[cur.stroke];
   const left = skills.length - i - 1;
-  const commit = () => {
-    if (v == null || v === cur.score) return Promise.resolve();
-    return api(`/players/${playerId}/skills`, { method: "POST", body: { stroke: cur.stroke, value: Math.round(v * 10) } })
-      .then(() => onSaved?.()).catch(toastError);
+  const change = (x) => {
+    const next = { ...vals, [cur.stroke]: x };
+    setVals(next);
+    latest.current = next;
+    if (pending.current && pending.current !== cur.stroke) flush();
+    pending.current = cur.stroke;
+    setOkStroke(null);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 600);
   };
-  const go = (n) => commit().then(() => { if (i + n >= skills.length) setDone(true); else setI(Math.max(0, i + n)); });
+  const go = (n) => flush().then(() => { if (i + n >= skills.length) setDone(true); else setI(Math.max(0, i + n)); });
   if (done) return (
     <div className="stepper done">
       <Icon name="checkCircle" size={22} /> <b>{t("Araignée à jour")}</b>
@@ -445,9 +473,12 @@ export function SkillSliders({ playerId, skills, onSaved }) {
         <span className="slider-head"><b className="stepper-name">{t(cur.stroke)}</b><span className={"slider-val" + (v == null ? " none" : "")}>{note10(v)}<small>/10</small></span></span>
         <input type="range" min="0" max="10" step="0.5" value={v ?? 0} aria-label={t("{stroke} : note sur 10", { stroke: t(cur.stroke) })}
           className={v == null ? "unset" : ""} style={{ "--p": `${(v ?? 0) * 10}%` }}
-          onChange={(e) => setVals({ ...vals, [cur.stroke]: +e.target.value })} />
+          onChange={(e) => change(+e.target.value)} />
       </label>
-      {cur.previous != null && <div className="mut small-p">{t("Avant :")} {note10(cur.previous)}/10</div>}
+      <div className="row small-p" style={{ minHeight: 20 }}>
+        <span className="mut">{cur.previous != null ? <>{t("Avant :")} {note10(cur.previous)}/10</> : ""}</span>
+        {okStroke === cur.stroke && <span className="ok-txt"><Icon name="check" size={13} /> {t("Enregistré")}</span>}
+      </div>
       <button type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => go(1)}>{left ? <>{t("Suivant")} <Icon name="chevR" size={16} /></> : <><Icon name="check" size={16} /> {t("Terminer")}</>}</button>
     </div>
   );

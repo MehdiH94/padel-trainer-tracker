@@ -3291,3 +3291,19 @@ def test_google_takes_back_an_unverified_account(client, monkeypatch):
     _google(monkeypatch, f"p{p['id']}@x.tn")
     anon.post("/auth/google/login", json={"credential": "x"})
     assert pc.get("/me").status_code == 200
+
+
+def test_rating_shows_on_both_sides_and_tells_the_player_once(client):
+    p, pc = player_client(client, name="Sami Ben Ali")
+    crit = client.get(f"/players/{p['id']}/profile").json()["skills"]
+    before = len(pc.get("/me/notifications").json()["items"])
+    for i, s in enumerate(crit[:3]):
+        assert client.post(f"/players/{p['id']}/skills", json={"stroke": s["stroke"], "value": 60 + i * 10}).status_code == 201
+    # le coach la voit sur la fiche, le joueur dans sa progression
+    mine = {s["stroke"]: s["score"] for s in client.get(f"/players/{p['id']}/profile").json()["skills"]}
+    assert [mine[s["stroke"]] for s in crit[:3]] == [6.0, 7.0, 8.0]
+    [bc] = pc.get("/me/progress").json()["by_coach"]
+    assert [x["score"] for x in bc["skills"][:3]] == [6.0, 7.0, 8.0]
+    # une seule notification pour la série de notes
+    items = pc.get("/me/notifications").json()["items"]
+    assert len(items) == before + 1 and items[0]["title"] == "Coach Test a mis à jour votre araignée" and items[0]["kind"] == "araignee"

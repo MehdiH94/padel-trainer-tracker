@@ -1134,3 +1134,4 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .google-btn { display: flex; justify-content: center; min-height: 44px; margin: 4px 0 2px; }
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: .82rem; margin: 10px 0 6px; }
 .or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.ok-txt { color: var(--ok-txt); font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }

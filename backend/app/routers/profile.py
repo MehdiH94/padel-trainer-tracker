@@ -124,8 +124,27 @@ def rate_skill(player_id: int, body: SkillIn, coach: Coach = Depends(current_coa
     if body.stroke not in criteria_for(coach, player) + criteria_of(coach) + STROKES or value is None or not 0 <= value <= 100 or (body.value is None and not 1 <= body.score <= 5):
         raise HTTPException(422, "Critère ou note invalide (de 0 à 10).")
     db.add(SkillRating(player_id=player_id, stroke=body.stroke, score=round(value / 20), value=value))
+    _tell_rated(db, coach, player)
     db.commit()
     return {"ok": True}
+
+
+def _tell_rated(db: Session, coach: Coach, player: Player) -> None:
+    """Le joueur est prévenu (appli et téléphone) qu'un coach a mis à jour son araignée: une seule fois par série de
+    notes (pas de nouveau message pendant 3 h pour ce coach), pas un message par critère."""
+    from datetime import datetime, timedelta, timezone
+    from ..models import Notification
+    from ..services.accounts import account_of
+    from ..services.booking import app_notify
+    acc = account_of(db, player)
+    if not acc.password_hash:
+        return
+    since = datetime.now(timezone.utc) - timedelta(hours=3)
+    if db.scalar(select(Notification.id).where(Notification.account_id == acc.id, Notification.kind == "araignee",
+                                               Notification.coach_id == coach.id, Notification.created_at >= since).limit(1)):
+        return
+    app_notify(db, player, f"{coach.name} a mis à jour votre araignée",
+               "De nouvelles notes sur vos coups et vos points forts : regardez votre progression dans l'application.", "araignee")
 
 
 @router.put("/sessions/{session_id}/feedback/{player_id}")
