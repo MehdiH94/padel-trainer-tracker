@@ -27,7 +27,6 @@ export const STATES = {
   libre: { label: t("Terrain réservé, encore aucun joueur"), short: t("Terrain libre") },
   demande: { label: t("Terrain demandé au club, pas confirmé"), short: t("Demandé") },
   sans_terrain: { label: t("Joueurs sans terrain réservé"), short: t("Sans terrain") },
-  effectuee: { label: t("Séance effectuée (sans terrain enregistré)"), short: t("Effectuée") },
   refuse: { label: t("Terrain refusé par le club"), short: t("Refusé") },
   evenement: { label: t("Autre chose (rendez-vous, tournoi…) : aucune séance à ce moment-là"), short: t("Autre") },
 };
@@ -122,10 +121,10 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
   const today = ymd(new Date());
   const byId = Object.fromEntries(sessions.map((s) => [s.id, s]));
   const name = (id) => cardProps?.byId?.(id)?.name?.split(" ")[0] ?? "";
-  // séances sans terrain enregistré: à venir (des joueurs veulent jouer, aucun terrain réservé) ou déjà effectuées
-  // (elles restent sur le planning, comme les autres séances passées)
+  // séances sans terrain enregistré: à venir (des joueurs veulent jouer, aucun terrain réservé), ou déjà faites:
+  // une séance faite s'affiche comme toutes les autres, terrain enregistré ou pas
   const noCourt = sessions.filter((s) => (s.status === "prevue" || s.status === "effectuee") && !s.court_status).map((s) => ({
-    id: "s" + s.id, start: s.start, duration_min: s.duration_min, state: s.status === "effectuee" ? "effectuee" : "sans_terrain", club_name: s.club, court_label: s.court,
+    id: "s" + s.id, start: s.start, duration_min: s.duration_min, state: s.status === "effectuee" ? "complet" : "sans_terrain", club_name: s.club, court_label: s.court,
     session_id: s.id, players: s.player_ids.map(name).filter(Boolean), players_count: s.player_ids.length, min_needed: s.min_players,
   }));
   // autres choses sur le planning (rendez-vous, tournoi…)
