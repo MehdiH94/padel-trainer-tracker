@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, getToken } from "./api.js";
 import Icon from "./Icon.jsx";
 import { PageLinks } from "./Pages.jsx";
+import { GoogleButton, GoogleProfile } from "./GoogleSignIn.jsx";
 import LangSwitch from "./LangSwitch.jsx";
 import { isEn, LOCALE, t } from "./i18n.js";
 
@@ -99,58 +100,44 @@ function CoachCard({ c }) {
   );
 }
 
-// Page d'accueil du site: pour les joueurs (les coachs ont leur propre page, /coach, envoyée directement)
+// Page d'accueil du site: pour les joueurs, simple, tout mène à la création du compte
+// (les coachs ont leur propre page, /coach, envoyée directement)
 export function Landing() {
   const [coaches, setCoaches] = useState(null);
+  const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
+  const [err, setErr] = useState("");
   useEffect(() => { api("/public/coaches").then(setCoaches).catch(() => setCoaches([])); }, []);
+  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
   return (
     <Shell>
       <section className="land-hero">
-        <span className="land-kicker">{t("Gratuit · tous niveaux")}</span>
         <h1>{t("Réservez votre séance de padel en quelques clics")}</h1>
-        <p>{t("Débutant ou compétiteur, choisissez votre coach, le jour et l'heure : c'est réservé. Seul, à deux ou en groupe avec des joueurs de votre niveau.")}</p>
+        <p>{t("Choisissez votre coach et l'heure : c'est réservé.")}</p>
+        <ul className="land-ticks">
+          {[t("Gratuit"), t("Tous niveaux"), t("Seul, à deux ou en groupe")].map((x) => <li key={x}><Icon name="check" size={15} /> {x}</li>)}
+        </ul>
         <div className="land-cta">
-          <a className="btnlink big" href="/coachs"><Icon name="users" size={18} /> {t("Découvrir nos coachs")}</a>
-          <a className="btnlink big light" href="/inscription">{t("Créer mon compte joueur")}</a>
+          <a className="btnlink big" href="/inscription">{t("Créer mon compte gratuit")}</a>
+          <div className="land-google"><GoogleButton onProfile={setGoogle} onError={setErr} /></div>
+          {err && <div className="err" role="alert">{err}</div>}
         </div>
         <a className="link light" href="/connexion">{t("J'ai déjà un compte")}</a>
       </section>
 
-      <section className="land-steps">
-        {[["users", t("Choisissez votre coach"), t("Sa photo, son club, sa vidéo et les avis des joueurs.")],
-          ["calendar", t("Le jour et l'heure"), t("Seul, à deux ou en groupe : vous voyez ses créneaux libres.")],
-          ["activity", t("Jouez et progressez"), t("Après chaque séance, les retours de votre coach et votre araignée de progression.")]].map(([i, title, d], k) => (
-          <div key={title} className="land-step"><span className="land-step-n">{k + 1}</span><Icon name={i} size={20} /><b>{title}</b><span className="mut small-p">{d}</span></div>
-        ))}
-      </section>
-
-      <section>
-        <div className="row"><h2>{t("Nos coachs")}</h2><a className="link" href="/coachs">{t("Tout voir")}</a></div>
-        {coaches === null ? <div className="skel" style={{ height: 160 }} /> : coaches.length === 0 ? <p className="mut">{t("Les premiers coachs arrivent bientôt.")}</p> : (
-          <div className="coach-strip">{coaches.slice(0, 8).map((c) => <CoachCard key={c.id} c={c} />)}</div>
-        )}
-        {coaches?.length > 0 && <a className="btnlink sec" href="/coachs" style={{ display: "block", textAlign: "center", marginTop: 8 }}>{t("Voir tous les coachs et leurs avis")}</a>}
-      </section>
-
-      <section className="land-levels card">
-        <b>{t("Quel que soit votre niveau")}</b>
-        <span className="mut small-p">{t("De P25 à P1000 : pour les séances à plusieurs, vous jouez avec des joueurs de votre niveau.")}</span>
-        <div className="land-level-row">{["P25", "P50", "P100", "P250", "P500", "P1000"].map((l) => <span key={l}>{l}</span>)}</div>
-      </section>
-
-      <section className="land-points">
-        {[["trophy", t("Americanos"), t("Inscrivez-vous aux americanos organisés par vos coachs.")],
-          ["target", t("Tournois FTT"), t("Les prochains tournois de la fédération et votre classement.")],
-          ["bell", t("Rappels"), t("Confirmation et rappel avant chaque séance, sur votre téléphone.")]].map(([i, title, d]) => (
-          <div key={title} className="card land-point"><Icon name={i} size={22} /><b>{title}</b><span className="mut small-p">{d}</span></div>
-        ))}
-      </section>
-
-      <section className="land-final">
-        <b>{t("Prêt à jouer ?")}</b>
-        <a className="btnlink big" href="/inscription">{t("Créer mon compte joueur")}</a>
-        <span className="small-p"><a className="link" href="/aide">{t("Voir les démos")}</a> · <a className="link" href="/faq">{t("Questions fréquentes")}</a></span>
-      </section>
+      {coaches?.length > 0 && (
+        <section className="land-coaches">
+          <div className="row"><h2>{t("Nos coachs")}</h2><a className="link" href="/coachs">{t("Tout voir")}</a></div>
+          <div className="coach-faces">
+            {coaches.slice(0, 10).map((c) => (
+              <a key={c.id} className="coach-face" href={`/coachs/${c.id}`}>
+                <CoachPhoto c={c} size={64} />
+                <b>{c.name.split(" ")[0]}</b>
+                {c.clubs[0] && <span className="mut">{c.clubs[0]}</span>}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </Shell>
   );
 }

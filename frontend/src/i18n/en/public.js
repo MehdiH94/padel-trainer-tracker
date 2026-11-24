@@ -313,4 +313,9 @@ export default {
   "Votre page publique": "Your public page",
   "Photo, vidéo et avis : les joueurs vous découvrent et réservent.": "Photo, video and reviews: players discover you and book.",
   "Découvrez leur présentation et les avis des joueurs, puis réservez votre séance.": "Read their introduction and player reviews, then book your session.",
+  "Choisissez votre coach et l'heure : c'est réservé.": "Choose your coach and the time: it's booked.",
+  "Gratuit": "Free",
+  "Tous niveaux": "All levels",
+  "Seul, à deux ou en groupe": "Solo, in pairs or in a group",
+  "Créer mon compte gratuit": "Create my free account",
 };
