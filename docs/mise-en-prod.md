@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-24 : administration des joueurs (suppression, doublons), prix par joueur
+Ce qui change pour les utilisateurs :
+- Administration › Joueurs : la suppression d'un joueur ne plante plus (erreur serveur quand il avait des notifications ou plusieurs fiches). Une carte par joueur avec ses fiches chez chaque coach ; corbeille = le joueur entier, croix = une fiche. « Doublon possible » + « Fusionner avec … » quand une fiche créée par un coach ressemble à un compte (historique gardé). Aucun rattachement automatique sur le téléphone (non vérifié).
+- Réglages du coach : « TND / joueur » à côté de chaque prix et encadré « Prix par joueur, pas pour toute la séance » avec un exemple ; « Prix VIP par joueur ».
+Tickets inclus : aucun (3770b52..)
+Migrations de données : aucune
+Risques et retour arrière : faible ; suppression et fusion seulement par l'administrateur, après confirmation. Sauvegarde de la base et retour à 3770b52 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (180 tests backend, build du front) ; suppression et fusion rejouées sur les comptes de la sandbox (transaction annulée) ; écrans vérifiés.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-23 : crédits payés après la séance, annulations à retirer, anglais
 Ce qui change pour les utilisateurs :
 - Joueurs : plus rien n'est débité des crédits à la confirmation d'une séance ; la séance passe « effectuée » 30 min après sa fin et c'est alors que les crédits la paient (un paiement sur place pendant ce délai s'ajoute aux crédits, qui paient ensuite la séance). Les réservations déjà débitées gardent leur débit.
