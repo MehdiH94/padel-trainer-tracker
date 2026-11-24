@@ -1,3 +1,14 @@
+## Mise en prod du 2026-11-25 : accueil joueurs, connexion avec Google, page des coachs, araignée
+Ce qui change pour les utilisateurs :
+- Accueil du site pour les joueurs seulement, simple : « Réservez votre séance de padel en quelques clics », « Créer mon compte gratuit », « Continuer avec Google », rangée des coachs. Plus de lien de création d'espace coach sur l'accueil ni sur la connexion ; les coachs ont leur page : padel-boost.net/coach. « Nos coachs » en cartes plus riches (début de présentation, vidéo).
+- Connexion et inscription avec Google (joueurs ; coachs existants pour la connexion). Nouveau joueur : profil à compléter (téléphone tunisien, genre, niveau…, conditions), e-mail déjà vérifié. Un compte dont l'adresse n'avait jamais été vérifiée est sécurisé à la première connexion Google (ancien mot de passe annulé, autres sessions fermées, message à l'écran).
+- Araignée : chaque note est enregistrée dès que le coach lâche la jauge (avant : perdue si on touchait « Enregistrer » au lieu de « Suivant ») ; le joueur est prévenu (appli et téléphone) quand un coach met à jour son araignée.
+Tickets inclus : aucun (930318e..)
+Migrations de données : colonnes coaches.sessions_since et players.sessions_since (NEW_COLUMNS) ; aucune donnée modifiée.
+Risques et retour arrière : moyen (connexion). Google : ID client public dans le code, origines et adresses de retour padel-boost.net déclarées dans la console Google ; aucun réglage de prod à remplir. Les sessions déjà ouvertes restent valables. Sauvegarde de la base et retour à 930318e gérés par le déployeur.
+Vérifications : usine tester OK (185 tests backend, build du front) ; sandbox vérifiée à l'écran (accueil, /coach, /coachs, bouton Google, notation de l'araignée dans le navigateur).
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-24 : administration des joueurs (suppression, doublons), prix par joueur, séances passées sur le planning
 Ce qui change pour les utilisateurs :
 - Administration › Joueurs : la suppression d'un joueur ne plante plus (erreur serveur quand il avait des notifications ou plusieurs fiches). Une carte par joueur avec ses fiches chez chaque coach ; corbeille = le joueur entier, croix = une fiche. « Doublon possible » + « Fusionner avec … » quand une fiche créée par un coach ressemble à un compte (historique gardé). Aucun rattachement automatique sur le téléphone (non vérifié).
