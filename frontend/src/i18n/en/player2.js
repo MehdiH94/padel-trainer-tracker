@@ -240,4 +240,8 @@ export default {
   "Je ne sais pas encore": "I don't know yet",
   "Autre objectif (facultatif)": "Other goal (optional)",
   "Autre objectif": "Other goal",
+  "Profil complété : votre coach en tiendra compte": "Profile completed: your coach will take it into account",
+  "Complétez votre profil": "Complete your profile",
+  "Main forte, côté de jeu, objectifs : 30 secondes pour que votre coach vous connaisse.": "Strong hand, playing side, goals: 30 seconds so your coach knows you.",
+  "Plus tard": "Later",
 };

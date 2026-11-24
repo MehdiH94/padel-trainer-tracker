@@ -3352,3 +3352,18 @@ def test_visitor_never_sees_unlisted_coaches(client):
     assert anon.get("/public/book/coaches").json() == []  # pas encore de tarif: pas visible
     open_week(client)
     assert [c["name"] for c in anon.get("/public/book/coaches").json()] == ["Coach Test"]
+
+
+def test_quick_signup_then_complete_profile(client):
+    """Inscription rapide (nom, téléphone, genre, niveau, e-mail, mot de passe), puis profil complété dans l'appli."""
+    link = client.get("/auth/coach-link").json()["path"].rsplit("/", 1)[1]
+    r = TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": "Rapide Joueur", "phone": "29 333 444", "email": "rapide@x.tn",
+                                                  "password": "secret1", "gender": "F", "category": "P250-", "coach_token": link})
+    pc = login_as(TestClient(app), r.json()["token"])
+    me = pc.get("/me").json()
+    assert me["profile_done"] is False and me["gender"] == "F" and me["category"] == "P250-"
+    assert pc.put("/me/profile", json={"dominant_hand": "gaucher", "side": "deux", "goals": "Monter de classement"}).json() == {"ok": True}
+    assert pc.get("/me").json()["profile_done"] is True
+    mine = next(x for x in client.get("/players").json() if x["name"] == "Rapide Joueur")
+    assert (mine["dominant_hand"], mine["side"], mine["goals"]) == ("gaucher", "deux", "Monter de classement")  # vu par son coach
+    assert pc.put("/me/profile", json={"dominant_hand": "ambidextre"}).status_code == 422

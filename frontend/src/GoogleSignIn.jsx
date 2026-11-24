@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isIos, isStandalone, setSession } from "./api.js";
 import { lang, t } from "./i18n.js";
-import { ProfileQuestions } from "./PlayerSetup.jsx";
+import { QuickFields } from "./PlayerSetup.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 
@@ -86,15 +86,11 @@ export function GoogleProfile({ data, onCancel }) {
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
-        <h1>{t("Votre profil")}</h1>
-        <p className="mut">{t("Connecté avec Google ({email}). Encore quelques informations pour votre coach :", { email: data.email })}</p>
+        <h1>{t("Dernière étape")}</h1>
+        <p className="mut">{t("Connecté avec Google ({email}). Plus que votre téléphone et votre niveau :", { email: data.email })}</p>
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-        <div className="grid">
-          <label className="field"><span className="mut">{t("Genre")}</span><select value={f.gender} onChange={set("gender")}><option value="M">{t("Homme")}</option><option value="F">{t("Dame")}</option></select></label>
-          <label className="field"><span className="mut">{t("Votre niveau")}</span><select value={f.category} onChange={set("category")}>{CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}</select></label>
-        </div>
-        <ProfileQuestions f={f} setF={setF} />
+        <QuickFields f={f} setF={setF} />
         <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />
         {error && <div className="err" role="alert">{error}</div>}
         <button style={{ width: "100%", marginTop: 8 }} disabled={busy || !!tnPhoneProblem(f.phone) || !f.accept_terms}>{t(busy ? "Création…" : "Créer mon compte")}</button>

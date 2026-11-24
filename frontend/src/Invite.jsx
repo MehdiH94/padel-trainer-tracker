@@ -3,7 +3,7 @@ import { api, setSession } from "./api.js";
 import Icon from "./Icon.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
-import { ProfileQuestions } from "./PlayerSetup.jsx";
+import { QuickFields } from "./PlayerSetup.jsx";
 import { t } from "./i18n.js";
 
 // Page ouverte depuis le lien d'invitation: le joueur crée son compte.
@@ -34,15 +34,7 @@ export default function Invite({ token }) {
         <p className="mut">{t("{name} vous invite à créer votre compte pour réserver vos séances et suivre votre progression. Vérifiez et complétez votre fiche :", { name: info.coach_name })}</p>
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-        <div className="grid">
-          <label className="field"><span className="mut">{t("Genre")}</span>
-            <select value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value })}><option value="M">{t("Homme")}</option><option value="F">{t("Dame")}</option></select>
-          </label>
-          <label className="field"><span className="mut">{t("Votre niveau")}</span>
-            <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}</select>
-          </label>
-        </div>
-        <ProfileQuestions f={f} setF={setF} />
+        <QuickFields f={f} setF={setF} />
         <label className="field"><span className="mut">{t("Votre e-mail")}</span><input type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
         <label className="field"><span className="mut">{t("Mot de passe (6 caractères minimum)")}</span><input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required minLength={6} /></label>
 <p className="mut small-p" style={{ margin: "6px 0 0" }}><Icon name="bell" size={13} /> {t("Rappels de séance (24 h et 2 h avant) et confirmations envoyés par e-mail.")}</p>

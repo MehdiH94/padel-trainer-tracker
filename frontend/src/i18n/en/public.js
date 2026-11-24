@@ -337,4 +337,6 @@ export default {
   "Encore une étape pour réserver": "One more step to book",
   "Connectez-vous ou créez votre compte (gratuit, en quelques secondes) : vous revenez ensuite sur votre créneau.": "Log in or create your account (free, a few seconds): you'll then come back to your slot.",
   "Réservez votre prochain entraînement": "Book your next training session",
+  "Connecté avec Google ({email}). Plus que votre téléphone et votre niveau :": "Signed in with Google ({email}). Just your phone and level:",
+  "Dernière étape": "Last step",
 };

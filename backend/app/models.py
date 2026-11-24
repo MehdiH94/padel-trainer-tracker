@@ -90,6 +90,7 @@ class Player(Base):
     reset_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     sessions_since: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # jetons émis avant: refusés (sessions fermées)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # conditions d'utilisation acceptées
+    profile_done_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)  # main, côté, objectifs donnés (après l'inscription rapide)
     # Critères de l'araignée propres à ce joueur (liste JSON); None = ceux du coach
     criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Moyen choisi par le joueur pour les rappels automatiques: whatsapp / sms / email (None = pas encore choisi)

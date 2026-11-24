@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { api } from "./api.js";
+import { Modal, toast, toastError } from "./feedback.jsx";
+import Icon from "./Icon.jsx";
+import { CATEGORIES, catOption } from "./ui.jsx";
 import { t } from "./i18n.js";
 
 // Questions posées au joueur à l'inscription (comme un coach au premier entraînement): main forte, côté de jeu
@@ -59,6 +63,49 @@ export function ProfileQuestions({ f, setF }) {
         )}
         <input placeholder={t("Autre objectif (facultatif)")} aria-label={t("Autre objectif")} value={other} onChange={(e) => update(sel, tableau, e.target.value)} style={{ marginTop: 6 }} />
       </div>
+    </>
+  );
+}
+
+// Inscription rapide: Homme / Dame (pour les groupes mixtes) et niveau, sur une ligne
+export function QuickFields({ f, setF }) {
+  return (
+    <div className="quick-row">
+      <div className="seg mini" role="group" aria-label={t("Genre")}>
+        {[["M", "Homme"], ["F", "Dame"]].map(([k, l]) => <button key={k} type="button" className={f.gender === k ? "on" : ""} aria-pressed={f.gender === k} onClick={() => setF((x) => ({ ...x, gender: k }))}>{t(l)}</button>)}
+      </div>
+      <label className="quick-level"><span className="sr-only">{t("Votre niveau")}</span>
+        <select aria-label={t("Votre niveau")} value={f.category} onChange={(e) => setF((x) => ({ ...x, category: e.target.value }))}>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+// Après l'inscription rapide: « Complétez votre profil » (main, côté, objectifs), sur l'accueil du joueur
+export function ProfileCard({ me, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ dominant_hand: me.dominant_hand || "droitier", side: me.side || "drive", goals: me.goals || "" });
+  const [busy, setBusy] = useState(false);
+  if (me.profile_done) return null;
+  const save = async () => {
+    setBusy(true);
+    try { await api("/me/profile", { method: "PUT", body: f }); toast(t("Profil complété : votre coach en tiendra compte")); onDone?.(); setOpen(false); } catch (x) { toastError(x); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button type="button" className="profile-card" onClick={() => setOpen(true)}>
+        <Icon name="user" size={18} /><span><b>{t("Complétez votre profil")}</b><small>{t("Main forte, côté de jeu, objectifs : 30 secondes pour que votre coach vous connaisse.")}</small></span><Icon name="chevR" size={16} />
+      </button>
+      {open && (
+        <Modal onClose={() => setOpen(false)} label={t("Complétez votre profil")}>
+          <b className="sheet-title">{t("Complétez votre profil")}</b>
+          <ProfileQuestions f={f} setF={setF} />
+          <div className="actions"><button type="button" className="sec" onClick={() => setOpen(false)}>{t("Plus tard")}</button><button disabled={busy} onClick={save}>{t("Enregistrer")}</button></div>
+        </Modal>
+      )}
     </>
   );
 }

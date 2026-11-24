@@ -9,6 +9,7 @@ import { Credits, Progression } from "./PlayerProgress.jsx";
 import { DateBlock, KindPill, statusText, TZ } from "./PlayerShared.jsx";
 import { VerifyBanner } from "./VerifyEmail.jsx";
 import { FttCard } from "./PlayerFtt.jsx";
+import { ProfileCard } from "./PlayerSetup.jsx";
 import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
 import { t, LOCALE } from "./i18n.js";
@@ -190,6 +191,7 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       <button className="cta" onClick={() => go("book")}><Icon name="calendar" size={20} /> {t("Réserver une séance")} <Icon name="chevR" size={18} /></button>
       <InstallCard />
       <PushCard />
+      <ProfileCard me={me} onDone={reload} />
 
       {!nothing && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
       <AmericanoNews />

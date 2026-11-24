@@ -64,6 +64,7 @@ NEW_COLUMNS = [
     ("players", "ftt_licence", "VARCHAR(20)"),
     ("bookings", "cancel_seen_at", "TIMESTAMP"),
     ("coaches", "sessions_since", "TIMESTAMP"), ("players", "sessions_since", "TIMESTAMP"),
+    ("players", "profile_done_at", "TIMESTAMP"),
 ]
 def _ddl(ddl: str) -> str:
     """Types écrits pour SQLite, traduits pour PostgreSQL (sandbox et prod de l'usine)."""
@@ -85,6 +86,8 @@ with engine.begin() as conn:
                     conn.execute(text(f"UPDATE coaches SET price_{k} = ROUND(price_{k} * 60.0 / COALESCE(duration_{k}, slot_minutes)) "
                                       f"WHERE COALESCE(duration_{k}, slot_minutes) > 0 AND COALESCE(duration_{k}, slot_minutes) != 60"))
                 conn.execute(text("UPDATE coaches SET hourly_prices = :oui"), {"oui": True})
+            if column == "profile_done_at":  # comptes d'avant l'inscription rapide: profil déjà donné à l'inscription (une seule fois)
+                conn.execute(text("UPDATE players SET profile_done_at = CURRENT_TIMESTAMP WHERE password_hash IS NOT NULL"))
             if column == "email_verified_at":  # comptes créés avant la vérification (DP-002): considérés comme vérifiés
                 conn.execute(text("UPDATE players SET email_verified_at = CURRENT_TIMESTAMP WHERE password_hash IS NOT NULL"))
     # Joueurs: plus de confirmation de l'administrateur (anti-robots + e-mail): ceux encore en attente sont validés

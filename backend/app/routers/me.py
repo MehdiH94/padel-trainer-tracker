@@ -44,6 +44,8 @@ def me(player: Player = Depends(current_player), db: Session = Depends(get_db)):
         "slot_minutes": coach.slot_minutes if coach else 60, "prices": _prices(coach) if coach else {"individuel": 0, "duo": 0, "groupe": 0},
         "auto_confirm": coach.auto_confirm if coach else False, "cancel_hours": coach.cancel_hours if coach else 24,
         "signup_status": player.signup_status,
+        # inscription rapide: main, côté et objectifs demandés ensuite (carte « Complétez votre profil »)
+        "profile_done": player.profile_done_at is not None, "dominant_hand": player.dominant_hand, "side": player.side, "goals": player.goals,
         # Un solde par coach (pas de solde global): soit des crédits, soit un impayé, jamais les deux
         "wallets": [_wallet(db, p) for p in linked(db, player) if p.coach_id],
         "absences": _absences(db, player),
@@ -134,6 +136,25 @@ def suggestions(kinds: str = "individuel,duo,groupe", player: Player = Depends(c
 class FavoritesIn(BaseModel):
     coach_ids: list[int] = []
     clubs: list[str] = []
+
+
+class ProfileIn(BaseModel):
+    dominant_hand: str = "droitier"
+    side: str = "drive"
+    goals: str = ""
+
+
+@router.put("/profile")
+def update_profile(body: ProfileIn, player: Player = Depends(current_player), db: Session = Depends(get_db)):
+    """Après l'inscription rapide: main forte, côté de jeu et objectifs (recopiés sur toutes ses fiches, vus par ses coachs)."""
+    from .auth import _profile
+    from ..services.accounts import account_of, share_profile
+    acc = account_of(db, player)
+    _profile(acc, body.dominant_hand, body.side, body.goals)
+    acc.profile_done_at = datetime.now(timezone.utc)
+    share_profile(db, acc)
+    db.commit()
+    return {"ok": True}
 
 
 @router.put("/favorites")
