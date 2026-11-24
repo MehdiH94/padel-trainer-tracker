@@ -23,7 +23,7 @@ import { guideHidden, loadGuide, newlyDone } from "./guide.js";
 import { useRoute } from "./router.js";
 import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
-import { CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
+import { CoachLanding, CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
 import { AmericanoLink } from "./PlayerAmericano.jsx";
 import { GoogleButton, GoogleProfile, GoogleReturn, OrLine } from "./GoogleSignIn.jsx";
 import LangSwitch from "./LangSwitch.jsx";
@@ -75,9 +75,11 @@ function Login() {
         {mode === "register" && <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />}
         {mode === "register" && <p className="mut small-p">{t("Vous confirmerez votre adresse e-mail, puis un administrateur validera votre compte avant que vous puissiez commencer.")}</p>}
         <button style={{ width: "100%" }} disabled={busy || (mode === "register" && (!!tnPhoneProblem(f.phone) || !f.accept_terms))}>{t(busy ? "Envoi…" : mode === "login" ? "Se connecter" : mode === "forgot" ? "Recevoir un lien" : "Créer mon compte coach")}</button>
-        <button type="button" className="link center" style={{ marginTop: 10 }} onClick={() => { setMode(mode === "login" ? "register" : "login"); setErr(""); }}>
-          {t(mode === "login" ? "Vous êtes coach ? Créer un compte" : mode === "forgot" ? "Retour à la connexion" : "J'ai déjà un compte")}
-        </button>
+        {mode !== "login" && ( /* création d'un espace coach: seulement par la page des coachs (/coach → /connexion#coach) */
+          <button type="button" className="link center" style={{ marginTop: 10 }} onClick={() => { setMode("login"); setErr(""); }}>
+            {t(mode === "forgot" ? "Retour à la connexion" : "J'ai déjà un compte")}
+          </button>
+        )}
         {mode === "login" && <button type="button" className="link center" style={{ display: "block", marginTop: 6 }} onClick={() => { setMode("forgot"); setErr(""); setSent(false); }}>{t("Mot de passe oublié ?")}</button>}
         {mode === "login" && <a className="link center" href="/inscription" style={{ display: "block", marginTop: 6 }}>{t("Joueur ? Créer mon compte")}</a>}
         <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}><LangSwitch compact /></div>
@@ -311,6 +313,7 @@ export default function App() {
     if (next && next !== path) { location.replace(next); return null; }
   }
   if (path.startsWith("/reinitialiser/")) page = <ResetPassword token={path.split("/")[2]} />; // nouveau mot de passe
+  else if (path === "/coach" || path === "/coach/") page = <CoachLanding />; // page des coachs (lien envoyé directement)
   else if (path.startsWith("/coachs/")) page = <CoachPublic id={path.split("/")[2]} />; // page publique d'un coach
   else if (path.startsWith("/coachs")) page = <Coaches />;
   else if (path.startsWith("/conditions")) page = <Terms />; // pages publiques: conditions, FAQ, aide et démos

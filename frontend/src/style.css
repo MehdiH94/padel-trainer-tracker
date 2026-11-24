@@ -1135,3 +1135,33 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: .82rem; margin: 10px 0 6px; }
 .or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .ok-txt { color: var(--ok-txt); font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
+/* Accueil joueurs */
+.land-hero { background: var(--hero); color: #fff; border-radius: 24px; padding: 28px 20px 22px; text-align: center; display: grid; justify-items: center; gap: 10px; box-shadow: 0 10px 28px #0f172a40; position: relative; overflow: hidden; margin: 6px 0 16px; }
+.land-hero::after { content: ""; position: absolute; right: -70px; top: -70px; width: 220px; height: 220px; border-radius: 50%; border: 28px solid #f9731622; pointer-events: none; }
+.land-hero > * { position: relative; }
+.land-hero h1 { color: #fff; margin: 0; font-size: 2.1rem; text-wrap: balance; }
+.land-hero p { margin: 0; color: var(--hero-txt); max-width: 48ch; }
+.land-kicker { background: #ffffff22; border-radius: 99px; padding: 3px 12px; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.btnlink.big.light { background: #ffffff1f; color: #fff; border: 1px solid #ffffff40; }
+.link.light { color: #fff; opacity: .9; }
+.land-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; margin: 0 0 18px; }
+.land-step { position: relative; display: grid; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+.land-step > .icon { color: var(--brand); }
+.land-step-n { position: absolute; top: 10px; right: 12px; font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; color: var(--brand-l); }
+.coach-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 78%); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+.coach-strip > * { scroll-snap-align: start; }
+@media (min-width: 700px) { .coach-strip { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); overflow: visible; } }
+.coach-feature { display: grid; gap: 8px; color: var(--txt); text-decoration: none; margin: 0; }
+.coach-feature:hover { border-color: var(--brand); }
+.coach-feature-top { display: flex; gap: 12px; align-items: center; }
+.coach-feature-bio { font-size: .9rem; color: var(--mut); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.coach-feature-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coach-feature-go { margin-left: auto; color: var(--brand-d); font-weight: 700; font-size: .88rem; display: inline-flex; align-items: center; gap: 4px; }
+.coach-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--brand-l); color: var(--brand-d); border-radius: 99px; padding: 2px 9px; font-size: .75rem; font-weight: 600; }
+.coach-new { font-size: .78rem; color: var(--ok-txt); font-weight: 600; }
+.land-levels { display: grid; gap: 6px; margin: 18px 0 0; }
+.land-level-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.land-level-row span { background: var(--soft); border-radius: 99px; padding: 3px 11px; font-weight: 700; font-size: .85rem; }
+.land-final { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 10px 0 4px; }
+.land-final b { font-family: var(--font-display); font-size: 1.5rem; text-transform: uppercase; }
+.land-final .btnlink { width: 100%; max-width: 420px; }
