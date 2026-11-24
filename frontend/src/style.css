@@ -1165,3 +1165,11 @@ video::cue { background: rgb(15 23 42 / .78); color: #fff; font-family: var(--fo
 .land-final { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 10px 0 4px; }
 .land-final b { font-family: var(--font-display); font-size: 1.5rem; text-transform: uppercase; }
 .land-final .btnlink { width: 100%; max-width: 420px; }
+.land-hero::after { z-index: 0; }
+.land-hero > * { z-index: 1; }
+.land-point, .land-step { grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: start; padding: 12px 14px; }
+.land-point > .icon, .land-step > .icon { grid-row: span 2; margin-top: 2px; color: var(--brand); }
+.land-step-n { display: none; }
+.land-points, .land-steps { gap: 8px; }
+.land-point, .land-step { margin: 0; }
+section > .row > a.link { color: var(--brand-d); text-decoration: none; font-weight: 700; }
