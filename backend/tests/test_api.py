@@ -3307,3 +3307,17 @@ def test_rating_shows_on_both_sides_and_tells_the_player_once(client):
     # une seule notification pour la série de notes
     items = pc.get("/me/notifications").json()["items"]
     assert len(items) == before + 1 and items[0]["title"] == "Coach Test a mis à jour votre araignée" and items[0]["kind"] == "araignee"
+
+
+def test_public_slots_preview_without_account(client):
+    open_week(client)  # créneaux et tarifs réglés
+    coach_id = client.get("/booking/settings").json().get("id") or TestClient(app).get("/public/coaches").json()[0]["id"]
+    p, pc = player_client(client, name="Sami Ben Ali")
+    s = client.post("/sessions", json={"start": _future_slot(pc, 30), "kind": "groupe", "player_ids": [p["id"]], "price_millimes": 30000}).json()[0]
+    client.post(f"/sessions/{s['id']}/share-link")  # séance ouverte aux demandes
+    r = TestClient(app).get(f"/public/coaches/{coach_id}/slots").json()  # sans compte
+    assert r["slots"] and all({"start", "kinds", "price_from"} <= set(x) for x in r["slots"])
+    assert all(x["price_from"] >= 20000 for x in r["slots"])
+    assert r["sessions"] and r["sessions"][0]["spots_left"] >= 1 and "players" not in r["sessions"][0]  # jamais de nom
+    assert "Sami" not in str(r)
+    assert TestClient(app).get("/public/coaches/9999/slots").status_code == 404
