@@ -25,6 +25,7 @@ import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui
 import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
 import { CoachLanding, CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
 import { AmericanoLink } from "./PlayerAmericano.jsx";
+import GuestBook from "./GuestBook.jsx";
 import { GoogleButton, GoogleProfile, GoogleReturn, OrLine } from "./GoogleSignIn.jsx";
 import LangSwitch from "./LangSwitch.jsx";
 import { t } from "./i18n.js";
@@ -313,6 +314,10 @@ export default function App() {
     if (next && next !== path) { location.replace(next); return null; }
   }
   if (path.startsWith("/reinitialiser/")) page = <ResetPassword token={path.split("/")[2]} />; // nouveau mot de passe
+  else if (path.startsWith("/reserver")) { // Réserver sans compte; un joueur connecté va sur son écran Réserver
+    if (getToken() && getRole() === "player") { location.replace("/#/book"); return null; }
+    page = <GuestBook />;
+  }
   else if (path === "/coach" || path === "/coach/") page = <CoachLanding />; // page des coachs (lien envoyé directement)
   else if (path.startsWith("/coachs/")) page = <CoachPublic id={path.split("/")[2]} />; // page publique d'un coach
   else if (path.startsWith("/coachs")) page = <Coaches />;

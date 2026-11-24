@@ -156,6 +156,8 @@ def offers(db: Session, account: Player, day: date, kinds: list[str], coach_ids:
     durations: durées acceptées pour chacune (seul = 1 h; à deux, en groupe: 1 h, 1 h 30 ou les deux)."""
     kinds = [k for k in CAPACITY if k in kinds] or list(CAPACITY)
     durations = player_durations(durations)
+    guest = getattr(account, "_guest", False)  # visiteur sans compte (aperçu public): pas de règle de niveau ici, pas de demandes d'autres joueurs
+    fits = (lambda s: (True, 0.0)) if guest else (lambda s: fits_session(db, account, s))  # noqa: E731
     wanted_clubs = [club] if isinstance(club, str) else [c for c in club or [] if c]  # un ou plusieurs clubs (vide = tous)
     in_clubs = lambda name: not wanted_clubs or any(same_club(c, name) for c in wanted_clubs)  # noqa: E731
     my_ids = {p.id for p in linked(db, account)}
@@ -184,7 +186,7 @@ def offers(db: Session, account: Player, day: date, kinds: list[str], coach_ids:
             if (not _in_window(s.start, day, period) or aware(s.start) < now + timedelta(hours=2) or my_ids & set(attendee_ids(s))
                     or spots_left(db, s) > 0 or s.kind not in kinds or (wanted_clubs and not in_clubs(s.club))):
                 continue
-            if fits_session(db, account, s)[0] and not occupied(s.start, s.duration_min):
+            if fits(s)[0] and not occupied(s.start, s.duration_min):
                 others = [db.get(Player, i) for i in attendee_ids(s)]
                 full.append({"type": "full", "session_id": s.id, "coach": who, "start": s.start, "duration_min": s.duration_min,
                              "kind": s.kind, "club": s.club, "players": [{"name": p.name, "category": p.category, "gender": p.gender} for p in others],
@@ -200,7 +202,7 @@ def offers(db: Session, account: Player, day: date, kinds: list[str], coach_ids:
                 continue
             if occupied(s.start, s.duration_min):  # le joueur a déjà quelque chose à ce moment-là
                 continue
-            ok, gap = fits_session(db, account, s)
+            ok, gap = fits(s)
             if not ok:
                 continue
             opts = grp.opts_of(kinds, durations, s.duration_min)
@@ -230,7 +232,7 @@ def offers(db: Session, account: Player, day: date, kinds: list[str], coach_ids:
         # 1 bis. Demandes d'autres joueurs pas encore traitées par le coach, à deux ou en groupe, de niveau compatible:
         #    le joueur peut s'y joindre (le coach recevra une demande groupée). Jamais les réservations en groupe
         #    privées (montées par un joueur qui invite lui-même ses partenaires).
-        if not group:
+        if not group and not guest:
             requests += open_requests(db, c, account, my_ids, day, period, kinds, durations, who)
         # 2. Nouveaux créneaux: pour chaque durée acceptée (1 h, 1 h 30), les débuts possibles et le prix de chaque
         #    formule à cette durée. Le joueur ne choisit pas: la séance garde la plus longue possible et le prix suit

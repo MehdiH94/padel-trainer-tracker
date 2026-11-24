@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { api, peek, dayLabel, hhmm, tnd } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
@@ -9,6 +9,10 @@ import { GroupStart } from "./PlayerGroup.jsx";
 import { t, tErr, isEn, LOCALE } from "./i18n.js";
 
 const TZ = "Africa/Tunis";
+
+// Visiteur sans compte (page publique /reserver): même écran, données publiques (/public/book), et toute action qui
+// réserve demande d'abord de se connecter ou de créer un compte (la fonction fournie ici l'affiche).
+export const GuestCtx = createContext(null);
 const fmt = (d, o) => d.toLocaleDateString(LOCALE, { ...o, timeZone: TZ });
 const ymd = (d) => d.toLocaleDateString("fr-CA", { timeZone: TZ });
 const PERIODS = [["", t("Toute la journée")], ["matin", t("Matin")], ["apres-midi", t("Après-midi")], ["soir", t("Soir")]];
@@ -42,7 +46,8 @@ function Price({ o, open }) {
 // Séance complète: le joueur demande à être prévenu si une place se libère
 function FullOffer({ o }) {
   const [on, setOn] = useState(o.waitlisted);
-  const flip = () => api(`/me/sessions/${o.session_id}/waitlist`, { method: on ? "DELETE" : "POST" })
+  const ask = useContext(GuestCtx);
+  const flip = () => ask ? ask() : api(`/me/sessions/${o.session_id}/waitlist`, { method: on ? "DELETE" : "POST" })
     .then((r) => { setOn(r.waitlisted); toast(r.waitlisted ? t("Vous serez prévenu si une place se libère") : t("Retiré de la liste d'attente")); }).catch(toastError);
   return (
     <div className="card join-req">
@@ -84,7 +89,9 @@ function Offer({ o, me, kinds, durs, onBooked, openCoach, startOpen, compact }) 
   const start = [...options].filter((x) => x.kind === pick).sort((a, b) => b.duration_min - a.duration_min)[0]; // départ: plus petite formule, plus longue durée
   const shown = o.type === "slot" ? { ...o, chosen: start } : o;
   const rows = [...new Set(options.map((x) => x.kind))].map((k) => [k, options.filter((x) => x.kind === k).sort((a, b) => a.duration_min - b.duration_min)]);
+  const ask = useContext(GuestCtx);
   const book = async () => {
+    if (ask) return ask();
     setBusy(true);
     try {
       // séance d'une autre durée que celle choisie: le joueur l'accepte en la rejoignant
@@ -143,7 +150,7 @@ function Offer({ o, me, kinds, durs, onBooked, openCoach, startOpen, compact }) 
             <button disabled={busy || !me.can_book} title={me.can_book ? undefined : t("Vérifiez d'abord votre adresse e-mail")} onClick={book}>{busy ? t("Réservation…") : o.type === "group" ? t("Rejoindre ce groupe") : t("Réserver ce créneau")}</button>
           </div>
           {o.type === "slot" && (
-            <button className="group-cta" disabled={!me.can_book} onClick={() => setGrouping(true)}>
+            <button className="group-cta" disabled={!me.can_book} onClick={() => (ask ? ask() : setGrouping(true))}>
               <Icon name="users" size={20} /><span><b>{t("Ou réserver en groupe avec mes amis")}</b><small>{t("Invitez-les, une seule demande part au coach.")}</small></span><Icon name="chevR" size={16} />
             </button>
           )}
@@ -235,9 +242,11 @@ const hh = (iso) => (isEn ? hhmm(iso) : hhmm(iso).replace(":", " h "));
 const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { return {}; } };
 
 export function Book({ me, reload, go, coachParam }) {
+  const guest = !!useContext(GuestCtx);
+  const B = guest ? "/public/book" : "/me"; // visiteur: données publiques
   const k0 = kept();
-  const [coaches, setCoaches] = useState(() => peek("/me/coaches") ?? []);
-  const [clubs, setClubs] = useState(() => peek("/me/clubs") ?? []);
+  const [coaches, setCoaches] = useState(() => peek(`${B}/coaches`) ?? []);
+  const [clubs, setClubs] = useState(() => peek(`${B}/clubs`) ?? []);
   // un, plusieurs ou tous les coachs (liste vide = tous)
   const fav = me.favorites ?? { coach_ids: [], clubs: [] };
   const [coachIds, setCoachIds] = useState(coachParam ? [+coachParam] : k0.coachIds ?? (k0.coachId ? [k0.coachId] : fav.coach_ids)); // favoris d'office
@@ -260,23 +269,23 @@ export function Book({ me, reload, go, coachParam }) {
   }, [coachIds.join(","), places.join("|"), day, period, hour, kinds.join(","), JSON.stringify(durs)]);
   const [offers, setOffers] = useState(null);
   const [done, setDone] = useState(null);
-  useEffect(() => { api("/me/coaches").then(setCoaches); api("/me/clubs").then(setClubs); }, []);
+  useEffect(() => { api(`${B}/coaches`).then(setCoaches); api(`${B}/clubs`).then(setClubs); }, []);
   // jours où les coachs choisis sont tous absents ou complets: grisés, on ne peut pas les choisir
-  const daysUrl = "/me/days?coach_ids=" + coachIds.join(",");
+  const daysUrl = `${B}/days?coach_ids=` + coachIds.join(",");
   const [blocked, setBlocked] = useState(() => peek(daysUrl)?.days ?? {});
   useEffect(() => { api(daysUrl).then((r) => setBlocked(r.days)).catch(() => {}); }, [daysUrl]);
   useEffect(() => { if (day && blocked[day]) setDay(null); }, [blocked, day]);
   useEffect(() => {
     if (!day) return;
     const q = new URLSearchParams({ day, kinds: kinds.join(","), individuel_min: durs.individuel.join(","), duo_min: durs.duo.join(","), groupe_min: durs.groupe.join(","), ...(coachIds.length && { coach_ids: coachIds.join(",") }), ...(places.length && { clubs: places.join("|") }), ...(period && { period }), ...(hour !== "" && { hour }) });
-    setOffers(peek("/me/offers?" + q) ?? null); // même recherche déjà faite: affichée tout de suite, puis mise à jour
-    api("/me/offers?" + q).then(setOffers).catch(toastError);
+    setOffers(peek(`${B}/offers?` + q) ?? null); // même recherche déjà faite: affichée tout de suite, puis mise à jour
+    api(`${B}/offers?` + q).then(setOffers).catch(toastError);
   }, [day, kinds.join(","), JSON.stringify(durs), coachIds.join(","), places.join("|"), period, hour]);
 
   // jours proposés: jusqu'à la limite de réservation des coachs choisis (1 semaine à 3 mois, 2 semaines par défaut)
   const horizon = Math.max(7, ...coaches.filter((c) => !coachIds.length || coachIds.includes(c.id)).map((c) => c.horizon_days ?? 14));
   const days = Array.from({ length: horizon + 1 }, (_, i) => new Date(Date.now() + i * 86400000));
-  const openCoach = (id) => go(`coach/${id}`);
+  const openCoach = (id) => (guest ? (location.href = `/coachs/${id}`) : go(`coach/${id}`));
   const booked = (r) => { setDone(r); reload(); };
   const coach = coachIds.length === 1 ? coaches.find((c) => c.id === coachIds[0]) : null;
 
@@ -309,7 +318,7 @@ export function Book({ me, reload, go, coachParam }) {
   return (
     <>
       <h1>{t("Réserver")}</h1>
-      <VerifyBanner me={me} />
+      {!guest && <VerifyBanner me={me} />}
 
       <h2 className="step"><span>1</span> {t("Avec qui, où ?")}</h2>
       <a className="who-help" href="/coachs"><Icon name="users" size={15} /> {t("Vous ne savez pas avec qui ?")} <b>{t("Voir tous les coachs et leurs avis")}</b> <Icon name="chevR" size={14} /></a>
@@ -330,7 +339,7 @@ export function Book({ me, reload, go, coachParam }) {
           </button>
         ))}
       </div>}
-      <button className="link" onClick={() => setEditFav(true)}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? t("Modifier mes favoris") : t("Choisir mes coachs et clubs favoris")}</button>
+      {!guest && <button className="link" onClick={() => setEditFav(true)}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? t("Modifier mes favoris") : t("Choisir mes coachs et clubs favoris")}</button>}
       {editFav && <Favorites fav={fav} coaches={coaches} clubs={clubs} onClose={() => setEditFav(false)}
         onSaved={(f) => { setEditFav(false); setCoachIds(f.coach_ids); setPlaces(f.clubs); reload(); }} />}
 

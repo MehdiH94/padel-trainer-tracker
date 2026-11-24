@@ -1,6 +1,6 @@
 // Pages publiques (sans connexion): page d'accueil du site, annuaire des coachs, page d'un coach, nouveau mot de passe.
 import { useEffect, useState } from "react";
-import { api, getToken, setNext, toDate } from "./api.js";
+import { api, getToken, toDate } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Modal } from "./feedback.jsx";
 import { PageLinks } from "./Pages.jsx";
@@ -41,7 +41,7 @@ export function ReviewList({ reviews }) {
   );
 }
 
-function Shell({ children }) {
+export function Shell({ children }) {
   return (
     <div className="page-wrap">
       <div className="page">
@@ -49,13 +49,33 @@ function Shell({ children }) {
           <a href="/" className="page-brand"><img src="/logo.svg" alt="" width="28" height="28" /> Padel Boost</a>
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <LangSwitch compact />
-            {getToken() ? <a className="btnlink small" href="/">{t("Mon espace")}</a> : <a className="btnlink small" href="/connexion">{t("Se connecter")}</a>}
+            {getToken() ? <a className="btnlink small" href="/">{t("Mon espace")}</a> : (
+              <>
+                <a className="top-login" href="/connexion">{t("Se connecter")}</a>
+                <a className="btnlink small" href="/inscription">{t("Créer un compte")}</a>
+              </>
+            )}
           </span>
         </div>
         {children}
         <PageLinks />
       </div>
     </div>
+  );
+}
+
+// Réserver demande un compte: Google, e-mail, ou se connecter. Après, retour sur Réserver (setNext fait par l'appelant).
+export function AccountAsk({ onClose, onGoogle, coachToken }) {
+  const [err, setErr] = useState("");
+  return (
+    <Modal onClose={onClose} label={t("Créez votre compte pour réserver")}>
+      <b className="sheet-title">{t("Encore une étape pour réserver")}</b>
+      <p className="mut small-p">{t("Connectez-vous ou créez votre compte (gratuit, en quelques secondes) : vous revenez ensuite sur votre créneau.")}</p>
+      <GoogleButton coachToken={coachToken} onProfile={(d) => { onClose(); onGoogle(d); }} onError={setErr} />
+      {err && <div className="err" role="alert">{err}</div>}
+      <a className="btnlink big" style={{ marginTop: 8 }} href={coachToken ? `/inscription/${coachToken}` : "/inscription"}>{t("Créer mon compte avec mon e-mail")}</a>
+      <a className="btnlink big sec" style={{ marginTop: 8 }} href="/connexion">{t("Se connecter")}</a>
+    </Modal>
   );
 }
 
@@ -101,14 +121,12 @@ function CoachCard({ c }) {
   );
 }
 
-// Page d'accueil du site: pour les joueurs, simple, tout mène à la création du compte
+// Page d'accueil du site: pour les joueurs, simple. Le bouton principal ouvre Réserver sans compte (/reserver);
+// le compte n'est demandé qu'au moment de réserver (« Se connecter » / « Créer un compte » restent en haut à droite)
 // (les coachs ont leur propre page, /coach, envoyée directement)
 export function Landing() {
   const [coaches, setCoaches] = useState(null);
-  const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
-  const [err, setErr] = useState("");
   useEffect(() => { api("/public/coaches").then(setCoaches).catch(() => setCoaches([])); }, []);
-  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
   return (
     <Shell>
       <section className="land-hero">
@@ -118,11 +136,8 @@ export function Landing() {
           {[t("Gratuit"), t("Tous niveaux"), t("Seul, à deux ou en groupe")].map((x) => <li key={x}><Icon name="check" size={15} /> {x}</li>)}
         </ul>
         <div className="land-cta">
-          <a className="btnlink big" href="/inscription">{t("Créer mon compte gratuit")}</a>
-          <div className="land-google"><GoogleButton onProfile={setGoogle} onError={setErr} /></div>
-          {err && <div className="err" role="alert">{err}</div>}
+          <a className="btnlink big land-go" href="/reserver"><Icon name="calendar" size={18} /> {t("Réservez votre prochain entraînement")}</a>
         </div>
-        <a className="link light" href="/connexion">{t("J'ai déjà un compte")}</a>
       </section>
 
       {coaches?.length > 0 && (
@@ -197,11 +212,9 @@ export function Coaches() {
 // plage prépare Réserver sur ce coach, ce jour et cette heure (filtres « book-filters », comme l'écran Réserver).
 const tnd0 = (m) => `${Math.round(m / 1000)} TND`;
 
-function CoachSlots({ c, onGoogle }) {
+function CoachSlots({ c }) {
   const [data, setData] = useState(null);
   const [day, setDay] = useState(null);
-  const [ask, setAsk] = useState(false);
-  const [err, setErr] = useState("");
   useEffect(() => { api(`/public/coaches/${c.id}/slots`).then((d) => { setData(d); setDay(d.days[0]?.day ?? null); }).catch(() => setData({ days: [] })); }, [c.id]);
   if (!data) return <div className="skel" style={{ height: 120, margin: "12px 0" }} />;
   if (!data.days.length) return null;
@@ -213,9 +226,7 @@ function CoachSlots({ c, onGoogle }) {
   const book = (w) => {
     const h = +toDate(w.start).toLocaleString("en-GB", { timeZone: "Africa/Tunis", hour: "2-digit", hour12: false });
     try { sessionStorage.setItem("book-filters", JSON.stringify({ coachIds: [c.id], places: [], day: cur.day, period: "", hour: String(h) })); } catch { /* stockage indisponible */ }
-    if (getToken()) { location.href = "/#/book"; return; }
-    setNext("/#/book");
-    setAsk(true);
+    location.href = getToken() ? "/#/book" : "/reserver"; // visiteur: Réserver sans compte, le compte au moment de réserver
   };
   return (
     <section className="coach-slots">
@@ -239,16 +250,6 @@ function CoachSlots({ c, onGoogle }) {
         ))}
         <p className="slot-price">{t("dès {price}", { price: tnd0(cur.price_from) })}{t(" / joueur")}</p>
       </div>
-      {ask && (
-        <Modal onClose={() => setAsk(false)} label={t("Créez votre compte pour réserver")}>
-          <b className="sheet-title">{t("Créez votre compte pour réserver")}</b>
-          <p className="mut small-p">{t("Gratuit, en quelques secondes. Ensuite, choisissez votre heure et réservez.")}</p>
-          <GoogleButton coachToken={c.join_path.split("/").pop()} onProfile={(d) => { setAsk(false); onGoogle(d); }} onError={setErr} />
-          {err && <div className="err" role="alert">{err}</div>}
-          <a className="btnlink big" style={{ marginTop: 8 }} href={c.join_path}>{t("Créer mon compte avec mon e-mail")}</a>
-          <a className="link center" style={{ display: "block", marginTop: 10 }} href="/connexion">{t("J'ai déjà un compte")}</a>
-        </Modal>
-      )}
     </section>
   );
 }
@@ -256,12 +257,10 @@ function CoachSlots({ c, onGoogle }) {
 // Page publique d'un coach (lien à partager sur Instagram, WhatsApp…)
 export function CoachPublic({ id }) {
   const [c, setC] = useState(null);
-  const [google, setGoogle] = useState(null); // inscription avec Google depuis un créneau: profil à compléter
   const [err, setErr] = useState("");
   useEffect(() => { api(`/public/coaches/${id}`).then(setC).catch((x) => setErr(x.message)); }, [id]);
   if (err) return <Shell><p className="err">{err}</p><a className="link" href="/coachs">{t("Voir les coachs")}</a></Shell>;
   if (!c) return <Shell><div className="skel" style={{ height: 200 }} /></Shell>;
-  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
   return (
     <Shell>
       <div className="coach-head">
@@ -274,10 +273,10 @@ export function CoachPublic({ id }) {
       </div>
       {c.bio && <p className="coach-bio">{c.bio}</p>}
       <CoachVideo c={c} />
-      <CoachSlots c={c} onGoogle={setGoogle} />
+      <CoachSlots c={c} />
       <div className="land-cta">
-        <a className="btnlink big sec" href={c.join_path}>{t("Réserver avec {name}", { name: c.name.split(" ")[0] })}</a>
-        {!getToken() && <a className="link" href="/connexion">{t("J'ai déjà un compte")}</a>}
+        <button className="btnlink big" onClick={() => { try { sessionStorage.setItem("book-filters", JSON.stringify({ coachIds: [c.id], places: [] })); } catch { /* stockage indisponible */ } location.href = getToken() ? "/#/book" : "/reserver"; }}>
+          {t("Réserver avec {name}", { name: c.name.split(" ")[0] })}</button>
       </div>
       {c.reviews.length > 0 && <><h2>{t("Avis des joueurs")}</h2><ReviewList reviews={c.reviews} /></>}
     </Shell>

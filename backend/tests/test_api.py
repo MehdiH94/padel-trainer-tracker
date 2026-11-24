@@ -3323,3 +3323,32 @@ def test_public_slots_preview_without_account(client):
         assert all(x["start"] < x["end"] for x in w) and all(w[i]["end"] < w[i + 1]["start"] for i in range(len(w) - 1))
     assert "Sami" not in str(r) and "kind" not in str(r)  # ni nom ni formule
     assert TestClient(app).get("/public/coaches/9999/slots").status_code == 404
+
+
+def test_visitor_browses_booking_without_account(client):
+    open_week(client)
+    p, pc = player_client(client, name="Sami Ben Ali")
+    start = _future_slot(pc, 30)
+    s = client.post("/sessions", json={"start": start, "kind": "groupe", "player_ids": [p["id"]], "price_millimes": 30000}).json()[0]
+    client.post(f"/sessions/{s['id']}/share-link")  # séance ouverte: on peut la rejoindre
+    anon = TestClient(app)
+    players_before = len(client.get("/players").json())
+    [c] = anon.get("/public/book/coaches").json()
+    assert c["name"] == "Coach Test"
+    assert anon.get("/public/book/clubs").status_code == 200 and "days" in anon.get("/public/book/days").json()
+    day = start[:10]
+    r = anon.get("/public/book/offers", params={"day": day, "kinds": "individuel,duo,groupe"}).json()
+    assert r["slots_with_court"] or r["slots_other"]
+    assert any(g["session_id"] == s["id"] for g in r["groups"])  # séance à rejoindre visible…
+    assert "Sami" not in str(r) and r["requests"] == []  # …sans aucun nom
+    assert len(client.get("/players").json()) == players_before  # rien d'enregistré
+    # réserver demande toujours un compte
+    assert anon.post("/me/book", json={"session_id": s["id"]}).status_code == 401
+
+
+def test_visitor_never_sees_unlisted_coaches(client):
+    """Visiteur: seulement les coachs publics (confirmés, avec des tarifs), comme la page « Nos coachs »."""
+    anon = TestClient(app)
+    assert anon.get("/public/book/coaches").json() == []  # pas encore de tarif: pas visible
+    open_week(client)
+    assert [c["name"] for c in anon.get("/public/book/coaches").json()] == ["Coach Test"]

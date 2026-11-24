@@ -333,4 +333,8 @@ export default {
   "Ses disponibilités": "Availability",
   "De {a} à {b}": "{a} – {b}",
   "Gratuit, en quelques secondes. Ensuite, choisissez votre heure et réservez.": "Free, in a few seconds. Then choose your time and book.",
+  "Créer un compte": "Sign up",
+  "Encore une étape pour réserver": "One more step to book",
+  "Connectez-vous ou créez votre compte (gratuit, en quelques secondes) : vous revenez ensuite sur votre créneau.": "Log in or create your account (free, a few seconds): you'll then come back to your slot.",
+  "Réservez votre prochain entraînement": "Book your next training session",
 };
