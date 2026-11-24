@@ -1,6 +1,7 @@
-## Mise en prod du 2026-11-24 : administration des joueurs (suppression, doublons), prix par joueur
+## Mise en prod du 2026-11-24 : administration des joueurs (suppression, doublons), prix par joueur, séances passées sur le planning
 Ce qui change pour les utilisateurs :
 - Administration › Joueurs : la suppression d'un joueur ne plante plus (erreur serveur quand il avait des notifications ou plusieurs fiches). Une carte par joueur avec ses fiches chez chaque coach ; corbeille = le joueur entier, croix = une fiche. « Doublon possible » + « Fusionner avec … » quand une fiche créée par un coach ressemble à un compte (historique gardé). Aucun rattachement automatique sur le téléphone (non vérifié).
+- Planning du coach (vue Calendrier) : une séance effectuée sans terrain enregistré ne disparaît plus (bloc gris « Effectuée ») ; toutes les séances passées restent affichées, un peu plus pâles.
 - Réglages du coach : « TND / joueur » à côté de chaque prix et encadré « Prix par joueur, pas pour toute la séance » avec un exemple ; « Prix VIP par joueur ».
 Tickets inclus : aucun (3770b52..)
 Migrations de données : aucune
