@@ -67,15 +67,15 @@ export function ProfileQuestions({ f, setF }) {
   );
 }
 
-// Inscription rapide: Homme / Dame (pour les groupes mixtes) et niveau, sur une ligne
+// Inscription rapide: Homme / Dame (pour les groupes mixtes) et niveau
 export function QuickFields({ f, setF }) {
   return (
-    <div className="quick-row">
+    <div className="quick-fields">
       <div className="seg mini" role="group" aria-label={t("Genre")}>
         {[["M", "Homme"], ["F", "Dame"]].map(([k, l]) => <button key={k} type="button" className={f.gender === k ? "on" : ""} aria-pressed={f.gender === k} onClick={() => setF((x) => ({ ...x, gender: k }))}>{t(l)}</button>)}
       </div>
-      <label className="quick-level"><span className="sr-only">{t("Votre niveau")}</span>
-        <select aria-label={t("Votre niveau")} value={f.category} onChange={(e) => setF((x) => ({ ...x, category: e.target.value }))}>
+      <label className="field"><span className="mut">{t("Votre niveau")}</span>
+        <select value={f.category} onChange={(e) => setF((x) => ({ ...x, category: e.target.value }))}>
           {CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}
         </select>
       </label>

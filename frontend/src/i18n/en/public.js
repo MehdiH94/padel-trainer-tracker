@@ -339,4 +339,6 @@ export default {
   "Réservez votre prochain entraînement": "Book your next training session",
   "Connecté avec Google ({email}). Plus que votre téléphone et votre niveau :": "Signed in with Google ({email}). Just your phone and level:",
   "Dernière étape": "Last step",
+  "{name} vous invite : créez votre compte en 30 secondes.": "{name} invites you: create your account in 30 seconds.",
+  "Gratuit, en 30 secondes.": "Free, in 30 seconds.",
 };

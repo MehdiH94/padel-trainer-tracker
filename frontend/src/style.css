@@ -1236,3 +1236,4 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .profile-card > .icon:first-child { color: var(--brand); }
 .profile-card span { flex: 1; display: grid; gap: 2px; }
 .profile-card small { color: var(--mut); font-size: .82rem; }
+.quick-fields { display: grid; gap: 8px; margin: 4px 0 2px; } .quick-fields .seg { margin: 0; }

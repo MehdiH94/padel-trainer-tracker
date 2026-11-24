@@ -38,7 +38,7 @@ export default function Signup({ coachToken }) {
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>{t("Créer mon compte")}</h1>
-        <p className="mut">{coach ? t("{name} vous invite à créer votre compte : réservez vos séances avec lui et suivez votre progression.", { name: coach.coach_name }) : t("Réservez vos séances de padel avec le coach de votre choix et suivez votre progression.")}</p>
+        <p className="mut">{coach ? t("{name} vous invite : créez votre compte en 30 secondes.", { name: coach.coach_name }) : t("Gratuit, en 30 secondes.")}</p>
         <GoogleButton coachToken={coachToken} onProfile={setGoogle} onError={setError} />
         <OrLine />
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
