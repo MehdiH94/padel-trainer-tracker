@@ -118,7 +118,7 @@ function LiveAmericano({ a, onClose }) {
             <button role="tab" aria-selected={tab === "matches"} className={tab === "matches" ? "on" : ""} onClick={() => setTab("matches")}><Icon name="ball" size={15} /> {t("Matchs")}</button>
             <button role="tab" aria-selected={tab === "ranking"} className={tab === "ranking" ? "on" : ""} onClick={() => setTab("ranking")}><Icon name="trophy" size={15} /> {t("Classement")}</button>
           </div>
-          {tab === "matches" ? <Matches t={d} me={v.me} /> : <Ranking t={d} me={v.me} readOnly />}
+          {tab === "matches" ? <Matches t={d} me={v.me} autoScroll={false} /> : <Ranking t={d} me={v.me} readOnly />}
         </div>
       )}
     </Modal>

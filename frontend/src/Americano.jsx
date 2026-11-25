@@ -517,10 +517,10 @@ function Tournament({ initial, a, go }) {
   );
 }
 
-export function Matches({ t, onScore, onAddRound, me = [] }) {
+export function Matches({ t, onScore, onAddRound, me = [], autoScroll = true }) {
   const mine = (m) => me.length && [...m.a, ...m.b].some((x) => me.includes(x));
   const current = t.rounds.findIndex((r) => r.matches.some((m) => m.sa == null));
-  useEffect(() => { if (current > 0) document.getElementById(`round-${current}`)?.scrollIntoView(); }, []);
+  useEffect(() => { if (autoScroll && current > 0) document.getElementById(`round-${current}`)?.scrollIntoView(); }, []);
   const nm = (id) => nameOf(t, id);
   return (
     <>
