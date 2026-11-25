@@ -302,13 +302,16 @@ function AmericanoPage({ id, go }) {
   const [a, setA] = useState(() => peek(`/americanos/${id}`) ?? null);
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState(false);
-  const load = () => api(`/americanos/${id}`).then(setA).catch((x) => setErr(x.message));
+  const [fresh, setFresh] = useState(false); // version du serveur chargée (pas seulement celle gardée du dernier passage)
+  const load = () => api(`/americanos/${id}`).then((x) => { setA(x); setFresh(true); }).catch((x) => setErr(x.message));
   useEffect(() => { load(); }, [id]);
   if (err && !a) return <><Back onClick={() => go("americano")} /><p className="err">{err}</p></>;
   if (!a) return <Loading />;
   if (edit) return <AmericanoForm a={a} go={(to) => { setEdit(false); go(to); }} />;
   const play = pending[a.id] ?? a.data; // scores pas encore envoyés: ceux du téléphone
-  if (play?.rounds?.length) return <Tournament t={structuredClone(play)} a={a} go={go} />;
+  // Le tournoi garde son propre état: avant, chaque nouvel affichage de cette page repartait de la version chargée
+  // au départ (sans les scores saisis depuis), et le score tout juste saisi disparaissait.
+  if (play?.rounds?.length) return fresh || pending[a.id] ? <Tournament key={a.id} initial={play} a={a} go={go} /> : <Loading />;
   return <Registrations a={a} setA={setA} go={go} onEdit={() => setEdit(true)} />;
 }
 
@@ -465,7 +468,8 @@ function LaunchSheet({ a, players, onClose, onLaunched }) {
 }
 
 // ---------- Tournoi lancé
-function Tournament({ t, a, go }) {
+function Tournament({ initial, a, go }) {
+  const [t] = useState(() => structuredClone(initial));
   const [, refresh] = useState(0);
   const [tab, setTab] = useState("matches");
   const [score, setScore] = useState(null); // [tour, match]
@@ -513,7 +517,8 @@ function Tournament({ t, a, go }) {
   );
 }
 
-function Matches({ t, onScore, onAddRound }) {
+export function Matches({ t, onScore, onAddRound, me = [] }) {
+  const mine = (m) => me.length && [...m.a, ...m.b].some((x) => me.includes(x));
   const current = t.rounds.findIndex((r) => r.matches.some((m) => m.sa == null));
   useEffect(() => { if (current > 0) document.getElementById(`round-${current}`)?.scrollIntoView(); }, []);
   const nm = (id) => nameOf(t, id);
@@ -531,10 +536,10 @@ function Matches({ t, onScore, onAddRound }) {
             {r.matches.map((m, mi) => {
               const has = m.sa != null;
               return (
-                <button key={mi} className="card am-match" onClick={() => onScore(ri, mi)} aria-label={tr("Terrain {court} : {a1} et {a2} contre {b1} et {b2}", { court: m.court, a1: nm(m.a[0]), a2: nm(m.a[1]), b1: nm(m.b[0]), b2: nm(m.b[1]) }) + (has ? tr(", {sa} à {sb}", { sa: m.sa, sb: m.sb }) : tr(", saisir le score"))}>
+                <button key={mi} className={"card am-match" + (mine(m) ? " mine" : "")} disabled={!onScore} onClick={() => onScore?.(ri, mi)} aria-label={tr("Terrain {court} : {a1} et {a2} contre {b1} et {b2}", { court: m.court, a1: nm(m.a[0]), a2: nm(m.a[1]), b1: nm(m.b[0]), b2: nm(m.b[1]) }) + (has ? tr(", {sa} à {sb}", { sa: m.sa, sb: m.sb }) : tr(", saisir le score"))}>
                   <span className="am-court">{tr("Terrain {n}", { n: m.court })}</span>
                   <span className={"am-team" + (has && m.sa > m.sb ? " win" : "")}>{nm(m.a[0])}<br />{nm(m.a[1])}</span>
-                  <span className={"am-score" + (has ? "" : " todo")}>{has ? <>{m.sa}<i>–</i>{m.sb}</> : tr("Saisir")}</span>
+                  <span className={"am-score" + (has ? "" : " todo")}>{has ? <>{m.sa}<i>–</i>{m.sb}</> : onScore ? tr("Saisir") : "–"}</span>
                   <span className={"am-team right" + (has && m.sb > m.sa ? " win" : "")}>{nm(m.b[0])}<br />{nm(m.b[1])}</span>
                 </button>
               );
@@ -543,12 +548,12 @@ function Matches({ t, onScore, onAddRound }) {
           </section>
         );
       })}
-      <button className="sec am-cta" onClick={onAddRound}><Icon name="plus" size={16} /> {tr("Ajouter un tour")}</button>
+      {onAddRound && <button className="sec am-cta" onClick={onAddRound}><Icon name="plus" size={16} /> {tr("Ajouter un tour")}</button>}
     </>
   );
 }
 
-function Ranking({ t }) {
+export function Ranking({ t, me = [], readOnly = false }) {
   const [rankMode, setRankMode] = useState("total");
   const list = standings(t);
   const uneven = new Set(list.map((x) => x.played)).size > 1;
@@ -593,7 +598,7 @@ function Ranking({ t }) {
             {board.map((x) => {
               const s = streak(x.form);
               return (
-                <tr key={x.id} className={x.rank === 1 && x.played ? "leader" : ""}>
+                <tr key={x.id} className={(x.rank === 1 && x.played ? "leader" : "") + (me.includes(x.id) ? " me" : "")}>
                   <td><span className={`am-pos${x.played && x.rank <= 3 ? ` r${x.rank}` : ""}`}>{x.rank}</span></td>
                   <td className="name">
                     {x.name}
@@ -612,7 +617,7 @@ function Ranking({ t }) {
         </table>
       </div>
       <p className="mut small-p">{tr("Pastilles : les 5 derniers matchs (vert victoire, rouge défaite). J : joués · V : victoires · +/- : points marqués moins encaissés. Égalité départagée aux victoires puis au +/-.")}</p>
-      <button className="sec am-cta" onClick={() => shareRanking(t)}><Icon name="send" size={16} /> {tr("Partager le classement")}</button>
+      {!readOnly && <button className="sec am-cta" onClick={() => shareRanking(t)}><Icon name="send" size={16} /> {tr("Partager le classement")}</button>}
     </>
   );
 }

@@ -7,7 +7,7 @@ lui). Niveau: libre, ou une fourchette de 4 niveaux au plus (ex. P250- à P500+)
 Tournoi lancé: le téléphone génère tours et classement (moteur d'Americano Treffel), le serveur garde le JSON."""
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
@@ -419,13 +419,33 @@ def my_americanos(player: Player = Depends(current_player), db: Session = Depend
     now = datetime.now(timezone.utc)
     out = []
     for a in db.scalars(select(Americano).where(Americano.coach_id.in_(list(rows)), Americano.cancelled_at.is_(None)).order_by(Americano.created_at.desc())):
+        e = _my_entry(db, player, a)
+        if launched(a) and e and e.status == "confirme" and not (a.start and aware(a.start) < now - LIVE_FOR):
+            out.append(_summary(db, a) | {"my_status": e.status, "join_path": None})  # tournoi en cours: il suit ses matchs
+            continue
         if (a.start and aware(a.start) < now) or launched(a):
             continue
-        e = _my_entry(db, player, a)
         if not e and not level_ok(a, rows[a.coach_id].category):
             continue  # pas son niveau: il ne le voit pas
         out.append(_summary(db, a) | {"my_status": e.status if e else None, "join_path": None})
     return out
+
+
+LIVE_FOR = timedelta(days=2)  # tournoi lancé: visible par ses joueurs jusqu'à 2 jours après la date
+
+
+@router.get("/me/americanos/{aid}/live")
+def my_live(aid: str, player: Player = Depends(current_player), db: Session = Depends(get_db)):
+    """Tournoi lancé, en lecture seule pour un joueur inscrit: tours, terrains, partenaires, scores et classement
+    (calculé par l'écran). « me »: ses identifiants dans le tournoi."""
+    a = db.get(Americano, aid)
+    e = _my_entry(db, player, a) if a else None
+    if not a or not e or e.status != "confirme" or a.cancelled_at:
+        raise HTTPException(404, "Americano introuvable")
+    t = json.loads(a.data) if a.data else None
+    mine = {p.id for p in linked(db, player)}
+    me = [x.get("id") for x in (t or {}).get("players", []) if x.get("player_id") in mine]
+    return _summary(db, a) | {"data": t if t and t.get("rounds") else None, "me": me}
 
 
 @router.post("/me/americanos/{aid}/request")

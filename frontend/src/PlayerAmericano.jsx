@@ -1,9 +1,10 @@
 // Americano côté joueur: ceux de ses coachs dans « Quoi de neuf » (demander sa place, le coach confirme),
 // et la page du lien partagé par un coach (/americano/<jeton>: rejoindre directement, compte créé d'abord au besoin).
 import { useEffect, useState } from "react";
+import { Matches, Ranking } from "./Americano.jsx";
 import { api, getRole, getToken, setNext, toDate } from "./api.js";
 import Icon from "./Icon.jsx";
-import { FeedbackHost, toast, toastError } from "./feedback.jsx";
+import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
 import { t, tErr, LOCALE } from "./i18n.js";
 import LangSwitch from "./LangSwitch.jsx";
 
@@ -26,6 +27,7 @@ function Facts({ a }) {
 // « Quoi de neuf »: les americanos de mes coachs
 export function AmericanoNews() {
   const [list, setList] = useState([]);
+  const [live, setLive] = useState(null); // tournoi lancé ouvert en lecture seule
   const load = () => api("/me/americanos").then(setList).catch(() => {});
   useEffect(() => { load(); }, []);
   const act = async (a, method) => {
@@ -36,7 +38,16 @@ export function AmericanoNews() {
     } catch (x) { toastError(x); }
   };
   if (!list.length) return null;
-  return list.map((a) => (
+  return <>{live && <LiveAmericano a={live} onClose={() => setLive(null)} />}{list.map((a) => a.launched ? (
+    <div key={a.id} className="feed t-am">
+      <span className="feed-ico"><Icon name="trophy" size={18} /></span>
+      <div className="feed-body">
+        <div className="feed-head"><b>{a.name}</b><span className="am-badge live">{t("En cours")}</span></div>
+        <span className="mut small-p">{t("Americano")} · {a.coach.name}{a.club ? ` · ${a.club}` : ""}</span>
+        <button className="small" style={{ marginTop: 8 }} onClick={() => setLive(a)}><Icon name="ball" size={14} /> {t("Mes matchs et le classement")}</button>
+      </div>
+    </div>
+  ) : (
     <div key={a.id} className="feed t-am">
       <span className="feed-ico"><Icon name="trophy" size={18} /></span>
       <div className="feed-body">
@@ -58,7 +69,60 @@ export function AmericanoNews() {
         )}
       </div>
     </div>
-  ));
+  ))}</>;
+}
+
+const nameIn = (d, id) => (d.players.find((p) => p.id === id) || { name: "?" }).name;
+
+// Mon prochain match: tour, terrain, partenaire, adversaires (ou au repos)
+function NextMatch({ d, me }) {
+  for (let ri = 0; ri < d.rounds.length; ri++) {
+    const r = d.rounds[ri];
+    if (r.matches.every((m) => m.sa != null)) continue; // tour terminé
+    const m = r.matches.find((x) => [...x.a, ...x.b].some((id) => me.includes(id)));
+    if (m && m.sa != null) continue; // mon match de ce tour est déjà joué
+    if (!m) return <div className="card am-next"><b>{t("Tour {n}", { n: ri + 1 })}</b><span>{t("Vous êtes au repos pendant ce tour.")}</span></div>;
+    const mineA = m.a.some((id) => me.includes(id));
+    const [mate] = (mineA ? m.a : m.b).filter((id) => !me.includes(id));
+    const vs = mineA ? m.b : m.a;
+    return (
+      <div className="card am-next">
+        <span className="pill">{t("Mon prochain match")}</span>
+        <b>{t("Tour {n}", { n: ri + 1 })} · {t("Terrain {n}", { n: m.court })}</b>
+        <span>{t("Avec {name}", { name: nameIn(d, mate) })}</span>
+        <span>{t("Contre {a} et {b}", { a: nameIn(d, vs[0]), b: nameIn(d, vs[1]) })}</span>
+      </div>
+    );
+  }
+  return <div className="card am-next"><b>{t("Tous vos matchs sont joués.")}</b><span>{t("Regardez le classement !")}</span></div>;
+}
+
+// Tournoi lancé, en lecture seule pour le joueur: son prochain match, tous les matchs, le classement (mis à jour)
+function LiveAmericano({ a, onClose }) {
+  const [v, setV] = useState(null);
+  const [tab, setTab] = useState("matches");
+  useEffect(() => {
+    const load = () => api(`/me/americanos/${a.id}/live`).then(setV).catch(() => {});
+    load();
+    const it = setInterval(load, 20000); // scores saisis par le coach: mis à jour toutes les 20 s
+    return () => clearInterval(it);
+  }, [a.id]);
+  const d = v?.data;
+  return (
+    <Modal onClose={onClose} label={a.name}>
+      <div className="row"><b className="sheet-title">{a.name}</b><button className="iconbtn sec small" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={16} /></button></div>
+      {!v ? <div className="skel" style={{ height: 160 }} /> : !d ? <p className="mut">{t("Le coach n'a pas encore lancé le tournoi.")}</p> : (
+        <div className="am-live-view">
+          <NextMatch d={d} me={v.me} />
+          <div className="seg" role="tablist" style={{ margin: "10px 0" }}>
+            <button role="tab" aria-selected={tab === "matches"} className={tab === "matches" ? "on" : ""} onClick={() => setTab("matches")}><Icon name="ball" size={15} /> {t("Matchs")}</button>
+            <button role="tab" aria-selected={tab === "ranking"} className={tab === "ranking" ? "on" : ""} onClick={() => setTab("ranking")}><Icon name="trophy" size={15} /> {t("Classement")}</button>
+          </div>
+          {tab === "matches" ? <Matches t={d} me={v.me} /> : <Ranking t={d} me={v.me} readOnly />}
+        </div>
+      )}
+    </Modal>
+  );
 }
 
 // Page du lien partagé par le coach

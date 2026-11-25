@@ -1243,3 +1243,11 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .dup-card { display: grid; gap: 8px; border-left: 4px solid var(--brand, #f97316); }
 .dup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dup-row .small-p { min-width: 0; }
+/* Americano en lecture seule (joueur) */
+.am-match:disabled { opacity: 1; cursor: default; }
+.am-match.mine { border: 2px solid var(--brand); background: var(--brand-xl); }
+.am-table tr.me td { font-weight: 700; background: var(--brand-xl); }
+.am-badge.live { background: var(--green-l); color: var(--ok-txt); }
+.am-next { display: grid; gap: 3px; border-left: 5px solid var(--brand); }
+.am-next .pill { justify-self: start; }
+.am-live-view { max-height: 75dvh; overflow-y: auto; }

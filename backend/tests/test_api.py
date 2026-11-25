@@ -3554,3 +3554,26 @@ def test_player_with_an_account_joins_a_coach_by_link(client):
     assert [x["name"] for x in other.get("/players").json()] == ["Sans Coach"]
     assert len(pc.get("/me").json()["favorites"]["coach_ids"]) == 2
     assert pc.post("/auth/join/inconnu").status_code == 404
+
+
+def test_player_follows_a_launched_americano_read_only(client):
+    """Tournoi lancé: un joueur inscrit voit les tours, terrains, partenaires et scores (lecture seule) et ses
+    identifiants dans le tournoi; un joueur non inscrit ne voit rien; il ne peut rien modifier."""
+    sami, sc = player_client(client, name="Sami Ben Ali", category="P250+")
+    out, oc = player_client(client, name="Pas Inscrit", category="P250+")
+    others = [mkplayer(client, name=f"Joueur {i}", category="P250-") for i in range(3)]
+    a = client.post("/americanos", json={"name": "Americano live", "start": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(),
+                                         "courts": 1, "player_ids": [sami["id"]] + [o["id"] for o in others]}).json()
+    [before] = sc.get("/me/americanos").json()
+    assert before["launched"] is False and before["my_status"] == "confirme"
+    assert sc.get(f"/me/americanos/{a['id']}/live").json()["data"] is None  # pas encore lancé
+    t = {"id": a["id"], "name": "Americano live", "date": "2030-06-01", "pointsPerMatch": 24, "courts": 1, "createdAt": 1,
+         "players": [{"id": "s", "name": "Sami Ben Ali", "player_id": sami["id"]}] + [{"id": f"p{i}", "name": f"Joueur {i}", "player_id": o["id"]} for i, o in enumerate(others)],
+         "rounds": [{"matches": [{"court": 1, "a": ["s", "p0"], "b": ["p1", "p2"], "sa": 14, "sb": 10}], "rest": []}]}
+    assert client.put(f"/americanos/{a['id']}/play", json=t).json() == {"ok": True}
+    [live] = sc.get("/me/americanos").json()
+    assert live["launched"] is True  # reste dans « Quoi de neuf » pendant le tournoi
+    v = sc.get(f"/me/americanos/{a['id']}/live").json()
+    assert v["data"] == t and v["me"] == ["s"]
+    assert oc.get(f"/me/americanos/{a['id']}/live").status_code == 404
+    assert sc.put(f"/americanos/{a['id']}/play", json=t).status_code in (401, 403)  # lecture seule
