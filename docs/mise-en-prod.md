@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-25 (2) : réserver sans compte jusqu'au dernier moment, inscription rapide
+Ce qui change pour les utilisateurs :
+- Accueil : bouton principal « Réservez votre prochain entraînement », connexion et inscription en haut à droite. Le visiteur ouvre l'écran de réservation (/reserver) et la page d'un coach sans compte : jours et plages libres, « dès X TND / joueur », groupes ouverts. Le compte n'est demandé qu'au moment de réserver.
+- Inscription rapide : nom, téléphone, genre, niveau (et conditions). Le reste du profil (main, côté, objectifs) est demandé ensuite sur l'accueil du joueur (carte « Complétez votre profil »), aussi après une inscription avec Google.
+Tickets inclus : aucun (e1b0645..89d8c7b)
+Migrations de données : nouvelle colonne players.profile_done_at (NEW_COLUMNS) ; une seule fois, les comptes existants sont marqués « profil complet » (ils l'avaient donné à l'inscription).
+Risques et retour arrière : faible à moyen (nouvelles pages publiques en lecture seule : disponibilités et prix des coachs, sans nom de joueur ; réserver demande toujours un compte). Sauvegarde de la base et retour à e1b0645 gérés par le déployeur ; l'ancien code ignore la nouvelle colonne. Réglages de prod inchangés.
+Vérifications : usine tester OK (189 tests backend, build du front) ; sandbox vérifiée à l'écran (accueil, /reserver sans compte, page d'un coach, inscription rapide, carte « Complétez votre profil »).
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 : accueil joueurs, connexion avec Google, page des coachs, araignée
 Ce qui change pour les utilisateurs :
 - Accueil du site pour les joueurs seulement, simple : « Réservez votre séance de padel en quelques clics », « Créer mon compte gratuit », « Continuer avec Google », rangée des coachs. Plus de lien de création d'espace coach sur l'accueil ni sur la connexion ; les coachs ont leur page : padel-boost.net/coach. « Nos coachs » en cartes plus riches (début de présentation, vidéo).
