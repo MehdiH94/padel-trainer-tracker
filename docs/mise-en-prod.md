@@ -1,3 +1,15 @@
+## Mise en prod du 2026-11-25 (5) : liens d'inscription des coachs, petite affiche A5
+Ce qui change pour les utilisateurs :
+- Lien d'inscription du coach lisible : padel-boost.net/inscription/<nom-du-coach> (ex. /inscription/hatem-zarrouk ; même nom : -2). Les anciens liens à jeton marchent toujours. Joueurs › « Mon lien d'inscription » montre le nouveau.
+- Rattachement au coach corrigé : le coach du lien ou de la page coach est retenu 30 jours sur le téléphone, toute inscription faite ensuite (e-mail, Google, depuis « Réserver ») rattache le joueur à ce coach. Un joueur qui a déjà un compte et ouvre le lien (connecté, ou « J'ai déjà un compte ») devient l'élève du coach.
+- Fiche déjà créée par le coach : l'inscription n'est plus refusée. Même e-mail : la fiche et son historique rejoignent le compte quand l'adresse est vérifiée (tout de suite avec Google). Même téléphone seulement : le coach reçoit un e-mail et une carte « Fusionner » dans Joueurs (le téléphone n'étant pas vérifié, c'est le coach qui confirme).
+- Petite affiche A5 (et 2 par feuille A4) : /affiche-padel-boost-A5.pdf et /affiche-padel-boost-2xA5-sur-A4.pdf.
+Tickets inclus : aucun (aba67fd..)
+Migrations de données : colonnes coaches.link_slug et players.merge_into (NEW_COLUMNS) ; aucune donnée modifiée (les noms de lien sont créés à la première demande).
+Risques et retour arrière : moyen (inscription). Sauvegarde de la base et retour à aba67fd gérés par le déployeur ; l'ancien code ignore les nouvelles colonnes, les liens /inscription/<nom> ne marcheraient plus après un retour arrière (les anciens liens à jeton, oui). Réglages de prod inchangés.
+Vérifications : usine tester OK (196 tests backend, dont lien lisible, ancien lien, fiche existante par e-mail et par téléphone, compte existant) ; sandbox : inscription après passage sur la page d'un coach vérifiée sur téléphone.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (4) : correctif, séance complétée à la main par le coach
 Ce qui change pour les utilisateurs :
 - Coachs : quand un joueur a réservé un duo ou un groupe « en attente d'un partenaire » et que le coach ajoute lui-même le partenaire (« Inscrire directement », fiche du joueur), la séance est confirmée et disparaît de « Groupes à compléter » (avant : restait à compléter, sans place libre). Le joueur qui attendait reçoit la confirmation.
