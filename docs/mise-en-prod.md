@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-25 (4) : correctif, séance complétée à la main par le coach
+Ce qui change pour les utilisateurs :
+- Coachs : quand un joueur a réservé un duo ou un groupe « en attente d'un partenaire » et que le coach ajoute lui-même le partenaire (« Inscrire directement », fiche du joueur), la séance est confirmée et disparaît de « Groupes à compléter » (avant : restait à compléter, sans place libre). Le joueur qui attendait reçoit la confirmation.
+- Les réservations déjà bloquées ainsi en prod sont réparées toutes seules dans les 5 minutes après la mise en prod (séance à venir : confirmée, joueur prévenu ; séance passée : confirmée sans message, pour qu'elle passe « effectuée » et soit payée avec les crédits).
+Tickets inclus : aucun (1763d4a..)
+Migrations de données : aucune (réparation automatique des réservations « en attente d'autres joueurs » dont la séance est complète).
+Risques et retour arrière : faible. Sauvegarde de la base et retour à 1763d4a gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (193 tests backend, dont le cas reproduit : duo en attente complété par le coach, et la réparation) ; sandbox relancée.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (3) : le coach modifie une séance (même complète)
 Ce qui change pour les utilisateurs :
 - Coachs : bouton « Modifier » sur chaque séance à venir, même complète et confirmée : formule (seul, à deux, en groupe), jour et heure, club et terrain, joueurs (retirer, ajouter n'importe lequel de ses joueurs). Nouvelle heure ou nouveau club : l'ancien terrain réservé à la main redevient libre, une demande par SMS est annulée auprès du club ; le nouveau terrain est « réservé » ou demandé au club par SMS. Nouvelle formule : prix de Réglages › Formules, réduction de la séance gardée, nombre de joueurs de la formule.
