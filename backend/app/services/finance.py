@@ -27,10 +27,15 @@ def billed_by_player(sessions: list[TrainingSession]) -> dict[int, int]:
     return out
 
 
+# Ce qui règle des séances: les paiements, et les gestes commerciaux (dette effacée par le coach: pas un paiement,
+# pas de chiffre d'affaires, mais le joueur ne doit plus rien pour ces séances)
+SETTLES = ("seance", "geste")
+
+
 def paid_by_player(db: Session, coach_id: int) -> dict[int, int]:
-    """Paiements de séances. Les recharges de crédits sont exclues: elles servent aux réservations."""
+    """Paiements de séances (et gestes commerciaux). Les recharges de crédits sont exclues: elles servent aux réservations."""
     out: dict[int, int] = {}
-    for p in db.scalars(select(Payment).where(Payment.coach_id == coach_id, Payment.kind == "seance")):
+    for p in db.scalars(select(Payment).where(Payment.coach_id == coach_id, Payment.kind.in_(SETTLES))):
         out[p.player_id] = out.get(p.player_id, 0) + p.amount_millimes
     return out
 
@@ -60,7 +65,7 @@ def session_payments(db: Session, coach_id: int) -> dict[tuple[int, int], int]:
     saisi sans séance (depuis la fiche joueur) couvre les plus anciennes séances effectuées encore dues."""
     out: dict[tuple[int, int], int] = {}
     loose: dict[int, int] = {}  # paiements sans séance, par joueur
-    for p in db.scalars(select(Payment).where(Payment.coach_id == coach_id, Payment.kind == "seance")):
+    for p in db.scalars(select(Payment).where(Payment.coach_id == coach_id, Payment.kind.in_(SETTLES))):
         if p.session_id is None:
             loose[p.player_id] = loose.get(p.player_id, 0) + p.amount_millimes
         else:
@@ -83,7 +88,7 @@ def unpaid_sessions(db: Session, p) -> int:
         TrainingSession.coach_id == p.coach_id, TrainingSession.status == "effectuee", Attendance.player_id == p.id)
     billed = billed_by_player(list(db.scalars(q).unique())).get(p.id, 0)
     paid = db.scalar(select(func.coalesce(func.sum(Payment.amount_millimes), 0)).where(
-        Payment.coach_id == p.coach_id, Payment.player_id == p.id, Payment.kind == "seance"))
+        Payment.coach_id == p.coach_id, Payment.player_id == p.id, Payment.kind.in_(SETTLES)))
     return max(billed - paid, 0)
 
 
@@ -159,3 +164,31 @@ def unsettle(db: Session, s: TrainingSession) -> None:
             if a.player_id == t.player_id:
                 a.credit_paid_millimes = 0
         t.reason = "seance_annulee"  # déjà rendu: ne plus le rendre une seconde fois
+
+
+def forgive(db: Session, coach_id: int, p, amount: int) -> int:
+    """Geste commercial: le coach efface tout ou partie de ce que le joueur lui doit. Ce n'est pas un paiement: rien
+    d'encaissé, et le montant est retiré du chiffre d'affaires (Finance). Séances non réglées d'abord (geste rattaché
+    comme un « paiement » de type geste), puis solde de crédits négatif. Rend le montant effacé."""
+    debt = -net_balance(db, p)
+    if debt <= 0:
+        raise ValueError("Ce joueur ne vous doit rien.")
+    amount = min(amount, debt)
+    on_sessions = min(amount, unpaid_sessions(db, p))
+    if on_sessions:
+        db.add(Payment(coach_id=coach_id, player_id=p.id, amount_millimes=on_sessions, method="geste", kind="geste"))
+    if amount - on_sessions:
+        db.add(CreditTx(coach_id=coach_id, player_id=p.id, amount_millimes=amount - on_sessions, reason="geste"))
+    db.flush()
+    return amount
+
+
+def gifts(db: Session, coach_id: int, lo=None, hi=None, player_id: int | None = None) -> int:
+    """Total des gestes commerciaux (dettes effacées), sur une période ou pour un joueur."""
+    q1 = select(func.coalesce(func.sum(Payment.amount_millimes), 0)).where(Payment.coach_id == coach_id, Payment.kind == "geste")
+    q2 = select(func.coalesce(func.sum(CreditTx.amount_millimes), 0)).where(CreditTx.coach_id == coach_id, CreditTx.reason == "geste")
+    if lo is not None:
+        q1, q2 = q1.where(Payment.paid_at >= lo, Payment.paid_at < hi), q2.where(CreditTx.created_at >= lo, CreditTx.created_at < hi)
+    if player_id is not None:
+        q1, q2 = q1.where(Payment.player_id == player_id), q2.where(CreditTx.player_id == player_id)
+    return db.scalar(q1) + db.scalar(q2)

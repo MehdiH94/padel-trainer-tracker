@@ -115,7 +115,8 @@ export default function Finance({ openPlayer }) {
   useLive(load);
 
   const journal = {};
-  (f?.journal ?? []).forEach((j) => (journal[j.paid_at.slice(0, 10)] ||= []).push(j));
+  (f?.journal ?? []).filter((j) => j.kind !== "geste").forEach((j) => (journal[j.paid_at.slice(0, 10)] ||= []).push(j));
+  const gestes = (f?.journal ?? []).filter((j) => j.kind === "geste"); // dettes effacées: pas de l'argent reçu
   // gagné = séances effectuées moins les terrains payés au club
   const pick = (x) => (metric === "hours" ? x.hours : (metric === "earned" ? (x.net_millimes ?? x.earned_millimes) : x.cashed_millimes) / 1000);
   // Axe lisible: une semaine (≤ 7 jours) = un jour par colonne (« lun » + « 2 »); un mois = une colonne par semaine
@@ -158,6 +159,7 @@ export default function Finance({ openPlayer }) {
             <div className="kpi"><span className="ico ok"><Icon name="trophy" size={18} /></span><div className="big sm">{tnd(f.net_millimes ?? f.earned_millimes)}</div>
               <div className="mut">{t(f.sessions > 1 ? "Gagné ({n} séances)" : "Gagné ({n} séance)", { n: f.sessions })}</div>
               {f.court_costs_millimes > 0 && <div className="mut small-p">{t("{a} − {b} de terrains", { a: tnd(f.earned_millimes), b: tnd(f.court_costs_millimes) })}</div>}
+              {f.gifts_millimes > 0 && <div className="mut small-p">{t("{x} de gestes commerciaux déjà retirés", { x: tnd(f.gifts_millimes) })}</div>}
             </div>
             <div className="kpi"><span className="ico"><Icon name="wallet" size={18} /></span><div className="big sm">{tnd(f.cashed_millimes)}</div><div className="mut">{t("Argent reçu")}</div></div>
             <div className="kpi"><span className="ico"><Icon name="clock" size={18} /></span><div className="big">{f.hours} h</div><div className="mut">{t("Heures de cours")}</div></div>
@@ -206,6 +208,19 @@ export default function Finance({ openPlayer }) {
               ))}
             </div>
           ))}
+        </>
+      )}
+      {f && gestes.length > 0 && (
+        <>
+          <h2>{t("Gestes commerciaux")} · {tnd(gestes.reduce((a, j) => a + j.amount_millimes, 0))}</h2>
+          <div className="card">
+            <div className="mut small-p">{t("Dettes effacées : pas de l'argent reçu, et retirées de ce que vous avez gagné.")}</div>
+            {gestes.map((j) => (
+              <button key={j.id} className="row plain fin-line" onClick={() => openPlayer(j.player_id)}>
+                <span>{j.name} <span className="mut small-p">· {dayLabel(j.paid_at)}</span></span><span>{tnd(j.amount_millimes)}</span>
+              </button>
+            ))}
+          </div>
         </>
       )}
       {paying && <PaymentForm players={players} initial={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); load(); }} />}

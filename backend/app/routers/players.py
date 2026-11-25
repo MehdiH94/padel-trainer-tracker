@@ -181,6 +181,26 @@ def recharge(player_id: int, body: CreditIn, coach: Coach = Depends(current_coac
     return {"balance_millimes": credit_balance(db, p.id)}
 
 
+class ForgiveIn(BaseModel):
+    amount_millimes: int | None = None  # rien: toute la dette
+
+
+@router.post("/{player_id}/forgive")
+def forgive(player_id: int, body: ForgiveIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Geste commercial: le coach efface la dette du joueur (tout ou partie). Pas un paiement: rien d'encaissé, et le
+    montant ne compte pas dans son chiffre d'affaires ni ses bénéfices."""
+    from ..services.finance import forgive as do_forgive, net_balance
+    p = get_owned_player(db, coach, player_id)
+    if body.amount_millimes is not None and body.amount_millimes <= 0:
+        raise HTTPException(422, "Montant invalide.")
+    try:
+        done = do_forgive(db, coach.id, p, body.amount_millimes if body.amount_millimes is not None else 10**12)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    db.commit()
+    return {"forgiven_millimes": done, "balance_millimes": net_balance(db, p)}
+
+
 @router.get("/{player_id}/credits")
 def credits(player_id: int, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     p = get_owned_player(db, coach, player_id)

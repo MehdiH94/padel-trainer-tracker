@@ -50,16 +50,18 @@ export default function DonePanel({ s, name, byId, strokes, onSaved, onClose, ch
       </div>
       {/* un joueur à la fois: règlement puis retour de séance */}
       <PlayerSwitch ids={list.map((x) => x.player_id)} cur={cur?.player_id} setCur={setWho} byId={byId} name={name}
-        mark={(id) => { const x = list.find((y) => y.player_id === id); return !(x.worked_on.length || x.note || x.to_improve); }} />
+        mark={(id) => { const x = list.find((y) => y.player_id === id); return !x.absent && !(x.worked_on.length || x.note || x.to_improve); }} />
       {list.length === 1 && <div className="mut" style={{ margin: "4px 0" }}><PlayerTag p={byId?.(cur.player_id) ?? cur} /></div>}
       {s.payments?.length > 0 && cur && (
         <>
           <div className="mut small-p" style={{ marginTop: 8 }}>{t("Règlement")}</div>
-          <SessionPayments s={s} name={name} byId={byId} onPaid={onSaved} playerId={cur.player_id} />
+          <SessionPayments s={s} name={name} byId={byId} onPaid={() => { load(); onSaved(); }} playerId={cur.player_id} />
         </>
       )}
+      {cur?.absent ? <p className="mut small-p" style={{ marginTop: 8 }}><Icon name="checkCircle" size={14} /> {t("Absent à cette séance : pas de retour ni d'araignée à remplir.")}</p> : <>
       <div className="mut small-p" style={{ marginTop: 8 }}>{t("Retour de séance")}</div>
       {cur && <FeedbackEditor key={cur.player_id} h={cur} playerId={cur.player_id} name={byId?.(cur.player_id)?.name} strokes={strokes} rate onSaved={() => { load(); onSaved(); }} />}
+      </>}
       {idx >= 0 && idx < list.length - 1 && (
         <button className="sec" style={{ width: "100%", marginTop: 8 }} onClick={() => { setWho(list[idx + 1].player_id); ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
           {t("Joueur suivant :")} {name(list[idx + 1].player_id).split(" ")[0]} <Icon name="chevR" size={16} />

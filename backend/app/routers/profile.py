@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_coach
 from ..db import get_db
-from ..models import Attendance, Coach, Payment, Player, SkillRating, TrainingSession
+from ..models import Attendance, Coach, CreditTx, Payment, Player, SkillRating, TrainingSession
 from ..services.common import aware
-from ..services.finance import credit_balance, net_balance, share
+from ..services.finance import credit_balance, gifts, net_balance, share
 from .players import get_owned_player, player_out
 
 router = APIRouter(tags=["profile"])
@@ -169,7 +169,7 @@ def session_feedback(session_id: int, coach: Coach = Depends(current_coach), db:
         raise HTTPException(404, "Séance introuvable")
     return [
         {"player_id": a.player_id, "name": db.get(Player, a.player_id).name, "session_id": s.id,
-         "worked_on": tags(a), "note": a.note, "to_improve": a.to_improve}
+         "worked_on": tags(a), "note": a.note, "to_improve": a.to_improve, "absent": bool(a.refunded)}
         for a in s.attendances
     ]
 
@@ -217,7 +217,7 @@ def build_profile(db: Session, coach_id: int, player: Player) -> dict:
     done = [h for h in history if h["status"] == "effectuee"]
 
     pays = db.scalars(select(Payment).where(Payment.player_id == player.id).order_by(Payment.paid_at.desc())).all()
-    paid = sum(p.amount_millimes for p in pays if p.kind == "seance")  # les recharges servent aux réservations
+    paid = sum(p.amount_millimes for p in pays if p.kind in ("seance", "geste"))  # les recharges servent aux réservations
 
     sk = skills_of(db, [player.id], criteria_for(db.get(Coach, coach_id), player))
     skills, strengths, weaknesses = sk["skills"], sk["strengths"], sk["weaknesses"]
@@ -226,13 +226,17 @@ def build_profile(db: Session, coach_id: int, player: Player) -> dict:
     return {
         "finance": {
             # Vue simple (un seul solde chez ce coach): versé par le joueur, coût de ses séances, solde = versé - séances
-            "given_millimes": sum(p.amount_millimes for p in pays),
+            "given_millimes": sum(p.amount_millimes for p in pays if p.kind != "geste"),
+            "gifts_millimes": gifts(db, coach_id, player_id=player.id),  # dettes effacées (geste commercial)
             "balance_millimes": net_balance(db, player),
-            "consumed_millimes": sum(p.amount_millimes for p in pays) - net_balance(db, player),
+            "consumed_millimes": sum(p.amount_millimes for p in pays if p.kind != "geste") + gifts(db, coach_id, player_id=player.id) - net_balance(db, player),
             # dû = séances non réglées + solde de crédits négatif (séances validées au-delà du prépayé, DP-001)
             "billed_millimes": billed, "paid_millimes": paid, "due_millimes": max(billed - paid, 0) + max(-credit_balance(db, player.id), 0),
             "credit_millimes": max(paid - billed, 0), "credits_balance_millimes": credit_balance(db, player.id),
-            "payments": [{"id": p.id, "amount_millimes": p.amount_millimes, "method": p.method, "kind": p.kind, "paid_at": p.paid_at} for p in pays[:20]],
+            "payments": [{"id": p.id, "amount_millimes": p.amount_millimes, "method": p.method, "kind": p.kind, "paid_at": p.paid_at} for p in pays[:20] if p.kind != "geste"],
+            "gifts": [{"id": f"p{p.id}", "amount_millimes": p.amount_millimes, "at": p.paid_at} for p in pays if p.kind == "geste"]
+                     + [{"id": f"c{x.id}", "amount_millimes": x.amount_millimes, "at": x.created_at}
+                        for x in db.scalars(select(CreditTx).where(CreditTx.player_id == player.id, CreditTx.reason == "geste"))],
         },
         "stats": {
             "done_count": len(done), "hours": round(sum(h["duration_min"] for h in done) / 60, 1),

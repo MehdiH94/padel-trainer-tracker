@@ -173,6 +173,7 @@ export default function PlayerPage({ id, onBack }) {
   // montants en millimes (MoneyInput: la virgule est acceptée, « 25,5 » = 25,500 TND)
   const [cr, setCr] = useState({ amount: 0, method: "especes" });
   const [adding, setAdding] = useState(false);
+  const [forgiving, setForgiving] = useState(false); // effacer la dette (geste commercial)
   const load = () => api(`/players/${id}/profile`).then(setP);
   useEffect(() => { load(); api("/criteria").then((c) => setStrokes(c.names)).catch(() => {}); }, [id]);
   if (!p) return <Loading rows={3} />;
@@ -288,6 +289,7 @@ export default function PlayerPage({ id, onBack }) {
             <div className="big">{fin.balance_millimes ? tnd(Math.abs(fin.balance_millimes)) : t("À jour")}</div>
             <div className="fin-calc">
               <span>{t("Versé")} <b>{tnd(fin.given_millimes)}</b></span>
+              {fin.gifts_millimes > 0 && <span>+ {t("Offert")} <b>{tnd(fin.gifts_millimes)}</b></span>}
               <span>− {t("Séances")} <b>{tnd(fin.consumed_millimes)}</b></span>
             </div>
             {fin.balance_millimes < 0 && (
@@ -305,6 +307,17 @@ export default function PlayerPage({ id, onBack }) {
             {fin.balance_millimes < 0 && !cr.amount && <button type="button" className="link" onClick={() => setCr({ ...cr, amount: -fin.balance_millimes })}>{t("Il a tout réglé ({amount})", { amount: tnd(-fin.balance_millimes) })}</button>}
             <button style={{ width: "100%" }}>{t("Enregistrer")}</button>
           </form>
+          {fin.balance_millimes < 0 && (
+            <button className="sec" style={{ width: "100%" }} onClick={() => setForgiving(true)}><Icon name="sparkles" size={15} /> {t("Effacer sa dette (geste commercial)")}</button>
+          )}
+          {forgiving && <Forgive player={player} debt={-fin.balance_millimes} onClose={() => setForgiving(false)} onDone={() => { setForgiving(false); load(); }} />}
+          {fin.gifts?.length > 0 && (
+            <div className="card">
+              <b><Icon name="sparkles" size={15} /> {t("Gestes commerciaux")}</b>
+              <div className="mut small-p">{t("Dettes effacées : il n'a pas payé, vous les lui avez offertes.")}</div>
+              {fin.gifts.map((g) => <div key={g.id} className="row"><span className="mut">{shortDate(g.at)}</span><b>{tnd(g.amount_millimes)}</b></div>)}
+            </div>
+          )}
           {actingAs() && <Correction playerId={id} onDone={load} />}
           <h2>{t("Argent reçu")}</h2>
           {fin.payments.length === 0 && <div className="card mut">{t("Aucun paiement.")}</div>}
@@ -329,5 +342,39 @@ export default function PlayerPage({ id, onBack }) {
         </div>
       ))}
     </>
+  );
+}
+
+// Geste commercial: le coach efface tout ou partie de la dette. Pas un paiement: rien d'encaissé, et le montant ne
+// compte pas dans ce qu'il a gagné (Finance).
+function Forgive({ player, debt, onClose, onDone }) {
+  const [amount, setAmount] = useState(debt);
+  const [busy, setBusy] = useState(false);
+  const first = player.name.split(" ")[0];
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await api(`/players/${player.id}/forgive`, { method: "POST", body: { amount_millimes: amount } });
+      toast(t("{x} offerts à {name} (geste commercial)", { x: tnd(r.forgiven_millimes), name: first }));
+      onDone();
+    } catch (x) { toastError(x); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} label={t("Effacer sa dette")}>
+      <b className="sheet-title">{t("Effacer la dette de {name}", { name: first })}</b>
+      <div className="note warn"><Icon name="alert" size={14} /> {t("Ce n'est pas un paiement : {name} ne vous a rien versé. C'est un geste commercial, un cadeau.", { name: first })}</div>
+      <ul className="small-p" style={{ margin: "8px 0", paddingLeft: 18 }}>
+        <li>{t("Il ne vous devra plus ce montant.")}</li>
+        <li>{t("Ce n'est pas compté dans l'argent reçu.")}</li>
+        <li>{t("C'est retiré de ce que vous avez gagné (chiffre d'affaires et bénéfice).")}</li>
+      </ul>
+      <label className="field"><span className="mut">{t("Montant offert (il vous doit {x})", { x: tnd(debt) })}</span>
+        <span className="inputunit"><MoneyInput label={t("Montant offert")} value={amount} onChange={(v) => setAmount(Math.min(v || 0, debt))} /><em>TND</em></span>
+      </label>
+      <div className="actions">
+        <button type="button" className="sec" onClick={onClose}>{t("Annuler")}</button>
+        <button disabled={busy || !amount} onClick={save}>{t("Offrir {x}", { x: tnd(amount || 0) })}</button>
+      </div>
+    </Modal>
   );
 }

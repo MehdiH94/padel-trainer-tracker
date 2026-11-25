@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from ..auth import current_coach
 from ..db import get_db
-from ..models import Coach, CourtExpense, Payment, Player, TimeOff, TrainingSession
+from ..models import Coach, CourtExpense, CreditTx, Payment, Player, TimeOff, TrainingSession
 from ..services.common import TUNIS, aware
-from ..services.finance import credit_balance, net_balance, share
+from ..services.finance import credit_balance, gifts, net_balance, share
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 
@@ -73,9 +73,21 @@ def finance(start: date | None = None, end: date | None = None, coach: Coach = D
     cashed, journal = {}, []
     for pay in db.scalars(select(Payment).where(Payment.coach_id == coach.id, Payment.paid_at >= lo, Payment.paid_at < hi).order_by(Payment.paid_at.desc())):
         k = _bucket(aware(pay.paid_at).astimezone(TUNIS).date(), group)
-        cashed[k] = cashed.get(k, 0) + pay.amount_millimes
+        if pay.kind == "geste":  # geste commercial: pas d'argent reçu, retiré de ce qui est gagné
+            earned[k] = earned.get(k, 0) - pay.amount_millimes
+            by_player[pay.player_id] = by_player.get(pay.player_id, 0) - pay.amount_millimes
+        else:
+            cashed[k] = cashed.get(k, 0) + pay.amount_millimes
         journal.append({"id": pay.id, "player_id": pay.player_id, "name": names.get(pay.player_id, "?"), "amount_millimes": pay.amount_millimes,
                         "method": pay.method, "kind": pay.kind, "paid_at": pay.paid_at})
+    for tx in db.scalars(select(CreditTx).where(CreditTx.coach_id == coach.id, CreditTx.reason == "geste", CreditTx.created_at >= lo, CreditTx.created_at < hi)):
+        k = _bucket(aware(tx.created_at).astimezone(TUNIS).date(), group)
+        earned[k] = earned.get(k, 0) - tx.amount_millimes
+        by_player[tx.player_id] = by_player.get(tx.player_id, 0) - tx.amount_millimes
+        journal.append({"id": f"g{tx.id}", "player_id": tx.player_id, "name": names.get(tx.player_id, "?"), "amount_millimes": tx.amount_millimes,
+                        "method": "geste", "kind": "geste", "paid_at": tx.created_at})
+    journal.sort(key=lambda j: aware(j["paid_at"]), reverse=True)
+    gifted = gifts(db, coach.id, lo, hi)
     # toutes les cases de la période, même vides, pour le graphe
     keys, d = [], start
     while d <= end:
@@ -86,7 +98,7 @@ def finance(start: date | None = None, end: date | None = None, coach: Coach = D
     bal = balances(db, coach)
     return {
         "start": start, "end": end, "group": group,
-        "earned_millimes": sum(earned.values()), "cashed_millimes": sum(cashed.values()),
+        "earned_millimes": sum(earned.values()), "cashed_millimes": sum(cashed.values()), "gifts_millimes": gifted,
         "court_costs_millimes": sum(costs.values()), "net_millimes": sum(earned.values()) - sum(costs.values()),
         "hours": round(sum(hours.values()), 1), "sessions": len(sessions),
         "series": [{"key": k, "earned_millimes": earned.get(k, 0), "court_costs_millimes": costs.get(k, 0),

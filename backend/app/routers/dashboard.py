@@ -32,7 +32,7 @@ def dashboard(coach: Coach = Depends(current_coach), db: Session = Depends(get_d
     payments = db.scalars(select(Payment).where(Payment.coach_id == coach.id)).all()
 
     def revenue(since: datetime) -> int:
-        return sum(p.amount_millimes for p in payments if aware(p.paid_at) >= since)
+        return sum(p.amount_millimes for p in payments if aware(p.paid_at) >= since and p.kind != "geste")  # geste: pas d'argent reçu
 
     names = {p.id: p.name for p in db.scalars(select(Player).where(Player.coach_id == coach.id))}
     debt = debts(db, coach.id)

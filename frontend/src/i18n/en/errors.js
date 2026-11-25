@@ -17,6 +17,7 @@ const T = {
   "Notifications refusées : autorisez-les dans les réglages du téléphone.": "Notifications blocked: allow them in your phone's settings.",
 
   "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).": "This number already has an account with this coach: log in (or use “Forgot password”).",
+  "Ce joueur ne vous doit rien.": "This player doesn't owe you anything.",
   "Seule une séance à venir peut être modifiée.": "Only an upcoming session can be edited.",
   "Choisissez une heure à venir.": "Choose a time in the future.",
 

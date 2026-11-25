@@ -3577,3 +3577,53 @@ def test_player_follows_a_launched_americano_read_only(client):
     assert v["data"] == t and v["me"] == ["s"]
     assert oc.get(f"/me/americanos/{a['id']}/live").status_code == 404
     assert sc.put(f"/americanos/{a['id']}/play", json=t).status_code in (401, 403)  # lecture seule
+
+
+def test_absent_player_is_not_asked_for_feedback(client):
+    """Joueur absent (remboursé): plus de retour ni d'araignée demandés pour lui."""
+    a, b = mkplayer(client, name="Amine"), mkplayer(client, name="Bilel")
+    s = client.post("/sessions", json={"start": "2026-01-05T10:00:00Z", "kind": "duo", "player_ids": [a["id"], b["id"]], "price_millimes": 30000}).json()[0]
+    client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
+    client.put(f"/sessions/{s['id']}/feedback/{a['id']}", json={"worked_on": ["Volée"], "note": "Bien"})
+    out = client.post(f"/sessions/{s['id']}/refund/{b['id']}").json()
+    assert out["feedback_missing"] is False  # Bilel absent: rien à noter
+    fb = {x["player_id"]: x for x in client.get(f"/sessions/{s['id']}/feedback").json()}
+    assert fb[b["id"]]["absent"] is True and fb[a["id"]]["absent"] is False
+
+
+def test_coach_forgives_a_debt_as_a_commercial_gesture(client):
+    """Effacement de dette: le joueur ne doit plus rien, mais ce n'est pas un paiement (rien d'encaissé) et le montant
+    ne compte pas dans ce que le coach a gagné."""
+    p = mkplayer(client)
+    start = datetime.now(timezone.utc).replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    for i in range(2):
+        s = client.post("/sessions", json={"start": (start + timedelta(hours=2 * i)).isoformat(), "player_ids": [p["id"]], "price_millimes": 60000}).json()[0]
+        client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
+    client.post("/payments", json={"player_id": p["id"], "amount_millimes": 20000})
+    f0 = client.get("/finance").json()
+    assert f0["unpaid_total_millimes"] == 100000 and f0["earned_millimes"] == 120000 and f0["cashed_millimes"] == 20000
+    assert client.post(f"/players/{p['id']}/forgive", json={"amount_millimes": 30000}).json() == {"forgiven_millimes": 30000, "balance_millimes": -70000}
+    r = client.post(f"/players/{p['id']}/forgive", json={}).json()  # le reste
+    assert r == {"forgiven_millimes": 70000, "balance_millimes": 0}
+    f = client.get("/finance").json()
+    assert f["unpaid_total_millimes"] == 0 and f["cashed_millimes"] == 20000  # rien d'encaissé de plus
+    assert f["earned_millimes"] == 20000 and f["gifts_millimes"] == 100000  # gagné: seulement ce qui a été payé
+    assert client.get("/dashboard").json()["unpaid"] == []
+    prof = client.get(f"/players/{p['id']}/profile").json()["finance"]
+    assert prof["given_millimes"] == 20000 and prof["gifts_millimes"] == 100000 and prof["balance_millimes"] == 0
+    assert all(x["kind"] != "geste" for x in prof["payments"]) and sum(g["amount_millimes"] for g in prof["gifts"]) == 100000
+    assert client.post(f"/players/{p['id']}/forgive", json={}).status_code == 409  # plus rien à effacer
+    assert register("autre@b.tn").post(f"/players/{p['id']}/forgive", json={}).status_code == 404
+
+
+def test_forgiving_a_negative_credit_balance(client):
+    """Dette venue d'un solde de crédits négatif (réservation au-delà des crédits): effacée aussi."""
+    p = mkplayer(client)
+    from app.models import CreditTx
+    with TestSession() as db:
+        db.add(CreditTx(coach_id=1, player_id=p["id"], amount_millimes=-45000, reason="seance"))
+        db.commit()
+    assert client.get("/finance").json()["unpaid_total_millimes"] == 45000
+    assert client.post(f"/players/{p['id']}/forgive", json={}).json()["balance_millimes"] == 0
+    f = client.get("/finance").json()
+    assert f["unpaid_total_millimes"] == 0 and f["gifts_millimes"] == 45000 and f["cashed_millimes"] == 0
