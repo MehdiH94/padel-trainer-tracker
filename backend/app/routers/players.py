@@ -66,6 +66,44 @@ def check_contact(email: str = "", phone: str = "", exclude: int | None = None, 
     return contact_conflicts(db, coach.id, email, phone, exclude)
 
 
+@router.get("/duplicates")
+def duplicates(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Joueurs inscrits avec un compte qui ressemblent à une fiche que le coach avait créée (même téléphone ou
+    e-mail): le coach confirme que c'est la même personne (« Fusionner »)."""
+    from ..services.coachlink import look_alike
+    out = []
+    for p in db.scalars(select(Player).where(Player.coach_id == coach.id).order_by(Player.id.desc())):
+        if not has_account(p):
+            continue
+        for f in look_alike(db, coach.id, account_of(db, p) if p.account_id else p):
+            out.append({"account": {"id": p.id, "name": p.name, "phone": p.phone, "category": p.category, "gender": p.gender},
+                        "fiche": {"id": f.id, "name": f.name, "phone": f.phone, "category": f.category, "gender": f.gender},
+                        "why": "même téléphone" if f.phone and f.phone == (p.phone or account_of(db, p).phone) else "même e-mail"})
+    return out
+
+
+class MergeIn(BaseModel):
+    into: int  # joueur avec un compte, chez ce coach
+
+
+@router.post("/{player_id}/merge")
+def merge(player_id: int, body: MergeIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Le coach confirme que sa fiche (sans compte) et ce joueur inscrit sont la même personne: la fiche et son
+    historique (séances, paiements, crédits, notes) rejoignent le compte du joueur."""
+    from ..services.admin_ops import merge_player
+    src, target = get_owned_player(db, coach, player_id), get_owned_player(db, coach, body.into)
+    if has_account(src):
+        raise HTTPException(409, "Cette fiche appartient déjà à un compte.")
+    if not has_account(target):
+        raise HTTPException(409, "Choisissez un joueur qui a un compte.")
+    try:
+        kept = merge_player(db, src, account_of(db, target))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    db.commit()
+    return {"ok": True, "id": kept.id}
+
+
 @router.post("", response_model=PlayerOut, status_code=201)
 def create_player(body: PlayerIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     _check_contact(db, coach, body.email, body.phone)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, emailProblem, peek, tnd, useContactCheck } from "./api.js";
 import Icon from "./Icon.jsx";
-import { toast } from "./feedback.jsx";
+import { confirmDialog, toast, toastError } from "./feedback.jsx";
 import { t } from "./i18n.js";
 import InviteLink from "./InviteLink.jsx";
 import PlayerPage from "./PlayerPage.jsx";
@@ -9,7 +9,7 @@ import { guideHidden } from "./guide.js";
 import { Avatar, CATEGORIES, catOption, CategoryBadge, TIERS, tierOf } from "./ui.jsx";
 
 // Lien d'inscription du coach, le même pour tous ses joueurs (à envoyer à un groupe WhatsApp…): chacun crée son
-// compte et devient son élève (coach favori); l'administrateur confirme ensuite, comme pour le lien public.
+// compte et devient son élève (coach favori). Un joueur qui a déjà un compte et ouvre le lien devient aussi son élève.
 function CoachLink() {
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState(() => peek("/auth/coach-link")?.path ?? null);
@@ -25,7 +25,7 @@ function CoachLink() {
       </button>
       {open && (
         <>
-          <div className="mut small-p" style={{ margin: "6px 0" }}>{t("Envoyez-le à un groupe : chaque joueur crée son compte et devient votre élève (vous êtes son coach favori). L'administrateur confirme ensuite son inscription.")}</div>
+          <div className="mut small-p" style={{ margin: "6px 0" }}>{t("Envoyez-le à un groupe : chaque joueur crée son compte et devient votre élève (vous êtes son coach favori). Un joueur qui a déjà un compte devient aussi votre élève en ouvrant le lien.")}</div>
           {url ? (
             <>
               <div className="linkbox"><input readOnly value={url} aria-label={t("Mon lien d'inscription")} onFocus={(e) => e.target.select()} /><button type="button" className="small" onClick={copy}><Icon name="copy" size={15} /> {t("Copier")}</button></div>
@@ -34,6 +34,30 @@ function CoachLink() {
           ) : <div className="skel" style={{ height: 40 }} />}
         </>
       )}
+    </div>
+  );
+}
+
+// Joueur inscrit (lien du coach…) qui ressemble à une fiche créée par le coach: le coach confirme que c'est la même
+// personne, la fiche et son historique rejoignent le compte du joueur.
+function Duplicates({ onDone }) {
+  const [list, setList] = useState([]);
+  const load = () => api("/players/duplicates").then(setList).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!list.length) return null;
+  const merge = async (d) => {
+    if (!await confirmDialog({ title: t("Fusionner ?"), message: t("« {fiche} » (votre fiche) et « {account} » (inscrit avec un compte) sont la même personne : sa fiche, ses séances, paiements et notes rejoignent son compte.", { fiche: d.fiche.name, account: d.account.name }), confirm: t("Fusionner") })) return;
+    try { await api(`/players/${d.fiche.id}/merge`, { method: "POST", body: { into: d.account.id } }); toast(t("Fiches fusionnées")); load(); onDone(); } catch (x) { toastError(x); }
+  };
+  return (
+    <div className="card dup-card">
+      <b><Icon name="users" size={16} /> {t(list.length > 1 ? "{n} joueurs inscrits ressemblent à vos fiches" : "{n} joueur inscrit ressemble à une de vos fiches", { n: list.length })}</b>
+      {list.map((d) => (
+        <div key={`${d.fiche.id}-${d.account.id}`} className="dup-row">
+          <span className="small-p"><b>{d.account.name}</b> {t("(son compte)")} · <b>{d.fiche.name}</b> {t("(votre fiche)")} <span className="mut">· {t(d.why)}</span></span>
+          <button className="small" onClick={() => merge(d)}>{t("Fusionner")}</button>
+        </div>
+      ))}
     </div>
   );
 }
@@ -82,6 +106,7 @@ export default function Players({ playerId, openPlayer, closePlayer, go }) {
     <>
       <h1>{t("Joueurs")} <span className="mut">({list.length})</span></h1>
       <CoachLink />
+      <Duplicates onDone={load} />
       <div className="searchbox"><Icon name="search" size={18} /><input placeholder={t("Rechercher un joueur…")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="chips" style={{ marginBottom: 6 }}>
         <button className={"chip small" + (cat === "all" ? " on" : "")} onClick={() => setCat("all")}>{t("Tous")}</button>

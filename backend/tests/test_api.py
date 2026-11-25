@@ -3474,3 +3474,83 @@ def test_coach_adding_a_player_completes_a_waiting_duo(client):
         db.commit()
         assert repair_waiting(db) == 1 and db.get(Booking, r["id"]).status == "confirmee"
         assert repair_waiting(db) == 0
+
+
+def _signup(token, name, phone, email, **extra):
+    r = TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": name, "phone": phone, "email": email, "password": "secret1",
+                                                   "gender": "M", "category": "P250-", "coach_token": token, **extra})
+    return r
+
+
+def test_coach_link_is_readable_and_old_links_still_work(client):
+    from app.models import Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        old = "ancienJeton123"
+        db.scalars(select(Coach)).first().join_token = old
+        db.commit()
+    link = client.get("/auth/coach-link").json()["path"]
+    assert link == "/inscription/coach-test"
+    assert TestClient(app).get("/auth/join/coach-test").json()["coach_name"] == "Coach Test"
+    assert TestClient(app).get("/auth/join/Coach-Test").json()["coach_name"] == "Coach Test"
+    assert TestClient(app).get(f"/auth/join/{old}").json()["coach_name"] == "Coach Test"  # lien déjà envoyé
+    other = register("autre@b.tn")  # même nom: lien différent
+    assert other.get("/auth/coach-link").json()["path"] == "/inscription/coach-test-2"
+    r = _signup("coach-test", "Lina Lien", "29 444 555", "lina@x.tn")
+    assert r.status_code == 200
+    assert any(x["name"] == "Lina Lien" for x in client.get("/players").json())
+    assert not any(x["name"] == "Lina Lien" for x in other.get("/players").json())
+
+
+def test_signup_by_link_when_the_coach_already_had_a_fiche(client):
+    """Le coach avait créé une fiche (téléphone, e-mail): l'élève peut quand même s'inscrire par son lien. Même e-mail:
+    la fiche rejoint le compte quand l'adresse est vérifiée. Même téléphone seulement: le coach confirme (« Fusionner »)."""
+    from app.notify import OUTBOX
+    client.get("/auth/coach-link")
+    a = mkplayer(client, name="Amine Fiche", phone="29 100 100", email="amine@x.tn")
+    b = mkplayer(client, name="Bilel Fiche", phone="29 200 200")
+    s = client.post("/sessions", json={"start": "2030-06-01T16:00:00Z", "player_ids": [a["id"], b["id"]], "kind": "duo", "price_millimes": 30000}).json()[0]
+    # même e-mail (et même téléphone): inscription acceptée, fusion à la vérification de l'adresse
+    OUTBOX.clear()
+    r = _signup("coach-test", "Amine Compte", "29 100 100", "amine@x.tn")
+    assert r.status_code == 200, r.text
+    assert any("s'est inscrit avec votre lien" in subj for _, subj, _ in OUTBOX)  # le coach est prévenu
+    link = next(body for to, subj, body in OUTBOX if to == "amine@x.tn").split("/verify/")[1].split()[0]
+    assert TestClient(app).post(f"/auth/verify/{link}").json()["ok"] is True
+    names = [x["name"] for x in client.get("/players").json()]
+    assert "Amine Fiche" not in names and "Amine Compte" in names  # une seule fiche, celle du compte
+    pa = login_as(TestClient(app), r.json()["token"])
+    assert len(pa.get("/me/sessions").json()["upcoming"]) == 1  # l'historique de la fiche a suivi
+    # même téléphone seulement: pas de fusion automatique (téléphone non vérifié), le coach confirme
+    r = _signup("coach-test", "Bilel Compte", "29 200 200", "bilel@x.tn")
+    assert r.status_code == 200
+    [d] = client.get("/players/duplicates").json()
+    assert d["fiche"]["name"] == "Bilel Fiche" and d["account"]["name"] == "Bilel Compte" and d["why"] == "même téléphone"
+    assert register("autre@b.tn").post(f"/players/{d['fiche']['id']}/merge", json={"into": d["account"]["id"]}).status_code == 404
+    assert client.post(f"/players/{d['fiche']['id']}/merge", json={"into": d["account"]["id"]}).json()["ok"] is True
+    assert client.get("/players/duplicates").json() == []
+    pb = login_as(TestClient(app), r.json()["token"])
+    assert len(pb.get("/me/sessions").json()["upcoming"]) == 1
+    # un numéro qui a déjà un compte chez ce coach: se connecter
+    r = _signup("coach-test", "Bilel Bis", "29 200 200", "bilel2@x.tn")
+    assert r.status_code == 409 and "connectez-vous" in r.json()["detail"]
+
+
+def test_player_with_an_account_joins_a_coach_by_link(client):
+    """Un joueur déjà inscrit (sans coach, ou chez un autre coach) ouvre le lien: il devient aussi l'élève du coach."""
+    client.get("/auth/coach-link")
+    r = _signup(None, "Sans Coach", "29 555 666", "sans@x.tn")
+    pc = login_as(TestClient(app), r.json()["token"])
+    assert not any(x["name"] == "Sans Coach" for x in client.get("/players").json())
+    assert pc.post("/auth/join/coach-test").json()["coach_name"] == "Coach Test"
+    assert any(x["name"] == "Sans Coach" for x in client.get("/players").json())
+    me = pc.get("/me").json()
+    assert me["coach_name"] == "Coach Test" and me["favorites"]["coach_ids"] == [me["coach_id"]]
+    # chez un autre coach aussi: une fiche de plus, toujours un seul compte
+    other = register("autre@b.tn")
+    path = other.get("/auth/coach-link").json()["path"].rsplit("/", 1)[1]
+    assert pc.post(f"/auth/join/{path}").json()["ok"] is True
+    assert pc.post(f"/auth/join/{path}").json()["ok"] is True  # deux fois: rien de plus
+    assert [x["name"] for x in other.get("/players").json()] == ["Sans Coach"]
+    assert len(pc.get("/me").json()["favorites"]["coach_ids"]) == 2
+    assert pc.post("/auth/join/inconnu").status_code == 404

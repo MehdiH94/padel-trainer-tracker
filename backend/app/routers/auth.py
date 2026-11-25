@@ -2,14 +2,14 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from fastapi.security import HTTPAuthorizationCredentials
 
 import secrets
 
-from ..auth import _decode, bearer, create_token, current_coach, hash_password, verify_password
+from ..auth import _decode, bearer, create_token, current_coach, current_player, hash_password, verify_password
 from ..db import get_db
 from ..models import Coach, Player
 from ..constants import CATEGORIES
@@ -17,7 +17,8 @@ from ..schemas import CHANNELS, Creds
 from ..services import email_verification as verification
 from ..errors import check_fields
 from ..services import antibot, signups
-from ..services.accounts import contact_conflicts
+from ..services import coachlink
+from ..services.accounts import contact_conflicts, has_account
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -227,20 +228,33 @@ class SignupIn(BaseModel):
 
 @router.get("/coach-link")
 def coach_link(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
-    """Lien d'inscription du coach, le même pour tous ses joueurs (à envoyer à un groupe): le joueur qui s'inscrit
-    devient son élève (coach favori), après confirmation de l'administrateur comme pour le lien public."""
-    if not coach.join_token:
-        coach.join_token = secrets.token_urlsafe(12)
-        db.commit()
-    return {"path": f"/inscription/{coach.join_token}"}
+    """Lien d'inscription du coach, le même pour tous ses joueurs (à envoyer à un groupe): /inscription/<son-nom>.
+    Le joueur qui s'inscrit devient son élève (coach favori); un joueur qui a déjà un compte y est rattaché."""
+    out = coachlink.path(db, coach)
+    db.commit()
+    return {"path": out}
 
 
 @router.get("/join/{token}")
 def join_info(token: str, db: Session = Depends(get_db)):
-    c = db.scalar(select(Coach).where(Coach.join_token == token))
+    c = coachlink.find(db, token)
     if not c:
         raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
-    return {"coach_name": c.name}
+    return {"coach_name": c.name, "coach_id": c.id}
+
+
+@router.post("/join/{token}")
+def join_coach(token: str, player: Player = Depends(current_player), db: Session = Depends(get_db)):
+    """Joueur déjà inscrit qui ouvre le lien d'un coach: il devient aussi son élève (fiche chez lui, coach favori)."""
+    c = coachlink.find(db, token)
+    if not c:
+        raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
+    from ..services import isolation
+    if not isolation.same_world(db, c, player):
+        raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
+    coachlink.attach(db, player, c)
+    db.commit()
+    return {"ok": True, "coach_name": c.name}
 
 
 @router.post("/signup")
@@ -261,23 +275,31 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
         raise HTTPException(422, "Genre : choisissez Homme ou Dame.")
     if body.category not in CATEGORIES:
         raise HTTPException(422, "Niveau invalide : choisissez un niveau de P25- à P1000+.")
-    if contact_conflicts(db, None, email, None)["email"]:
+    # Adresse déjà prise par un compte (coach ou joueur). Une fiche créée par un coach, sans compte, ne bloque pas:
+    # elle rejoindra ce compte quand l'adresse sera vérifiée (voir services/coachlink.py).
+    if db.scalar(select(Coach.id).where(func.lower(Coach.email) == email)) or \
+            db.scalar(select(Player.id).where(func.lower(Player.email) == email, Player.password_hash.is_not(None))):
         raise HTTPException(409, "Cette adresse e-mail a déjà un compte : connectez-vous, ou utilisez une autre adresse.")
     coach = None
     if body.coach_token:
-        coach = db.scalar(select(Coach).where(Coach.join_token == body.coach_token))
+        coach = coachlink.find(db, body.coach_token)
         if not coach:
             raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
-        if contact_conflicts(db, coach.id, None, phone)["phone"]:
-            raise HTTPException(409, "Ce numéro est déjà celui d'un élève de ce coach : demandez-lui votre lien personnel.")
-    p = Player(coach_id=coach.id if coach else None, name=body.name.strip(), phone=phone, email=email, password_hash=hash_password(body.password),
+        taken = db.scalar(select(Player).where(Player.coach_id == coach.id, Player.phone == phone))
+        if taken and has_account(taken):
+            raise HTTPException(409, "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).")
+    p = Player(coach_id=coach.id if coach else None, name=body.name.strip(), phone=phone, email=None, password_hash=hash_password(body.password),
                gender=body.gender, category=body.category, contact_channel="email", fav_coaches=str(coach.id) if coach else "", open_signup=True,
                terms_accepted_at=datetime.now(timezone.utc))
     _profile(p, body.dominant_hand, body.side, body.goals)
     db.add(p)
     db.flush()
+    coachlink.free_email(db, email, p.id)
+    p.email = email
     verification.send_link(db, p, body.base)
     signups.submitted(db, p, body.base)  # compte validé tout de suite (anti-robots + e-mail)
+    if coach:
+        coachlink.tell_coach_new(db, coach, p)
     db.commit()
     return session_for(p.id, "player")
 
@@ -289,6 +311,8 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     if not p:
         raise HTTPException(404, "Lien invalide ou déjà utilisé. Demandez un nouveau lien depuis l'application.")
     p.email_verified_at, p.email_token = datetime.now(timezone.utc), None
+    if isinstance(p, Player):
+        coachlink.merge_verified_email(db, p)  # fiches créées par ses coachs avec cette adresse: rejoignent son compte
     db.commit()
     waiting = signups.coach_pending(p) if isinstance(p, Coach) else signups.player_pending(p)  # reste la confirmation
     return {"ok": True, "email": p.email, "name": p.name, "coach": isinstance(p, Coach), "waiting_admin": waiting}

@@ -192,6 +192,23 @@ export async function disablePush() {
 }
 
 // Revenir à une page après la connexion ou l'inscription (lien d'une séance, d'un americano…)
+// Coach par qui le visiteur est arrivé (son lien d'inscription, sa page): retenu 30 jours, pour qu'une inscription
+// faite plus tard (Réserver, Google, e-mail) le rattache quand même à ce coach.
+const VIA = "via_coach";
+export function rememberCoach(key) {
+  if (!key) return;
+  try { localStorage.setItem(VIA, JSON.stringify({ key, at: Date.now() })); } catch { /* stockage indisponible */ }
+}
+export function viaCoach() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIA) || "null");
+    return v && Date.now() - v.at < 30 * 86400000 ? v.key : null;
+  } catch { return null; }
+}
+export function forgetCoach() {
+  try { localStorage.removeItem(VIA); } catch { /* stockage indisponible */ }
+}
+
 export function setNext(path) {
   try { sessionStorage.setItem("next", path); localStorage.setItem("next", path); } catch { /* stockage indisponible */ }
 }

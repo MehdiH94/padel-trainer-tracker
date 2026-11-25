@@ -14,6 +14,7 @@ class Coach(Base):
     __tablename__ = "coaches"
     id: Mapped[int] = mapped_column(primary_key=True)
     join_token: Mapped[str | None] = mapped_column(String(32), nullable=True)  # lien d'inscription du coach (pour tous ses joueurs)
+    link_slug: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # lien lisible: /inscription/<nom-du-coach>
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
@@ -98,6 +99,9 @@ class Player(Base):
     # Un joueur peut réserver chez plusieurs coachs: une fiche par coach, reliées au compte (fiche avec mot de passe).
     # account_id = id de la fiche « compte »; None pour le compte lui-même et pour les joueurs sans compte.
     account_id: Mapped[int | None] = mapped_column(ForeignKey("players.id"), nullable=True, index=True)
+    # Fiche créée par un coach dont l'e-mail a servi à créer un compte (lien du coach): elle rejoint ce compte quand
+    # l'adresse est vérifiée (services/coachlink.py)
+    merge_into: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Vérification de l'e-mail du compte (DP-002)
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     email_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)

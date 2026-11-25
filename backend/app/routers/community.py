@@ -120,12 +120,12 @@ def photo_url(c: Coach) -> str | None:
 def _public_card(db: Session, c: Coach) -> dict:
     """Juste l'essentiel: photo, nom, club(s), note, début de sa présentation, a-t-il une vidéo."""
     from ..services.marketplace import coach_clubs
-    if not c.join_token:
-        c.join_token = secrets.token_urlsafe(12)
+    from ..services import coachlink
+    link = coachlink.path(db, c)
     bio = " ".join((c.bio or "").split())
     return {"id": c.id, "name": c.name, "clubs": coach_clubs(db, c), "photo_url": photo_url(c),
             "bio_short": bio[:140] + ("…" if len(bio) > 140 else ""), "has_video": bool(c.video_url),
-            "join_path": f"/inscription/{c.join_token}"} | rating_of(db, c.id)
+            "join_path": link} | rating_of(db, c.id)
 
 
 @router.get("/public/coaches")

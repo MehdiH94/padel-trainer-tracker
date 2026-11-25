@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, emailProblem, setSession } from "./api.js";
+import { api, emailProblem, forgetCoach, getRole, getToken, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
 import { QuickFields } from "./PlayerSetup.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
@@ -11,10 +11,23 @@ import { GoogleButton, GoogleProfile, OrLine } from "./GoogleSignIn.jsx";
 // Il voit ensuite tous les coachs et en choisit un en réservant. Avec le lien d'un coach (/inscription/<jeton>,
 // le même pour tous ses joueurs): il devient son élève (coach favori). Dans tous les cas, compte utilisable tout de
 // suite, sans confirmation de l'administrateur: anti-robots à l'inscription, puis confirmation de l'e-mail.
-export default function Signup({ coachToken }) {
+export default function Signup({ coachToken: fromPath }) {
+  if (fromPath) rememberCoach(fromPath);
+  const coachToken = fromPath || viaCoach();
+  const logged = !!getToken();
   const [f, setF] = useState({ name: "", phone: "", email: "", password: "", gender: "M", category: "P100-", dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "" });
   const [coach, setCoach] = useState(null);
-  useEffect(() => { if (coachToken) api(`/auth/join/${coachToken}`).then(setCoach).catch((x) => setError(x.message)); }, [coachToken]);
+  useEffect(() => { if (coachToken) api(`/auth/join/${coachToken}`).then(setCoach).catch((x) => { if (fromPath) setError(x.message); else forgetCoach(); }); }, [coachToken]);
+  // Déjà un compte joueur (connecté, ou après « J'ai déjà un compte »): il devient l'élève de ce coach
+  useEffect(() => {
+    if (!logged || !fromPath) return;
+    if (getRole() !== "player") { location.replace("/"); return; }
+    api(`/auth/join/${fromPath}`, { method: "POST" }).then((r) => {
+      forgetCoach();
+      try { localStorage.setItem("notice", t("C'est fait : {name} est maintenant votre coach.", { name: r.coach_name })); } catch { /* stockage indisponible */ }
+      location.replace("/");
+    }).catch((x) => setError(x.message));
+  }, []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
@@ -26,6 +39,7 @@ export default function Signup({ coachToken }) {
     setError("");
     try {
       setSession(await api("/auth/signup", { method: "POST", body: { ...f, base: location.origin, coach_token: coachToken || null } }), true);
+      forgetCoach();
       location.href = "/";
     } catch (x) {
       setError(x.message);
@@ -33,6 +47,7 @@ export default function Signup({ coachToken }) {
     }
   }
   if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
+  if (logged && fromPath) return <div className="login-wrap"><div className="login card">{error ? <div className="err" role="alert">{error}</div> : <div className="skel" style={{ height: 60 }} />}</div></div>;
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
@@ -50,7 +65,7 @@ export default function Signup({ coachToken }) {
         <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />
         {error && <div className="err" role="alert">{error}</div>}
         <button style={{ width: "100%", marginTop: 8 }} disabled={busy || !!badEmail || !!tnPhoneProblem(f.phone) || !f.accept_terms}>{t(busy ? "Création…" : "Créer mon compte")}</button>
-        <a className="link center" href="/connexion" style={{ display: "block", marginTop: 10 }}>{t("J'ai déjà un compte")}</a>
+        <a className="link center" href="/connexion" onClick={() => coachToken && setNext(`/inscription/${coachToken}`)} style={{ display: "block", marginTop: 10 }}>{t("J'ai déjà un compte")}</a>
         <PageLinks />
       </form>
     </div>

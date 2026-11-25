@@ -23,7 +23,7 @@ from ..auth import SECRET, hash_password
 from ..constants import CATEGORIES
 from ..db import get_db
 from ..models import Coach, Player
-from ..services import antibot, signups
+from ..services import antibot, coachlink, signups
 from ..services.accounts import contact_conflicts
 from .auth import _profile, session_for
 
@@ -99,7 +99,8 @@ def google_login(body: GoogleIn, request: Request, db: Session = Depends(get_db)
             _take_back(coach)
             db.commit()
         return session_for(coach.id, "coach") | ({"taken_back": True} if taken else {})
-    player = db.scalar(select(Player).where(func.lower(Player.email) == email))
+    # le compte d'abord (une fiche créée par un coach peut avoir la même adresse)
+    player = db.scalar(select(Player).where(func.lower(Player.email) == email).order_by(Player.password_hash.is_(None), Player.id))
     if player and player.signup_status == "refusee":
         raise HTTPException(403, "Ce compte a été fermé.")
     if player and player.password_hash:  # compte existant: même adresse, vérifiée par Google
@@ -156,15 +157,16 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
     now = datetime.now(timezone.utc)
     coach = None
     if body.coach_token:
-        coach = db.scalar(select(Coach).where(Coach.join_token == body.coach_token))
+        coach = coachlink.find(db, body.coach_token)
         if not coach:
             raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
     p = db.get(Player, data["fiche"]) if data.get("fiche") else None
     if p is not None and (p.password_hash or (p.email or "").lower() != email):
         raise HTTPException(409, "Cette fiche a déjà un compte : connectez-vous.")
     if p is None:
-        if coach and contact_conflicts(db, coach.id, None, phone)["phone"]:
-            raise HTTPException(409, "Ce numéro est déjà celui d'un élève de ce coach : demandez-lui votre lien personnel.")
+        taken = db.scalar(select(Player).where(Player.coach_id == coach.id, Player.phone == phone)) if coach else None
+        if taken and (taken.password_hash or taken.account_id):
+            raise HTTPException(409, "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).")
         p = Player(coach_id=coach.id if coach else None, email=email, fav_coaches=str(coach.id) if coach else "", open_signup=True)
         db.add(p)
     elif contact_conflicts(db, p.coach_id, None, phone, exclude_id=p.id)["phone"]:
@@ -175,6 +177,9 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
     _profile(p, body.dominant_hand, body.side, body.goals)
     db.flush()
     signups.submitted(db, p, body.base)
+    coachlink.merge_verified_email(db, p)  # adresse vérifiée par Google: fiches de son coach à cette adresse rattachées
+    if coach:
+        coachlink.tell_coach_new(db, coach, p)
     db.commit()
     return session_for(p.id, "player")
 

@@ -1240,3 +1240,6 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .edit-players { display: grid; gap: 2px; }
 .edit-players .picker-row { padding: 6px 4px; }
 .edit-players .iconbtn { margin-left: auto; padding: 6px; }
+.dup-card { display: grid; gap: 8px; border-left: 4px solid var(--brand, #f97316); }
+.dup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dup-row .small-p { min-width: 0; }

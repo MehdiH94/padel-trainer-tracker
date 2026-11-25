@@ -341,4 +341,5 @@ export default {
   "Dernière étape": "Last step",
   "{name} vous invite : créez votre compte en 30 secondes.": "{name} invites you: create your account in 30 seconds.",
   "Gratuit, en 30 secondes.": "Free, in 30 seconds.",
+  "C'est fait : {name} est maintenant votre coach.": "Done: {name} is now your coach.",
 };

@@ -354,11 +354,11 @@ def _by_token(db: Session, token: str) -> Americano:
 
 def _public(db: Session, a: Americano) -> dict:
     coach = db.get(Coach, a.coach_id)
-    if not coach.join_token:
-        coach.join_token = secrets.token_urlsafe(12)
-        db.commit()
+    from ..services import coachlink
+    signup_path = coachlink.path(db, coach)
+    db.commit()
     names = [_entry_out(db, e)["name"].split(" ")[0] for e in entries(db, a, "confirme")]
-    return _summary(db, a) | {"signup_path": f"/inscription/{coach.join_token}", "players": names, "join_path": None}
+    return _summary(db, a) | {"signup_path": signup_path, "players": names, "join_path": None}
 
 
 @router.get("/public/americano/{token}")
