@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-25 (3) : le coach modifie une séance (même complète)
+Ce qui change pour les utilisateurs :
+- Coachs : bouton « Modifier » sur chaque séance à venir, même complète et confirmée : formule (seul, à deux, en groupe), jour et heure, club et terrain, joueurs (retirer, ajouter n'importe lequel de ses joueurs). Nouvelle heure ou nouveau club : l'ancien terrain réservé à la main redevient libre, une demande par SMS est annulée auprès du club ; le nouveau terrain est « réservé » ou demandé au club par SMS. Nouvelle formule : prix de Réglages › Formules, réduction de la séance gardée, nombre de joueurs de la formule.
+- Joueurs : prévenus (appli, téléphone, e-mail) quand ils sont retirés (crédits déjà débités rendus), ajoutés, ou quand leur séance change (nouvelle heure, lieu, formule, prix ; ancien horaire rappelé). Refusé si le coach ou un joueur a déjà quelque chose à la nouvelle heure.
+Tickets inclus : aucun (f0c9ed0..3d9ba7a)
+Migrations de données : aucune
+Risques et retour arrière : moyen (terrains et SMS aux clubs quand l'heure ou le club change, prix quand la formule change). Sauvegarde de la base et retour à f0c9ed0 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (192 tests backend dont 3 nouveaux, build du front) ; fenêtre « Modifier » vérifiée à l'écran dans la sandbox (pas de modification enregistrée sur les données de démo).
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (2) : réserver sans compte jusqu'au dernier moment, inscription rapide
 Ce qui change pour les utilisateurs :
 - Accueil : bouton principal « Réservez votre prochain entraînement », connexion et inscription en haut à droite. Le visiteur ouvre l'écran de réservation (/reserver) et la page d'un coach sans compte : jours et plages libres, « dès X TND / joueur », groupes ouverts. Le compte n'est demandé qu'au moment de réserver.
