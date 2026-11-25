@@ -298,7 +298,7 @@ export default {
   "Il ne vous devra plus ce montant.": "They will no longer owe you this amount.",
   "Ce n'est pas compté dans l'argent reçu.": "It isn't counted as money received.",
   "C'est retiré de ce que vous avez gagné (chiffre d'affaires et bénéfice).": "It's deducted from what you earned (revenue and profit).",
-  "Montant offert (il vous doit {x})": "Amount written off (they owe you {x})",
+  "Montant offert en TND (il vous doit {x})": "Amount written off in TND (they owe you {x})",
   "Montant offert": "Amount written off",
   "Offrir {x}": "Write off {x}",
 };

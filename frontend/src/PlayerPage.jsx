@@ -368,8 +368,8 @@ function Forgive({ player, debt, onClose, onDone }) {
         <li>{t("Ce n'est pas compté dans l'argent reçu.")}</li>
         <li>{t("C'est retiré de ce que vous avez gagné (chiffre d'affaires et bénéfice).")}</li>
       </ul>
-      <label className="field"><span className="mut">{t("Montant offert (il vous doit {x})", { x: tnd(debt) })}</span>
-        <span className="inputunit"><MoneyInput label={t("Montant offert")} value={amount} onChange={(v) => setAmount(Math.min(v || 0, debt))} /><em>TND</em></span>
+      <label className="field"><span className="mut">{t("Montant offert en TND (il vous doit {x})", { x: tnd(debt) })}</span>
+        <MoneyInput label={t("Montant offert")} value={amount} onChange={(v) => setAmount(Math.min(v || 0, debt))} />
       </label>
       <div className="actions">
         <button type="button" className="sec" onClick={onClose}>{t("Annuler")}</button>
