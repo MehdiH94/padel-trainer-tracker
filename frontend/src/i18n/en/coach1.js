@@ -266,4 +266,9 @@ export default {
   "Nom ou téléphone…": "Name or phone…",
   "Rechercher un joueur": "Search for a player",
   "Inscrire": "Add",
+  "Modifier la séance": "Edit session",
+  "Séance modifiée, les joueurs sont prévenus": "Session updated, players have been notified",
+  "Le terrain à cette heure-là": "The court at that time",
+  "L'ancien terrain est libéré (ou annulé auprès du club par SMS). Si un de vos terrains libres couvre la nouvelle heure, la séance l'utilise.": "The old court is released (or cancelled with the club by SMS). If one of your free courts covers the new time, the session uses it.",
+  "Les joueurs concernés sont prévenus (appli, téléphone et e-mail).": "The players concerned are notified (app, phone and email).",
 };

@@ -224,15 +224,16 @@ def mark_confirmed(db: Session, cb: CourtBooking) -> None:
     announce_confirmed(db, db.get(TrainingSession, cb.session_id))  # e-mail de confirmation aux joueurs
 
 
-def release_or_cancel(db: Session, coach: Coach, s: TrainingSession, sms: SmsProvider | None) -> None:
-    """La séance est annulée. Terrain réservé à la main: il redevient libre. Demande SMS: on prévient le club."""
-    for cb in db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id)):
+def release_or_cancel(db: Session, coach: Coach, s: TrainingSession, sms: SmsProvider | None, *, when: datetime | None = None) -> None:
+    """La séance est annulée (ou déplacée: when = son ancienne heure). Terrain réservé à la main: il redevient libre.
+    Demande SMS: on prévient le club."""
+    for cb in db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.status.not_in(("annulee", "refusee")))):
         club = db.get(Club, cb.club_id)
         if cb.source == "manuel":
             cb.session_id = None
             continue
         if cb.status in ("en_attente", "confirmee") and club.phone and sms:
-            start = aware(s.start).astimezone(TUNIS)
+            start = aware(when or s.start).astimezone(TUNIS)
             sms.send(club.phone, f"Bonjour, merci d'annuler ma réservation du {JOURS[start.weekday()]} {start:%d/%m} à {start:%H}h{start:%M}. {coach.name}")
         cb.status = "annulee"
 

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..auth import current_coach
 from ..db import get_db
 from ..constants import CAPACITY
-from ..models import Attendance, Club, Coach, CoachEvent, CourtBooking, CourtExpense, Payment, Player, Proposal, TrainingSession
+from ..models import Attendance, Booking, Club, Coach, CoachEvent, CourtBooking, CourtExpense, Payment, Player, Proposal, TrainingSession
 from ..schemas import PlayerPaymentOut, SessionIn, SessionOut, SessionPatch
 from ..notify import letter
 from ..services import booking as booking_svc
@@ -271,6 +271,138 @@ def add_player(session_id: int, body: AddPlayerIn, coach: Coach = Depends(curren
         sign=coach.name), "message")
     db.commit()
     cb = db.scalar(select(CourtBooking).where(CourtBooking.session_id == s.id))
+    return to_out(s, cb.status if cb else None, session_payments(db, coach.id), db)
+
+
+class SessionEditIn(BaseModel):
+    start: datetime
+    club_id: int | None = None  # None: aucun club
+    court: str = ""
+    court_booked: bool = True  # nouveau club ou nouvelle heure: terrain déjà réservé à la main (sinon SMS au club)
+    player_ids: list[int] = []
+
+
+def _place(s: TrainingSession) -> str:
+    return " · ".join(x for x in (s.club, s.court) if x)
+
+
+@router.post("/{session_id}/edit", response_model=SessionOut)
+def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db),
+                 sms: SmsProvider = Depends(get_sms_provider)):
+    """« Modifier »: le coach change l'heure, le club ou le terrain et la liste des joueurs d'une séance à venir, même
+    complète et confirmée. Le terrain suit (terrain réservé à la main libéré, club prévenu par SMS d'une annulation);
+    les joueurs retirés, ajoutés ou dont la séance change sont prévenus (appli, téléphone, e-mail)."""
+    s = get_owned_session(db, coach, session_id)
+    now = datetime.now(timezone.utc)
+    if s.status != "prevue" or aware(s.start) <= now:
+        raise HTTPException(409, "Seule une séance à venir peut être modifiée.")
+    start = aware(body.start)
+    if start <= now:
+        raise HTTPException(422, "Choisissez une heure à venir.")
+    club = None
+    if body.club_id:
+        club = db.get(Club, body.club_id)
+        if not club or club.coach_id != coach.id:
+            raise HTTPException(404, "Club introuvable")
+    court = body.court.strip()[:60]
+    ids = list(dict.fromkeys(body.player_ids))
+    for pid in ids:
+        get_owned_player(db, coach, pid)
+    before = [a.player_id for a in s.attendances]
+    removed, added = [i for i in before if i not in ids], [i for i in ids if i not in before]
+    kept = [a for a in s.attendances if a.player_id in ids]
+    old_start, old_place = aware(s.start), _place(s)
+    moved = start != old_start
+    new_club = (club.id if club else None) != s.club_id
+    end = start + timedelta(minutes=s.duration_min)
+    if moved:  # le coach (ni un joueur) n'est jamais à deux endroits à la fois
+        for x in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == coach.id, TrainingSession.status != "annulee",
+                                                          TrainingSession.id != s.id)):
+            if aware(x.start) < end and start < aware(x.start) + timedelta(minutes=x.duration_min):
+                raise HTTPException(409, f"Vous avez déjà une séance à ce moment-là ({quand(x.start, x.duration_min)}). Choisissez une autre heure.")
+        for e in db.scalars(select(CoachEvent).where(CoachEvent.coach_id == coach.id)):
+            if aware(e.start) < end and start < aware(e.start) + timedelta(minutes=e.duration_min):
+                raise HTTPException(409, f"Vous avez « {e.title} » à ce moment-là ({quand(e.start, e.duration_min)}). Choisissez une autre heure.")
+    mine = (old_start, old_start + timedelta(minutes=s.duration_min))
+    for pid in ids if moved else added:
+        p = db.get(Player, pid)
+        for a, b, label in booking_svc.player_busy(db, p):
+            if a < end and start < b and not (pid in before and (a, b) == mine):
+                raise HTTPException(409, f"{p.name} a déjà {label.replace('une séance avec ' + coach.name, 'une autre séance avec vous')} "
+                                         f"{quand(a, int((b - a).total_seconds() // 60))} : choisissez une autre heure.")
+    # Taille: celle que la séance accepte (seul 1, à deux 2, groupe 4), jamais moins que les joueurs gardés
+    cap = max(groups.capacity(s) if s.attendances else CAPACITY.get(s.kind, 4), CAPACITY.get(s.kind, 4))
+    if len(ids) > cap:
+        raise HTTPException(422, f"Cette séance accepte {cap} joueur{'s' if cap > 1 else ''} au plus.")
+
+    # Terrain: nouvelle heure ou nouveau club, l'ancien est libéré (ou annulé auprès du club) et un nouveau est pris
+    if moved or new_club:
+        for cb in db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.source == "manuel")):
+            cb.session_id = None  # réservé à la main: redevient libre
+        db.flush()
+        held = courts.held_covering(db, coach, start, s.duration_min)
+        if not held and club:
+            busy = [cb for cb in courts.overlapping(db, coach, start, s.duration_min) if cb.session_id != s.id]
+            if busy:
+                raise HTTPException(409, courts.busy_message(db, busy[0]))
+        courts.release_or_cancel(db, coach, s, sms, when=old_start)  # demandes SMS: annulées auprès du club
+        s.start = body.start
+        s.club, s.club_id, s.court = (club.name if club else ""), (club.id if club else None), court
+        db.flush()
+        held = courts.held_covering(db, coach, start, s.duration_min, merge=True)
+        if held:  # un de ses terrains libres couvre le créneau: la séance a lieu là
+            cb = next((c for c in held if club and c.club_id == club.id), held[0])
+            courts.take_part(db, cb, s)
+            s.club, s.club_id = db.get(Club, cb.club_id).name, cb.club_id
+            s.court = s.court or cb.court_label
+            if court:
+                cb.court_label = court
+        elif club:
+            courts.create_for_session(db, coach, club, s, already_booked=body.court_booked)
+    elif court != s.court:
+        s.court = court
+        for cb in db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.status.not_in(("annulee", "refusee")))):
+            cb.court_label = court
+    for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.status.in_(booking_svc.ACTIVE))):
+        if b.player_id in removed:
+            b.status = "annulee"  # retiré par le coach: crédits déjà débités rendus
+            booking_svc._refund(db, b)
+        else:
+            b.start = s.start
+    s.attendances = kept
+    for pid in added:
+        p = db.get(Player, pid)
+        own = None
+        if s.price_mode == "par_joueur" and is_vip(db, coach, p):  # joueur VIP: jamais plus que son prix VIP
+            v = grid_price(coach, s.kind, s.duration_min, vip=True)
+            own = v if v is not None and v < s.price_millimes else None
+        s.attendances.append(Attendance(player_id=pid, price_millimes=own))
+    for pr in db.scalars(select(Proposal).where(Proposal.session_id == s.id, Proposal.status == "proposee", Proposal.player_id.in_(ids))):
+        pr.status = "acceptee" if pr.player_id in added else pr.status
+    db.flush()
+    if s.attendances:
+        booking_svc.refresh(db, s)
+    changed = moved or old_place != _place(s)
+    details = booking_svc._details(s, coach)
+    was = f"Avant : {quand(old_start, s.duration_min)}{' · ' + old_place if old_place else ''}."
+    booking_svc.notify(db, [db.get(Player, i) for i in removed], f"{coach.name} vous a retiré d'une séance", lambda x: letter(
+        x.name, f"{coach.name} a modifié une séance de padel et vous n'y êtes plus inscrit :",
+        [("Quand", quand(old_start, s.duration_min)), ("Où", old_place), ("Coach", coach.name)],
+        "Si vous l'aviez payée avec vos crédits, ils vous ont été rendus. Vous pouvez réserver un autre créneau dans l'application.",
+        sign=coach.name), "message")
+    booking_svc.notify(db, [db.get(Player, i) for i in added], f"{coach.name} vous a ajouté à une séance", lambda x: letter(
+        x.name, f"{coach.name} vient de vous ajouter à une séance de padel, {quand(s.start, s.duration_min)} :", details,
+        "Elle est dans votre planning. En cas d'empêchement, gérez-la dans l'application.", sign=coach.name), "message")
+    if changed:
+        booking_svc.notify(db, [db.get(Player, a.player_id) for a in kept], "Votre séance de padel a changé", lambda x: letter(
+            x.name, f"{coach.name} a modifié votre séance de padel. La voici :", details, was,
+            "En cas d'empêchement, gérez-la dans l'application.", sign=coach.name), "message")
+    if removed:
+        booking_svc.notify_waitlist(db, s)  # une place s'est libérée
+    db.commit()
+    if club and (moved or new_club):
+        courts.send_due(db, coach, sms)  # SMS au club pour le nouveau créneau (s'il a lieu dans les 7 jours)
+    cb = db.scalar(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.status.not_in(("annulee", "refusee"))))
     return to_out(s, cb.status if cb else None, session_payments(db, coach.id), db)
 
 

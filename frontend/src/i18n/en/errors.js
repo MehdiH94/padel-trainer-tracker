@@ -16,6 +16,9 @@ const T = {
   "Adresse e-mail invalide : elle doit être de la forme nom@exemple.com.": "Invalid email address: it should look like name@example.com.",
   "Notifications refusées : autorisez-les dans les réglages du téléphone.": "Notifications blocked: allow them in your phone's settings.",
 
+  "Seule une séance à venir peut être modifiée.": "Only an upcoming session can be edited.",
+  "Choisissez une heure à venir.": "Choose a time in the future.",
+
   // --- Authentication
   "Non authentifié": "Not logged in",
   "Jeton invalide": "Invalid token",
@@ -301,6 +304,11 @@ const single = [
     (k, n) => `A ${KIND[k] ?? k} session takes ${n} player${n === "1" ? "" : "s"} at most`],
   [new RegExp(String.raw`^Vous avez déjà une séance à ce moment-là \((${WHEN})(?:, avec (.+))?\)\. Choisissez une autre heure\.$`),
     (w, who) => `You already have a session at that time (${when(w)}${who ? `, with ${who}` : ""}). Choose another time.`],
+  [new RegExp(String.raw`^(.+) a déjà une autre séance avec vous (${WHEN}) : choisissez une autre heure\.$`),
+    (who, w) => `${who} already has another session with you (${when(w)}): choose another time.`],
+  [new RegExp(String.raw`^(.+) a déjà (.+) (${WHEN}) : choisissez une autre heure\.$`),
+    (who, what, w) => `${who} is already busy (${when(w)}): choose another time.`],
+  [/^Cette séance accepte (\d+) joueurs? au plus\.$/, (n) => `This session takes ${n} player${n === "1" ? "" : "s"} at most.`],
   [new RegExp(String.raw`^Vous avez déjà une séance à ce moment-là \((${WHEN})\)\.$`),
     (w) => `You already have a session at that time (${when(w)}).`],
   [new RegExp(String.raw`^Vous avez déjà « (.+) » à ce moment-là \((${WHEN})\)\.$`),

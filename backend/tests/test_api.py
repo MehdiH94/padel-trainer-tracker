@@ -3367,3 +3367,61 @@ def test_quick_signup_then_complete_profile(client):
     mine = next(x for x in client.get("/players").json() if x["name"] == "Rapide Joueur")
     assert (mine["dominant_hand"], mine["side"], mine["goals"]) == ("gaucher", "deux", "Monter de classement")  # vu par son coach
     assert pc.put("/me/profile", json={"dominant_hand": "ambidextre"}).status_code == 422
+
+
+def test_coach_edits_full_confirmed_session(client):
+    """« Modifier »: heure, club, terrain et joueurs d'une séance complète et confirmée; terrain et joueurs suivent."""
+    from app.notify import OUTBOX
+    marsa = mkclub(client)
+    gammarth = client.post("/clubs", json={"name": "Gammarth Padel", "phone": "71 999 888"}).json()
+    a, ac = player_client(client, name="Amine")
+    b, bc = player_client(client, name="Bilel")
+    c, cc = player_client(client, name="Chedly")
+    start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=17, minute=0, second=0, microsecond=0)
+    s = client.post("/sessions", json={"start": start.isoformat(), "kind": "duo", "club_id": marsa["id"], "court_booked": True,
+                                       "court": "Terrain 1", "player_ids": [a["id"], b["id"]], "price_millimes": 40000}).json()[0]
+    assert s["court_status"] == "confirmee" and s["max_players"] == 2
+    OUTBOX.clear()
+    n_sms = len(FakeSmsProvider.sent)
+    later = start + timedelta(hours=2)
+    out = client.post(f"/sessions/{s['id']}/edit", json={"start": later.isoformat(), "club_id": gammarth["id"], "court": "Central",
+                                                         "court_booked": False, "player_ids": [a["id"], c["id"]]})
+    assert out.status_code == 200, out.text
+    out = out.json()
+    assert out["player_ids"] == [a["id"], c["id"]] and out["club"] == "Gammarth Padel" and out["court"] == "Central"
+    assert datetime.fromisoformat(out["start"].replace("Z", "+00:00")) == later
+    assert out["court_status"] == "en_attente"  # demande envoyée au nouveau club
+    assert FakeSmsProvider.sent[n_sms][0] == "+21671999888" and len(FakeSmsProvider.sent) == n_sms + 1
+    cbs = client.get("/court-bookings").json()
+    assert any(x["free"] and x["club_id"] == marsa["id"] for x in cbs)  # l'ancien terrain réservé à la main redevient libre
+    subjects = {to: subj for to, subj, _ in OUTBOX}
+    assert subjects[f"p{a['id']}@x.tn"] == "Votre séance de padel a changé"
+    assert subjects[f"p{b['id']}@x.tn"] == "Coach Test vous a retiré d'une séance"
+    assert subjects[f"p{c['id']}@x.tn"] == "Coach Test vous a ajouté à une séance"
+    assert len(bc.get("/me/sessions").json()["upcoming"]) == 0 and len(cc.get("/me/sessions").json()["upcoming"]) == 1
+    # seulement le terrain: personne n'est retiré, les joueurs sont prévenus du changement
+    OUTBOX.clear()
+    out = client.post(f"/sessions/{s['id']}/edit", json={"start": later.isoformat(), "club_id": gammarth["id"], "court": "Terrain 4",
+                                                         "player_ids": [a["id"], c["id"]]}).json()
+    assert out["court"] == "Terrain 4" and len(OUTBOX) == 2
+    # trop de joueurs pour une séance à deux, heure passée, autre coach
+    assert client.post(f"/sessions/{s['id']}/edit", json={"start": later.isoformat(), "player_ids": [a["id"], b["id"], c["id"]]}).status_code == 422
+    assert client.post(f"/sessions/{s['id']}/edit", json={"start": "2020-01-01T10:00:00Z", "player_ids": [a["id"]]}).status_code == 422
+    assert register("autre@b.tn").post(f"/sessions/{s['id']}/edit", json={"start": later.isoformat()}).status_code == 404
+
+
+def test_coach_edit_refuses_clashes(client):
+    a = mkplayer(client, name="Amine")
+    start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)
+    s1 = client.post("/sessions", json={"start": start.isoformat(), "player_ids": [a["id"]]}).json()[0]
+    s2 = client.post("/sessions", json={"start": (start + timedelta(hours=3)).isoformat()}).json()[0]
+    r = client.post(f"/sessions/{s2['id']}/edit", json={"start": start.isoformat(), "player_ids": []})
+    assert r.status_code == 409 and "déjà une séance" in r.json()["detail"]
+    # le joueur gardé ne bloque pas le déplacement de sa propre séance
+    r = client.post(f"/sessions/{s1['id']}/edit", json={"start": (start + timedelta(minutes=30)).isoformat(), "player_ids": [a["id"]]})
+    assert r.status_code == 200
+    # mais il ne peut pas être ajouté à une séance qui chevauche celle où il est déjà
+    s3 = client.post("/sessions", json={"start": (start + timedelta(days=1)).isoformat()}).json()[0]
+    client.post(f"/sessions/{s3['id']}/edit", json={"start": (start + timedelta(days=1)).isoformat(), "player_ids": []})
+    r = client.post(f"/sessions/{s2['id']}/edit", json={"start": (start + timedelta(minutes=45)).isoformat(), "player_ids": []})
+    assert r.status_code == 409
