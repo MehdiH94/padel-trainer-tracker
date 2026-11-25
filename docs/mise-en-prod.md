@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-25 (6) : americano, scores enregistrés et vue des joueurs
+Ce qui change pour les utilisateurs :
+- Coachs : un score saisi dans un americano lancé ne s'efface plus (avant : l'écran repartait de la version chargée à l'ouverture et le score disparaissait au rafraîchissement suivant).
+- Joueurs inscrits avec un compte : carte « En cours » dans « Quoi de neuf » quand le tournoi est lancé, « Mes matchs et le classement » en lecture seule : mon prochain match (tour, terrain, partenaire, adversaires, ou au repos), tous les matchs avec les scores (les siens en avant), classement (sa ligne en avant), mis à jour toutes les 20 s. Visible jusqu'à 2 jours après la date.
+Tickets inclus : aucun (8392f4d..)
+Migrations de données : aucune
+Risques et retour arrière : faible. Nouvelle route en lecture seule /me/americanos/{id}/live (joueur inscrit et confirmé seulement). Sauvegarde de la base et retour à 8392f4d gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (197 tests backend, dont la vue joueur) ; sandbox : tournoi lancé, scores saisis gardés après retour et rechargement, vue joueur vérifiée sur téléphone.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (5) : liens d'inscription des coachs, petite affiche A5
 Ce qui change pour les utilisateurs :
 - Lien d'inscription du coach lisible : padel-boost.net/inscription/<nom-du-coach> (ex. /inscription/hatem-zarrouk ; même nom : -2). Les anciens liens à jeton marchent toujours. Joueurs › « Mon lien d'inscription » montre le nouveau.
