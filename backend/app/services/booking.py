@@ -996,6 +996,27 @@ def complete_finished(db: Session, coach_id: int | None = None, now: datetime | 
     return done
 
 
+def repair_waiting(db: Session, now: datetime | None = None) -> int:
+    """Réservations restées « en attente d'autres joueurs » alors que la séance est complète (le coach avait ajouté
+    lui-même le partenaire, avant la correction): remises d'aplomb. Séance à venir: recalculée (joueurs prévenus
+    de la confirmation); séance passée: simplement confirmée, sans message, pour qu'elle soit effectuée et payée."""
+    now = now or datetime.now(timezone.utc)
+    ids = set(db.scalars(select(Booking.session_id).where(Booking.status == "attente_joueurs", Booking.session_id.is_not(None))))
+    fixed = 0
+    for s in db.scalars(select(TrainingSession).where(TrainingSession.id.in_(ids), TrainingSession.status == "prevue")):
+        if not s.attendances or not groups.is_complete(s):
+            continue
+        if aware(s.start) > now:
+            refresh(db, s)
+        else:
+            for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.status == "attente_joueurs")):
+                b.status, b.notified_at = "confirmee", b.notified_at or now
+        fixed += 1
+    if fixed:
+        db.commit()
+    return fixed
+
+
 def coach_cancel_session(db: Session, s: TrainingSession, tell: bool = True) -> None:
     """Le coach annule une séance: toutes les réservations payées avec des crédits sont remboursées,
     les joueurs sont prévenus (pas pour une séance déjà passée, annulée après coup)."""

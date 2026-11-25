@@ -264,6 +264,7 @@ def add_player(session_id: int, body: AddPlayerIn, coach: Coach = Depends(curren
         own = v if v is not None and v < s.price_millimes else None
     s.attendances.append(Attendance(player_id=body.player_id, price_millimes=own))
     db.flush()
+    booking_svc.refresh(db, s)  # séance montée par un joueur (« en attente d'un partenaire »): complète, donc confirmée
     # le joueur est prévenu (appli, téléphone et e-mail): « tel coach vient de vous ajouter à la séance… »
     booking_svc.notify(db, [p], f"{coach.name} vous a ajouté à une séance", lambda x: letter(
         x.name, f"{coach.name} vient de vous ajouter à une séance de padel, {quand(s.start, s.duration_min)} :",

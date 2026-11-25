@@ -3447,3 +3447,30 @@ def test_coach_changes_session_kind(client):
     assert r.status_code == 422 and "retirez des joueurs" in r.json()["detail"]
     out = client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "kind": "groupe", "player_ids": [a["id"], b["id"]]}).json()
     assert out["kind"] == "groupe" and out["max_players"] == 4 and out["price_millimes"] == 25000
+
+
+def test_coach_adding_a_player_completes_a_waiting_duo(client):
+    """Bug: une joueuse réserve un duo (en attente d'un partenaire), le coach ajoute lui-même un joueur depuis la
+    séance: la séance est complète, la réservation doit passer « confirmée » (plus « à compléter »)."""
+    open_week(client, auto_confirm=False)
+    a, pa = player_client(client, name="Imene", gender="F", category="P100-")
+    b = mkplayer(client, name="Sarra", gender="F", category="P100-")
+    start = _future_slot(pa, 30)
+    free_court(client, start)
+    r = pa.post("/me/book", json={"kind": "duo", "start": start, "kinds": ["duo"]}).json()
+    client.post(f"/booking/requests/{r['id']}/accept", json={})
+    req = next(x for x in client.get("/booking/requests").json() if x["id"] == r["id"])
+    assert req["status"] == "attente_joueurs"
+    sid = req["session_id"]
+    assert client.post(f"/sessions/{sid}/players", json={"player_id": b["id"]}).status_code == 200
+    assert all(x["id"] != r["id"] for x in client.get("/booking/requests").json())  # plus dans « à compléter »
+    assert client.get("/booking/summary").json()["waiting_players"] == 0
+    assert pa.get("/me/sessions").json()["upcoming"][0]["status"] == "confirmee"
+    # données d'avant la correction: réservation restée « en attente » dans une séance complète, réparée toute seule
+    from app.models import Booking
+    from app.services.booking import repair_waiting
+    with TestSession() as db:
+        db.get(Booking, r["id"]).status = "attente_joueurs"
+        db.commit()
+        assert repair_waiting(db) == 1 and db.get(Booking, r["id"]).status == "confirmee"
+        assert repair_waiting(db) == 0
