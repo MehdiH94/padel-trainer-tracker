@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-25 (7) : joueur absent, effacement de dette (geste commercial)
+Ce qui change pour les utilisateurs :
+- Coachs : un joueur absent (remboursé) n'est plus à noter ; la séance sort de « séances à noter » quand les autres ont leur retour, et le panneau indique qu'il n'y a ni retour ni araignée à remplir pour lui.
+- Coachs : fiche joueur › Finances › « Effacer sa dette (geste commercial) », tout ou partie. Pas un paiement : rien d'encaissé, montant retiré de « Gagné » dans Finance (mention et section « Gestes commerciaux »), impayé soldé. Fiche : « Versé + Offert − Séances » et liste des gestes.
+Tickets inclus : aucun (6da6473..)
+Migrations de données : aucune (geste enregistré comme paiement de type « geste », ou mouvement de crédits « geste » pour un solde négatif).
+Risques et retour arrière : faible à moyen (calculs de Finance). Retour arrière : l'ancien code compterait un geste déjà saisi comme non réglé (impayé qui réapparaît) ; sauvegarde de la base et retour à 6da6473 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (200 tests backend, dont absent, geste sur séances et sur solde négatif, Finance) ; fenêtre « Effacer sa dette » vérifiée à l'écran dans la sandbox.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (6) : americano, scores enregistrés et vue des joueurs
 Ce qui change pour les utilisateurs :
 - Coachs : un score saisi dans un americano lancé ne s'efface plus (avant : l'écran repartait de la version chargée à l'ouverture et le score disparaissait au rafraîchissement suivant).
