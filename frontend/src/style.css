@@ -1243,6 +1243,3 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .dup-card { display: grid; gap: 8px; border-left: 4px solid var(--brand, #f97316); }
 .dup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dup-row .small-p { min-width: 0; }
-.g-direct { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 400px; min-height: 44px; padding: 0 18px;
-  border-radius: 99px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font: 500 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; box-shadow: none; }
-.g-direct:disabled { opacity: .6; }

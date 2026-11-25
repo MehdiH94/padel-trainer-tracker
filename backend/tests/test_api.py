@@ -3554,21 +3554,3 @@ def test_player_with_an_account_joins_a_coach_by_link(client):
     assert [x["name"] for x in other.get("/players").json()] == ["Sans Coach"]
     assert len(pc.get("/me").json()["favorites"]["coach_ids"]) == 2
     assert pc.post("/auth/join/inconnu").status_code == 404
-
-
-def test_google_direct_redirect_checks_state_and_nonce(client):
-    """Appli installée sur iPhone: connexion directe chez Google (sans son script), jeton renvoyé par formulaire."""
-    import jwt as pyjwt
-    tok = pyjwt.encode({"nonce": "n123", "email": "a@gmail.com"}, "k", algorithm="HS256")
-    form = {"Content-Type": "application/x-www-form-urlencoded"}
-    anon = TestClient(app)
-    r = anon.post("/auth/google", content=f"id_token={tok}&state=n123", headers=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/google-retour#e=1"  # pas de cookie: refusé
-    anon.cookies.set("g_state", "autre")
-    r = anon.post("/auth/google", content=f"id_token={tok}&state=autre", headers=form, follow_redirects=False)
-    assert r.headers["location"] == "/google-retour#e=1"  # nonce du jeton différent
-    anon.cookies.set("g_state", "n123")
-    r = anon.post("/auth/google", content=f"id_token={tok}&state=n123", headers=form, follow_redirects=False)
-    assert r.headers["location"] == f"/google-retour#c={tok}"
-    r = anon.post("/auth/google", content="error=access_denied&state=n123", headers=form, follow_redirects=False)
-    assert r.headers["location"] == "/google-retour#e=1"

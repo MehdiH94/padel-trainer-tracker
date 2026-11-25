@@ -190,24 +190,6 @@ async def google_redirect(request: Request):
     il repart vers l'appli dans le fragment de l'adresse (jamais envoyé au serveur ni gardé dans les journaux)."""
     from urllib.parse import parse_qs, quote
     form = parse_qs((await request.body()).decode("utf-8", "ignore"))
-    if "id_token" in form or "state" in form or "error" in form:
-        # Connexion directe chez Google (appli installée sur iPhone, sans le script de Google): jeton d'identité
-        # renvoyé ici par Google; « state » doit être celui que l'appli a mis dans son cookie avant de partir
-        # (et « nonce » dans le jeton), pour qu'on ne puisse pas y glisser le jeton de quelqu'un d'autre.
-        token = (form.get("id_token") or [""])[0]
-        state = (form.get("state") or [""])[0]
-        expected = request.cookies.get("g_state", "")
-        if not token or not state or not expected or not secrets.compare_digest(state, expected):
-            return RedirectResponse("/google-retour#e=1", status_code=303)
-        try:
-            data = jwt.decode(token, options={"verify_signature": False})  # signature vérifiée à la connexion
-        except jwt.PyJWTError:
-            return RedirectResponse("/google-retour#e=1", status_code=303)
-        if not secrets.compare_digest(str(data.get("nonce", "")), expected):
-            return RedirectResponse("/google-retour#e=1", status_code=303)
-        res = RedirectResponse(f"/google-retour#c={quote(token)}", status_code=303)
-        res.delete_cookie("g_state", path="/api/auth/google")
-        return res
     credential = (form.get("credential") or [""])[0]
     csrf = (form.get("g_csrf_token") or [""])[0]
     if not credential or not csrf or request.cookies.get("g_csrf_token") != csrf:
