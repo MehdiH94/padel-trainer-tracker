@@ -308,6 +308,8 @@ const single = [
     (who, w) => `${who} already has another session with you (${when(w)}): choose another time.`],
   [new RegExp(String.raw`^(.+) a déjà (.+) (${WHEN}) : choisissez une autre heure\.$`),
     (who, what, w) => `${who} is already busy (${when(w)}): choose another time.`],
+  [/^Une séance (seul|à deux|en groupe) accepte (\d+) joueurs? au plus : retirez des joueurs\.$/,
+    (k, n) => `A ${KIND_FR[k]} session takes ${n} player${n === "1" ? "" : "s"} at most: remove some players.`],
   [/^Cette séance accepte (\d+) joueurs? au plus\.$/, (n) => `This session takes ${n} player${n === "1" ? "" : "s"} at most.`],
   [new RegExp(String.raw`^Vous avez déjà une séance à ce moment-là \((${WHEN})\)\.$`),
     (w) => `You already have a session at that time (${when(w)}).`],

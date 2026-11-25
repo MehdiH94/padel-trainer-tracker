@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..auth import current_coach
 from ..db import get_db
 from ..constants import CAPACITY
-from ..models import Attendance, Booking, Club, Coach, CoachEvent, CourtBooking, CourtExpense, Payment, Player, Proposal, TrainingSession
+from ..models import Attendance, Booking, Club, Coach, CoachEvent, CourtBooking, CreditTx, CourtExpense, Payment, Player, Proposal, TrainingSession
 from ..schemas import PlayerPaymentOut, SessionIn, SessionOut, SessionPatch
 from ..notify import letter
 from ..services import booking as booking_svc
@@ -280,6 +280,28 @@ class SessionEditIn(BaseModel):
     court: str = ""
     court_booked: bool = True  # nouveau club ou nouvelle heure: terrain déjà réservé à la main (sinon SMS au club)
     player_ids: list[int] = []
+    kind: str | None = None  # formule: individuel / duo / groupe (None: inchangée)
+
+
+KIND_LABEL = {"individuel": "seul", "duo": "à deux", "groupe": "en groupe"}
+
+
+def _reprice_kind(db: Session, coach: Coach, s: TrainingSession, kind: str) -> None:
+    """Nouvelle formule: prix de Réglages › Formules pour cette formule, en gardant la réduction accordée (en dinars);
+    sans prix réglé pour cette formule, le prix ne change pas. Les prix VIP suivent."""
+    old_grid = grid_price(coach, s.kind, s.duration_min)
+    new_grid = grid_price(coach, kind, s.duration_min)
+    if s.price_mode == "par_joueur" and old_grid is not None and new_grid is not None:
+        off = max(old_grid - s.price_millimes, 0)
+        s.price_millimes = max(new_grid - off, 0)
+        vgrid = grid_price(coach, kind, s.duration_min, vip=True)
+        for a in s.attendances:
+            if a.price_millimes is not None:
+                v = max((vgrid or new_grid) - off, 0)
+                a.price_millimes = v if v < s.price_millimes else None
+    s.kind = kind
+    for a in s.attendances:  # le coach décide de la formule: la séance n'est plus formée par les joueurs
+        a.accepted_kinds, a.accepted_opts = "", ""
 
 
 def _place(s: TrainingSession) -> str:
@@ -304,6 +326,9 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
         club = db.get(Club, body.club_id)
         if not club or club.coach_id != coach.id:
             raise HTTPException(404, "Club introuvable")
+    if body.kind is not None and body.kind not in CAPACITY:
+        raise HTTPException(422, "Type de séance invalide")
+    new_kind = body.kind if body.kind and body.kind != s.kind else None
     court = body.court.strip()[:60]
     ids = list(dict.fromkeys(body.player_ids))
     for pid in ids:
@@ -311,7 +336,7 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     before = [a.player_id for a in s.attendances]
     removed, added = [i for i in before if i not in ids], [i for i in ids if i not in before]
     kept = [a for a in s.attendances if a.player_id in ids]
-    old_start, old_place = aware(s.start), _place(s)
+    old_start, old_place, old_kind, old_price = aware(s.start), _place(s), s.kind, s.price_millimes
     moved = start != old_start
     new_club = (club.id if club else None) != s.club_id
     end = start + timedelta(minutes=s.duration_min)
@@ -331,9 +356,13 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
                 raise HTTPException(409, f"{p.name} a déjà {label.replace('une séance avec ' + coach.name, 'une autre séance avec vous')} "
                                          f"{quand(a, int((b - a).total_seconds() // 60))} : choisissez une autre heure.")
     # Taille: celle que la séance accepte (seul 1, à deux 2, groupe 4), jamais moins que les joueurs gardés
-    cap = max(groups.capacity(s) if s.attendances else CAPACITY.get(s.kind, 4), CAPACITY.get(s.kind, 4))
+    cap = CAPACITY[new_kind] if new_kind else max(groups.capacity(s) if s.attendances else CAPACITY.get(s.kind, 4), CAPACITY.get(s.kind, 4))
     if len(ids) > cap:
+        if new_kind:
+            raise HTTPException(422, f"Une séance {KIND_LABEL[new_kind]} accepte {cap} joueur{'s' if cap > 1 else ''} au plus : retirez des joueurs.")
         raise HTTPException(422, f"Cette séance accepte {cap} joueur{'s' if cap > 1 else ''} au plus.")
+    if new_kind:
+        _reprice_kind(db, coach, s, new_kind)
 
     # Terrain: nouvelle heure ou nouveau club, l'ancien est libéré (ou annulé auprès du club) et un nouveau est pris
     if moved or new_club:
@@ -369,6 +398,16 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
             booking_svc._refund(db, b)
         else:
             b.start = s.start
+            if new_kind:
+                a = next((x for x in kept if x.player_id == b.player_id), None)
+                price = a.price_millimes if a is not None and a.price_millimes is not None else s.price_millimes
+                b.kind, b.price_millimes = s.kind, price
+                if b.charged_millimes and b.charged_millimes != price:  # déjà payé avec les crédits: différence rendue ou débitée
+                    db.add(CreditTx(coach_id=b.coach_id, player_id=b.player_id, amount_millimes=b.charged_millimes - price,
+                                    reason="ajustement", booking_id=b.id))
+                    b.charged_millimes = price
+                    if a is not None:
+                        a.credit_paid_millimes = price
     s.attendances = kept
     for pid in added:
         p = db.get(Player, pid)
@@ -382,9 +421,12 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     db.flush()
     if s.attendances:
         booking_svc.refresh(db, s)
-    changed = moved or old_place != _place(s)
+    changed = moved or old_place != _place(s) or s.kind != old_kind
     details = booking_svc._details(s, coach)
-    was = f"Avant : {quand(old_start, s.duration_min)}{' · ' + old_place if old_place else ''}."
+    if s.price_millimes != old_price and s.price_millimes:
+        details = details + [("Prix", f"{dinars(s.price_millimes)}{' par joueur' if s.price_mode == 'par_joueur' else ' (total)'}")]
+    was = (f"Avant : {quand(old_start, s.duration_min)}{' · ' + old_place if old_place else ''}"
+           f"{' · ' + KIND_LABEL.get(old_kind, '') if s.kind != old_kind else ''}.")
     booking_svc.notify(db, [db.get(Player, i) for i in removed], f"{coach.name} vous a retiré d'une séance", lambda x: letter(
         x.name, f"{coach.name} a modifié une séance de padel et vous n'y êtes plus inscrit :",
         [("Quand", quand(old_start, s.duration_min)), ("Où", old_place), ("Coach", coach.name)],

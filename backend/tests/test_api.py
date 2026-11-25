@@ -3425,3 +3425,25 @@ def test_coach_edit_refuses_clashes(client):
     client.post(f"/sessions/{s3['id']}/edit", json={"start": (start + timedelta(days=1)).isoformat(), "player_ids": []})
     r = client.post(f"/sessions/{s2['id']}/edit", json={"start": (start + timedelta(minutes=45)).isoformat(), "player_ids": []})
     assert r.status_code == 409
+
+
+def test_coach_changes_session_kind(client):
+    """« Modifier »: seul → à deux (prix de la formule, réduction gardée), puis trop de joueurs pour revenir à seul."""
+    open_week(client)  # 60 / 40 / 30 TND par joueur
+    from app.notify import OUTBOX
+    a, ac = player_client(client, name="Amine")
+    b, bc = player_client(client, name="Bilel")
+    start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)
+    s = client.post("/sessions", json={"start": start.isoformat(), "kind": "individuel", "player_ids": [a["id"]], "discount_millimes": 5000}).json()[0]
+    assert s["price_millimes"] == 55000 and s["max_players"] == 1
+    OUTBOX.clear()
+    out = client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "kind": "duo", "player_ids": [a["id"], b["id"]]})
+    assert out.status_code == 200, out.text
+    out = out.json()
+    assert out["kind"] == "duo" and out["max_players"] == 2 and out["price_millimes"] == 35000 and out["player_ids"] == [a["id"], b["id"]]
+    mail = {to: body for to, subj, body in OUTBOX}
+    assert "35 TND par joueur" in mail[f"p{a['id']}@x.tn"] and "seul" in mail[f"p{a['id']}@x.tn"]
+    r = client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "kind": "individuel", "player_ids": [a["id"], b["id"]]})
+    assert r.status_code == 422 and "retirez des joueurs" in r.json()["detail"]
+    out = client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "kind": "groupe", "player_ids": [a["id"], b["id"]]}).json()
+    assert out["kind"] == "groupe" and out["max_players"] == 4 and out["price_millimes"] == 25000

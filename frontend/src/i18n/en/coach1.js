@@ -271,4 +271,7 @@ export default {
   "Le terrain à cette heure-là": "The court at that time",
   "L'ancien terrain est libéré (ou annulé auprès du club par SMS). Si un de vos terrains libres couvre la nouvelle heure, la séance l'utilise.": "The old court is released (or cancelled with the club by SMS). If one of your free courts covers the new time, the session uses it.",
   "Les joueurs concernés sont prévenus (appli, téléphone et e-mail).": "The players concerned are notified (app, phone and email).",
+  "Le prix suit celui de cette formule dans vos Réglages (la réduction de la séance est gardée).": "The price follows this format's price in your Settings (the session's discount is kept).",
+  "Cette formule accepte {n} joueurs : retirez-en {k}.": "This format takes {n} players: remove {k}.",
+  "Cette formule accepte {n} joueur : retirez-en {k}.": "This format takes {n} player: remove {k}.",
 };

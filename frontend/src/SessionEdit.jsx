@@ -1,11 +1,11 @@
-// « Modifier » une séance à venir, même complète et confirmée: jour et heure, club et terrain, joueurs.
+// « Modifier » une séance à venir, même complète et confirmée: formule, jour et heure, club et terrain, joueurs.
 // Le serveur s'occupe du terrain (libéré, ou annulé auprès du club) et prévient les joueurs concernés.
 import { useEffect, useState } from "react";
 import { api, peek, toDate } from "./api.js";
 import Icon from "./Icon.jsx";
 import { t } from "./i18n.js";
 import { Modal, toast, toastError } from "./feedback.jsx";
-import { Avatar, CategoryBadge, DateSelect, TimeSelect } from "./ui.jsx";
+import { Avatar, CategoryBadge, DateSelect, KIND, TimeSelect } from "./ui.jsx";
 
 const TZ = "Africa/Tunis";
 const norm = (x) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -16,6 +16,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
   const time0 = d0.toLocaleTimeString("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
   const [f, setF] = useState({ date: date0, time: time0, club_id: s.club_id ? String(s.club_id) : "", court: s.court || "", court_booked: true });
   const [ids, setIds] = useState(s.player_ids);
+  const [kind, setKind] = useState(s.kind);
   const [players, setPlayers] = useState(() => peek("/players") ?? null);
   const [clubs, setClubs] = useState([]);
   const [q, setQ] = useState("");
@@ -28,7 +29,9 @@ export default function SessionEdit({ s, onClose, onDone }) {
   }, []);
   const byId = Object.fromEntries((players ?? []).map((p) => [p.id, p]));
   const placeChanged = f.date !== date0 || f.time !== time0 || f.club_id !== (s.club_id ? String(s.club_id) : "");
-  const full = ids.length >= s.max_players;
+  const max = kind === s.kind ? s.max_players : KIND[kind].cap;
+  const full = ids.length >= max;
+  const over = ids.length > max;
   const list = (players ?? []).filter((p) => !ids.includes(p.id) && norm(`${p.name} ${p.phone ?? ""}`).includes(norm(q)));
   const removed = s.player_ids.filter((i) => !ids.includes(i)).length;
   const added = ids.filter((i) => !s.player_ids.includes(i)).length;
@@ -38,7 +41,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
     setErr("");
     try {
       await api(`/sessions/${s.id}/edit`, { method: "POST", body: {
-        start: `${f.date}T${f.time}:00+01:00`, club_id: f.club_id ? +f.club_id : null, court: f.court, court_booked: f.court_booked, player_ids: ids,
+        start: `${f.date}T${f.time}:00+01:00`, club_id: f.club_id ? +f.club_id : null, court: f.court, court_booked: f.court_booked, player_ids: ids, kind,
       } });
       toast(t("Séance modifiée, les joueurs sont prévenus"));
       onDone();
@@ -51,6 +54,15 @@ export default function SessionEdit({ s, onClose, onDone }) {
     <Modal onClose={onClose} label={t("Modifier la séance")}>
       <form onSubmit={save}>
         <b className="sheet-title">{t("Modifier la séance")}</b>
+        <div className="field" role="group" aria-label={t("Type de séance")}>
+          <span className="mut">{t("Type de séance")}</span>
+          <div className="seg">
+            {Object.entries(KIND).map(([k, v]) => (
+              <button type="button" key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{v.label}<span className="seg-sub">{v.short}</span></button>
+            ))}
+          </div>
+          {kind !== s.kind && <span className="mut small-p">{t("Le prix suit celui de cette formule dans vos Réglages (la réduction de la séance est gardée).")}</span>}
+        </div>
         <div className="grid">
           <label className="field"><span className="mut">{t("Date")}</span><DateSelect label={t("Date")} value={f.date} from={0} to={180} onChange={(v) => setF({ ...f, date: v })} /></label>
           <label className="field"><span className="mut">{t("Heure de début")}</span><TimeSelect label={t("Heure de début")} value={f.time} onChange={(v) => setF({ ...f, time: v })} /></label>
@@ -75,7 +87,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
           </div>
         )}
         <div className="field">
-          <span className="mut">{t("Joueurs")} ({ids.length}/{s.max_players})</span>
+          <span className="mut">{t("Joueurs")} ({ids.length}/{max})</span>
           <div className="edit-players">
             {ids.map((id) => (
               <div key={id} className="picker-row">
@@ -101,11 +113,12 @@ export default function SessionEdit({ s, onClose, onDone }) {
             </>
           )}
         </div>
-        {(placeChanged || removed > 0 || added > 0) && <p className="mut small-p"><Icon name="send" size={13} /> {t("Les joueurs concernés sont prévenus (appli, téléphone et e-mail).")}</p>}
+        {over && <div className="note warn"><Icon name="alert" size={14} /> {t(max > 1 ? "Cette formule accepte {n} joueurs : retirez-en {k}." : "Cette formule accepte {n} joueur : retirez-en {k}.", { n: max, k: ids.length - max })}</div>}
+        {(kind !== s.kind || placeChanged || removed > 0 || added > 0) && <p className="mut small-p"><Icon name="send" size={13} /> {t("Les joueurs concernés sont prévenus (appli, téléphone et e-mail).")}</p>}
         {err && <div className="err" role="alert">{err}</div>}
         <div className="actions">
           <button type="button" className="sec" onClick={onClose}>{t("Annuler")}</button>
-          <button disabled={busy}><Icon name="check" size={15} /> {t(busy ? "Enregistrement…" : "Enregistrer")}</button>
+          <button disabled={busy || over}><Icon name="check" size={15} /> {t(busy ? "Enregistrement…" : "Enregistrer")}</button>
         </div>
       </form>
     </Modal>
