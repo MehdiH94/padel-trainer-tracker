@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-26 : durée d'une séance modifiable
+Ce qui change pour les utilisateurs :
+- Coachs : « Modifier » une séance à venir permet aussi de changer sa durée (1 h ou 1 h 30). Prix de la formule pour cette durée (Réglages › Formules), réduction gardée. Terrain : « Réservé » = son terrain réservé à la main suit la séance (heure, durée), « Le demander au club » = SMS au club, l'ancienne demande annulée ; un terrain libre qui couvre le créneau est utilisé. Chevauchement refusé ; joueurs prévenus (ancien horaire rappelé).
+- Correctif : rallonger une séance dont le terrain était réservé à la main n'est plus refusé (« vous avez déjà un terrain à ce moment-là »).
+Tickets inclus : aucun (ee3ddb0..)
+Migrations de données : aucune
+Risques et retour arrière : faible. Sauvegarde de la base et retour à ee3ddb0 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (201 tests backend, dont durée, prix, terrain qui suit, chevauchement) ; fenêtre « Modifier » vérifiée à l'écran dans la sandbox.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-25 (7) : joueur absent, effacement de dette (geste commercial)
 Ce qui change pour les utilisateurs :
 - Coachs : un joueur absent (remboursé) n'est plus à noter ; la séance sort de « séances à noter » quand les autres ont leur retour, et le panneau indique qu'il n'y a ni retour ni araignée à remplir pour lui.
