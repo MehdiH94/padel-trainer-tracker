@@ -1251,3 +1251,5 @@ section > .row > a.link { color: var(--brand-d); text-decoration: none; font-wei
 .am-next { display: grid; gap: 3px; border-left: 5px solid var(--brand); }
 .am-next .pill { justify-self: start; }
 .am-live-view { max-height: 75dvh; overflow-y: auto; }
+.cal-block.americano, .cal-dot.americano, .cal-pill.americano { background: var(--brand); color: #fff; }
+.am-plan-card { width: 100%; text-align: left; color: var(--txt); border-left: 5px solid var(--brand); }

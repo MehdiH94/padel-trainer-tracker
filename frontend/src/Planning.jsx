@@ -106,6 +106,7 @@ export default function Planning({ go, summary }) {
   const [offs, setOffs] = useState(() => peek("/time-off") ?? []); // absences du coach
   const [addingOff, setAddingOff] = useState(false);
   const [events, setEvents] = useState(() => peek("/coach-events") ?? []); // autres choses sur le planning
+  const [americanos, setAmericanos] = useState(() => peek("/americanos") ?? []); // ses americanos, dans le planning aussi
   const [addingEvent, setAddingEvent] = useState(null); // null, ou { date, time } (formulaire ouvert)
   const [inviteFor, setInviteFor] = useState(null); // séance qui vient d'être créée: inviter des joueurs
   const [addingCourt, setAddingCourt] = useState(false);
@@ -119,7 +120,14 @@ export default function Planning({ go, summary }) {
     api("/promotions").then((r) => setPromos(r.items)).catch(() => {});
     api("/time-off").then(setOffs).catch(() => {});
     api("/coach-events").then(setEvents).catch(() => {});
+    api("/americanos").then(setAmericanos).catch(() => {});
   };
+  // Organiser un americano depuis le planning: jour et heure déjà remplis dans le formulaire
+  const newAmericano = (at) => {
+    try { sessionStorage.setItem("americano-prefill", JSON.stringify(at ?? { date: sel })); } catch { /* stockage indisponible */ }
+    go("americano/nouveau");
+  };
+  const amOf = (k) => americanos.filter((a) => a.start && !a.cancelled && dayKey(a.start) === k);
   const removeEvent = async (ev) => {
     if (!(await confirmDialog({ title: t("Supprimer « {title} » ?", { title: ev.title }), message: t("Ce créneau pourra de nouveau être proposé à vos joueurs."), confirm: t("Supprimer"), danger: true }))) return;
     api(`/coach-events/${ev.id}`, { method: "DELETE" }).then(() => { toast(t("Supprimé du planning")); load(); }).catch(toastError);
@@ -218,13 +226,14 @@ export default function Planning({ go, summary }) {
             <button className="small sec" onClick={() => { setAddingCourt(!addingCourt); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Terrain")}</button>
             <button className="small sec" onClick={() => { setAddingOff(!addingOff); setAddingCourt(false); setAddingEvent(null); }}><Icon name="sun" size={15} /> {t("Absence")}</button>
             <button className="small sec" onClick={() => { setAddingEvent(addingEvent ? null : {}); setAddingCourt(false); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Autre")}</button>
+            <button className="small sec" onClick={() => newAmericano()}><Icon name="trophy" size={15} /> {t("Americano")}</button>
           </div>
           {addingEvent && <EventForm key={JSON.stringify(addingEvent)} initial={addingEvent} onCancel={() => setAddingEvent(null)} onDone={() => { setAddingEvent(null); load(); }} />}
           {addingCourt && <ManualForm key={JSON.stringify(courtAt)} initial={courtAt} clubs={clubs} onCancel={() => { setAddingCourt(false); setCourtAt(null); }} onDone={() => { setAddingCourt(false); setCourtAt(null); load(); }} />}
           {addingOff && <TimeOffForm onCancel={() => setAddingOff(false)} onDone={() => { setAddingOff(false); load(); }} />}
           {adding && <SessionForm key={JSON.stringify(prefill)} initial={prefill} players={players} onDone={created} />}
           {sessions === null ? <Loading rows={2} /> : (
-            <CourtCalendar list={courts} promos={promos} sessions={sessions} offs={offs} events={events} onRemoveEvent={removeEvent} monday={monday} onWeek={setMonday} maxMonday={maxMonday}
+            <CourtCalendar list={courts} promos={promos} sessions={sessions} offs={offs} events={events} americanos={americanos} onOpenAmericano={(id) => go(`americano/${id}`)} onRemoveEvent={removeEvent} monday={monday} onWeek={setMonday} maxMonday={maxMonday}
               cardProps={{ byId, name, onStatus: setStatus, onDuplicate: duplicate, onPrepare: (x) => go(`session/${x.id}`), onChanged: load,
                 // séance effectuée: noter, encaisser, rembourser un absent, annuler (même panneau que l'accueil)
                 renderDone: (s, close) => (
@@ -238,6 +247,7 @@ export default function Planning({ go, summary }) {
               onRemove={removeCourt} onStopPromo={stopPromo} onChanged={load} onCreateAt={createAt} onRemoveOff={removeOff}
               onAddAt={(what, at) => { // case vide touchée dans le calendrier
                 setAddingOff(false);
+                if (what === "americano") return newAmericano(at);
                 setAddingEvent(what === "event" ? at : null);
                 if (what === "event") { setAddingCourt(false); setAdding(false); } else if (what === "court") { setCourtAt(at); setAddingCourt(true); setAdding(false); } else { setPrefill({ date: at.date, time: at.time }); setAdding(true); setAddingCourt(false); }
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -250,12 +260,12 @@ export default function Planning({ go, summary }) {
       <div className="weekstrip" {...swipeWeek}>
         {week.map((d) => {
           const k = ymd(d);
-          const items = (byDay[k] || []).filter((s) => s.status !== "annulee");
+          const items = [...(byDay[k] || []).filter((s) => s.status !== "annulee"), ...amOf(k).map(() => ({ kind: "americano" }))];
           return (
             <button key={k} className={"day" + (k === sel ? " on" : "") + (k === today ? " today" : "")} onClick={() => setSel(k)}>
               <span className="dn">{d.toLocaleDateString(LOCALE, { weekday: "short", timeZone: TZ }).replace(".", "")}</span>
               <span className="dd">{d.toLocaleDateString(LOCALE, { day: "numeric", timeZone: TZ })}</span>
-              <span className="dots">{items.slice(0, 4).map((s, i) => <i key={i} style={{ background: s.status === "effectuee" && s.feedback_missing ? "var(--red)" : KIND[s.kind]?.color }} />)}</span>
+              <span className="dots">{items.slice(0, 4).map((s, i) => <i key={i} style={{ background: s.kind === "americano" ? "var(--brand)" : s.status === "effectuee" && s.feedback_missing ? "var(--red)" : KIND[s.kind]?.color }} />)}</span>
             </button>
           );
         })}
@@ -276,6 +286,16 @@ export default function Planning({ go, summary }) {
             <button className="small sec iconbtn" aria-label={t("Supprimer {title}", { title: e.title })} onClick={() => removeEvent(e)}><Icon name="trash" size={15} /></button>
           </div>
         </div>
+      ))}
+      {amOf(sel).map((a) => (
+        <button key={"a" + a.id} className="card sess am-plan-card" onClick={() => go(`americano/${a.id}`)}>
+          <div className="row">
+            <div><div className="time">{hhmm(a.start)} <span className="mut">→ {hhmm(new Date(new Date(a.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(a.start) ? a.start : a.start + "Z").getTime() + (a.minutes || 120) * 60000).toISOString())}</span></div>
+              <b><Icon name="trophy" size={15} /> {a.name}</b>
+              <div className="mut small-p">{t("Americano")}{a.club ? ` · ${a.club}` : ""} · {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{a.launched ? ` · ${t("En cours")}` : ""}</div></div>
+            <Icon name="chevR" size={16} />
+          </div>
+        </button>
       ))}
       {active.map((s) => <SessionCard key={s.id} s={s} name={name} byId={byId} onStatus={setStatus} onDuplicate={duplicate} onPrepare={(x) => go(`session/${x.id}`)} onChanged={load} />)}
 
@@ -305,7 +325,7 @@ export default function Planning({ go, summary }) {
           </div>
         </>
       )}
-      {sessions !== null && list.length === 0 && !adding && !events.some((e) => dayKey(e.start) === sel) && (
+      {sessions !== null && list.length === 0 && !adding && !events.some((e) => dayKey(e.start) === sel) && !amOf(sel).length && (
         <div className="card empty">
           <Icon name="sun" size={32} />
           <b>{t("Journée libre")}</b>

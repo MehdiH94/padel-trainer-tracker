@@ -136,8 +136,11 @@ function AmericanoList({ go }) {
 // ---------- Création / modification
 function AmericanoForm({ go, a }) {
   const today = new Date().toLocaleDateString("fr-CA", { timeZone: TZ });
+  const [prefill] = useState(() => { // ouvert depuis le planning: jour et heure choisis là
+    try { const v = JSON.parse(sessionStorage.getItem("americano-prefill") || "{}"); sessionStorage.removeItem("americano-prefill"); return a ? {} : v; } catch { return {}; }
+  });
   const [f, setF] = useState(() => ({
-    name: a?.name ?? tr("Americano"), date: a?.start ? ymd(a.start) : today, time: a?.start ? hm(a.start) : "18:00", club: a?.club ?? "",
+    name: a?.name ?? tr("Americano"), date: a?.start ? ymd(a.start) : prefill.date ?? today, time: a?.start ? hm(a.start) : prefill.time ?? "18:00", club: a?.club ?? "",
     courts: a?.courts ?? 2, minutes: a?.minutes ?? 120, mode: a?.level_min ? "niveau" : "libre",
     level_min: a?.level_min ?? "P250-", level_max: a?.level_max ?? "P500+", min_players: a?.min_players ?? 8,
     max_players: a?.max_players ?? 8, announce: true,

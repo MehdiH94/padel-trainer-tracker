@@ -126,6 +126,14 @@ def join_price(coach: Coach, s: TrainingSession, target: int, vip: bool = False)
 
 # --- Créneaux libres ----------------------------------------------------
 
+def americano_spans(db: Session, coach_id: int) -> list[tuple[datetime, datetime, str]]:
+    """Americanos du coach (pas annulés, avec une date): (début, fin, nom). Rien d'autre ne peut avoir lieu à ce moment-là."""
+    from ..models import Americano
+    return [(aware(a.start), aware(a.start) + timedelta(minutes=a.minutes or 120), a.name)
+            for a in db.scalars(select(Americano).where(Americano.coach_id == coach_id, Americano.cancelled_at.is_(None),
+                                                         Americano.start.is_not(None)))]
+
+
 def _busy(db: Session, coach: Coach) -> list[tuple[datetime, datetime]]:
     """Périodes déjà prises chez ce coach: ses séances (durée la plus longue encore possible) et ses autres événements."""
     from ..models import CoachEvent
@@ -134,6 +142,7 @@ def _busy(db: Session, coach: Coach) -> list[tuple[datetime, datetime]]:
     # autres choses sur son planning (rendez-vous, tournoi…): créneau bloqué aussi
     busy += [(aware(e.start), aware(e.start) + timedelta(minutes=e.duration_min))
              for e in db.scalars(select(CoachEvent).where(CoachEvent.coach_id == coach.id))]
+    busy += [(a, b) for a, b, _ in americano_spans(db, coach.id)]  # ses americanos aussi
     return busy  # les demandes pas encore traitées ne bloquent pas: le coach voit ensemble celles d'un même créneau
 
 

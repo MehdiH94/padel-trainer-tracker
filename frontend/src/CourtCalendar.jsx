@@ -29,6 +29,7 @@ export const STATES = {
   sans_terrain: { label: t("Joueurs sans terrain réservé"), short: t("Sans terrain") },
   refuse: { label: t("Terrain refusé par le club"), short: t("Refusé") },
   evenement: { label: t("Autre chose (rendez-vous, tournoi…) : aucune séance à ce moment-là"), short: t("Autre") },
+  americano: { label: t("Americano : aucune séance à ce moment-là"), short: t("Americano") },
 };
 
 // Côte à côte quand plusieurs blocs se chevauchent le même jour
@@ -108,7 +109,7 @@ export const offOn = (offs, key) => offs.find((o) => o.start_date <= key && key 
 // Calendrier: semaine (par défaut) ou un seul jour (toucher l'en-tête d'un jour). Terrains (couleur selon leur état),
 // séances qui n'ont pas encore de terrain, et absences du coach (vacances…).
 // sessions / cardProps (facultatifs): séances du coach, pour ouvrir leur carte complète depuis le calendrier.
-export default function CourtCalendar({ list, promos = [], sessions = [], offs = [], events = [], onRemoveEvent, cardProps, monday: weekStart, onWeek, onRemove, onStopPromo, onChanged, onCreateAt, onRemoveOff, maxMonday, onAddAt }) {
+export default function CourtCalendar({ list, promos = [], sessions = [], offs = [], events = [], americanos = [], onOpenAmericano, onRemoveEvent, cardProps, monday: weekStart, onWeek, onRemove, onStopPromo, onChanged, onCreateAt, onRemoveOff, maxMonday, onAddAt }) {
   const [adding, setAdding] = useState(null); // case vide touchée: { date, time }
   const [own, setOwn] = useState(mondayOf(new Date()));
   const monday = weekStart ?? own;
@@ -129,7 +130,10 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
   }));
   // autres choses sur le planning (rendez-vous, tournoi…)
   const evs = events.map((e) => ({ ...e, id: "e" + e.id, event_id: e.id, state: "evenement" }));
-  const shown = [...list.filter((cb) => cb.start && STATES[cb.state] && cb.session_status !== "annulee"), ...noCourt, ...evs];
+  // americanos du coach (pas annulés, avec une date)
+  const ams = americanos.filter((a) => a.start && !a.cancelled).map((a) => ({ id: "a" + a.id, americano_id: a.id, start: a.start, duration_min: a.minutes || 120,
+    state: "americano", title: a.name, club_name: a.club, players_count: a.count, max_players: a.max_players }));
+  const shown = [...list.filter((cb) => cb.start && STATES[cb.state] && cb.session_status !== "annulee"), ...noCourt, ...evs, ...ams];
   const byDay = Object.fromEntries(days.map((d) => [ymd(d), lanes(shown.filter((cb) => ymd(toDate(cb.start)) === ymd(d)).sort((a, b) => toDate(a.start) - toDate(b.start)))]));
   const all = Object.values(byDay).flat();
   const minH = Math.min(8, ...all.map((x) => Math.floor(x.s)));
@@ -219,11 +223,11 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
                 }}>
                 {off && !day && <button className="cal-off" onClick={() => setDay(ymd(d))} title={off.reason || t("Absent")}>{off.reason || t("Absent")}</button>}
                 {byDay[ymd(d)].map(({ cb, s, e, lane, count }) => (
-                  <button key={cb.id} className={"cal-block " + cb.state + (toDate(endIso(cb)) < new Date() ? " past" : "")} onClick={() => setSel(cb)}
+                  <button key={cb.id} className={"cal-block " + cb.state + (toDate(endIso(cb)) < new Date() ? " past" : "")} onClick={() => (cb.state === "americano" ? onOpenAmericano?.(cb.americano_id) : setSel(cb))}
                     style={{ top: (s - minH) * PX, height: Math.max((e - s) * PX - 2, 18), left: `${(lane / count) * 100}%`, width: `${100 / count}%` }}
                     aria-label={`${STATES[cb.state].short}, ${h24(cb.start)}${cb.club_name ? ", " + cb.club_name : ""}`}>
-                    {cb.state === "evenement" && <small className="ev-title">{cb.title}</small>}
-                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && ` · ${STATES[cb.state].short}`}</b>
+                    {(cb.state === "evenement" || cb.state === "americano") && <small className="ev-title">{cb.title}</small>}
+                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && cb.state !== "americano" && ` · ${STATES[cb.state].short}`}</b>
                     {day && cb.club_name && <small>{cb.club_name}{cb.court_label && ` · ${t(cb.court_label)}`}</small>}
                     {!day && multi && cb.club_name && <small className="club-code">{codes[cb.club_name]}</small>}
                     {day && cb.players?.length > 0 && <small>{cb.players.join(", ")}{cb.state === "completable" ? ` · ${t(cb.max_players - cb.players_count > 1 ? "encore {n} places" : "encore {n} place", { n: cb.max_players - cb.players_count })}` : cb.min_needed > 1 ? ` (${cb.players_count}/${cb.min_needed})` : ""}</small>}
@@ -248,6 +252,7 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
           <div className="actions" style={{ flexDirection: "column" }}>
             <button className="sec choice" onClick={() => { onAddAt("session", adding); setAdding(null); }}><Icon name="plus" size={18} /><span><b>{t("Ajouter une séance")}</b><small>{t("Formulaire prérempli à ce jour et cette heure.")}</small></span></button>
             <button className="sec choice" onClick={() => { onAddAt("court", adding); setAdding(null); }}><Icon name="pin" size={18} /><span><b>{t("Ajouter un terrain")}</b><small>{t("Terrain réservé au club à partir de cette heure.")}</small></span></button>
+            <button className="sec choice" onClick={() => { onAddAt("americano", adding); setAdding(null); }}><Icon name="trophy" size={18} /><span><b>{t("Organiser un americano")}</b><small>{t("Inscriptions, lien à partager, puis le tournoi.")}</small></span></button>
             <button className="sec choice" onClick={() => { onAddAt("event", adding); setAdding(null); }}><Icon name="calendar" size={18} /><span><b>{t("Ajouter autre chose")}</b><small>{t("Rendez-vous, tournoi, réunion… : pas de séance à ce moment-là.")}</small></span></button>
           </div>
         </Modal>

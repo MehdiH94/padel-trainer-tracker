@@ -3657,3 +3657,18 @@ def test_coach_changes_session_duration(client):
     s2 = client.post("/sessions", json={"start": (start + timedelta(hours=2)).isoformat()}).json()[0]
     r = client.post(f"/sessions/{s2['id']}/edit", json={"start": (start + timedelta(hours=1)).isoformat(), "duration_min": 90, "player_ids": []})
     assert r.status_code == 409
+
+
+def test_americano_blocks_the_coach_planning(client):
+    """L'americano occupe le coach: pas de séance ni de créneau proposé aux joueurs pendant ce temps."""
+    open_week(client)
+    p, pc = player_client(client)
+    start = (datetime.now(timezone.utc) + timedelta(days=2)).replace(hour=14, minute=0, second=0, microsecond=0)
+    before = set(pc.get("/me/slots").json())
+    client.post("/americanos", json={"name": "Americano du jeudi", "start": start.isoformat(), "minutes": 120, "courts": 2})
+    r = client.post("/sessions", json={"start": (start + timedelta(minutes=30)).isoformat()})
+    assert r.status_code == 409 and "americano « Americano du jeudi »" in r.json()["detail"]
+    after = {datetime.fromisoformat(x.replace("Z", "+00:00")) for x in pc.get("/me/slots").json()}
+    assert not any(start <= (x if x.tzinfo else x.replace(tzinfo=timezone.utc)) < start + timedelta(hours=2) for x in after)
+    assert len(after) < len(before)
+    assert client.post("/sessions", json={"start": (start + timedelta(hours=2)).isoformat()}).status_code == 201  # juste après: libre

@@ -170,6 +170,9 @@ def create_sessions(
                       if aware(e.start) < end and start < aware(e.start) + timedelta(minutes=e.duration_min)), None)
         if event:
             raise HTTPException(409, f"Vous avez « {event.title} » à ce moment-là ({quand(event.start, event.duration_min)}). Choisissez une autre heure.")
+        am = next(((x, y, n) for x, y, n in booking_svc.americano_spans(db, coach.id) if x < end and start < y), None)
+        if am:
+            raise HTTPException(409, f"Vous avez l'americano « {am[2]} » à ce moment-là ({quand(am[0], int((am[1] - am[0]).total_seconds() // 60))}). Choisissez une autre heure.")
     created = []
     for i in range(body.repeat_weeks):
         s = TrainingSession(
@@ -355,6 +358,9 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
         for e in db.scalars(select(CoachEvent).where(CoachEvent.coach_id == coach.id)):
             if aware(e.start) < end and start < aware(e.start) + timedelta(minutes=e.duration_min):
                 raise HTTPException(409, f"Vous avez « {e.title} » à ce moment-là ({quand(e.start, e.duration_min)}). Choisissez une autre heure.")
+        for x, y, n in booking_svc.americano_spans(db, coach.id):
+            if x < end and start < y:
+                raise HTTPException(409, f"Vous avez l'americano « {n} » à ce moment-là ({quand(x, int((y - x).total_seconds() // 60))}). Choisissez une autre heure.")
     mine = (old_start, old_start + timedelta(minutes=s.duration_min))
     for pid in ids if moved or resized else added:
         p = db.get(Player, pid)

@@ -301,4 +301,8 @@ export default {
   "Montant offert en TND (il vous doit {x})": "Amount written off in TND (they owe you {x})",
   "Montant offert": "Amount written off",
   "Offrir {x}": "Write off {x}",
+  "Americano : aucune séance à ce moment-là": "Americano: no session at that time",
+  "Organiser un americano": "Organise an americano",
+  "Inscriptions, lien à partager, puis le tournoi.": "Sign-ups, a link to share, then the tournament.",
+  "{n} / {max} inscrits": "{n} / {max} signed up",
 };

@@ -315,6 +315,8 @@ const single = [
   [/^Cette séance accepte (\d+) joueurs? au plus\.$/, (n) => `This session takes ${n} player${n === "1" ? "" : "s"} at most.`],
   [new RegExp(String.raw`^Vous avez déjà une séance à ce moment-là \((${WHEN})\)\.$`),
     (w) => `You already have a session at that time (${when(w)}).`],
+  [new RegExp(String.raw`^Vous avez l'americano « (.+) » à ce moment-là \((${WHEN})\)\. Choisissez une autre heure\.$`),
+    (n, w) => `You have the americano “${n}” at that time (${when(w)}). Choose another time.`],
   [new RegExp(String.raw`^Vous avez déjà « (.+) » à ce moment-là \((${WHEN})\)\.$`),
     (t, w) => `You already have “${t}” at that time (${when(w)}).`],
   [new RegExp(String.raw`^Vous avez « (.+) » à ce moment-là \((${WHEN})\)\. Choisissez une autre heure\.$`),
