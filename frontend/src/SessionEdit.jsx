@@ -17,6 +17,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
   const [f, setF] = useState({ date: date0, time: time0, club_id: s.club_id ? String(s.club_id) : "", court: s.court || "", court_booked: true });
   const [ids, setIds] = useState(s.player_ids);
   const [kind, setKind] = useState(s.kind);
+  const [minutes, setMinutes] = useState(s.duration_min);
   const [players, setPlayers] = useState(() => peek("/players") ?? null);
   const [clubs, setClubs] = useState([]);
   const [q, setQ] = useState("");
@@ -28,7 +29,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
     api("/clubs").then(setClubs).catch(() => {});
   }, []);
   const byId = Object.fromEntries((players ?? []).map((p) => [p.id, p]));
-  const placeChanged = f.date !== date0 || f.time !== time0 || f.club_id !== (s.club_id ? String(s.club_id) : "");
+  const placeChanged = f.date !== date0 || f.time !== time0 || f.club_id !== (s.club_id ? String(s.club_id) : "") || minutes !== s.duration_min;
   const max = kind === s.kind ? s.max_players : KIND[kind].cap;
   const full = ids.length >= max;
   const over = ids.length > max;
@@ -41,7 +42,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
     setErr("");
     try {
       await api(`/sessions/${s.id}/edit`, { method: "POST", body: {
-        start: `${f.date}T${f.time}:00+01:00`, club_id: f.club_id ? +f.club_id : null, court: f.court, court_booked: f.court_booked, player_ids: ids, kind,
+        start: `${f.date}T${f.time}:00+01:00`, club_id: f.club_id ? +f.club_id : null, court: f.court, court_booked: f.court_booked, player_ids: ids, kind, duration_min: minutes,
       } });
       toast(t("Séance modifiée, les joueurs sont prévenus"));
       onDone();
@@ -61,7 +62,15 @@ export default function SessionEdit({ s, onClose, onDone }) {
               <button type="button" key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{v.label}<span className="seg-sub">{v.short}</span></button>
             ))}
           </div>
-          {kind !== s.kind && <span className="mut small-p">{t("Le prix suit celui de cette formule dans vos Réglages (la réduction de la séance est gardée).")}</span>}
+          {(kind !== s.kind || minutes !== s.duration_min) && <span className="mut small-p">{t("Le prix suit celui de cette formule dans vos Réglages (la réduction de la séance est gardée).")}</span>}
+        </div>
+        <div className="field" role="group" aria-label={t("Durée")}>
+          <span className="mut">{t("Durée")}</span>
+          <div className="seg">
+            {[[60, t("1 h")], [90, t("1 h 30")]].map(([m, l]) => (
+              <button type="button" key={m} className={minutes === m ? "on" : ""} aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{l}</button>
+            ))}
+          </div>
         </div>
         <div className="grid">
           <label className="field"><span className="mut">{t("Date")}</span><DateSelect label={t("Date")} value={f.date} from={0} to={180} onChange={(v) => setF({ ...f, date: v })} /></label>

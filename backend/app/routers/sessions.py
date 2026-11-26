@@ -283,26 +283,27 @@ class SessionEditIn(BaseModel):
     court_booked: bool = True  # nouveau club ou nouvelle heure: terrain déjà réservé à la main (sinon SMS au club)
     player_ids: list[int] = []
     kind: str | None = None  # formule: individuel / duo / groupe (None: inchangée)
+    duration_min: int | None = None  # durée: 60 ou 90 min (None: inchangée)
 
 
 KIND_LABEL = {"individuel": "seul", "duo": "à deux", "groupe": "en groupe"}
 
 
-def _reprice_kind(db: Session, coach: Coach, s: TrainingSession, kind: str) -> None:
-    """Nouvelle formule: prix de Réglages › Formules pour cette formule, en gardant la réduction accordée (en dinars);
-    sans prix réglé pour cette formule, le prix ne change pas. Les prix VIP suivent."""
+def _reprice_kind(db: Session, coach: Coach, s: TrainingSession, kind: str, minutes: int) -> None:
+    """Nouvelle formule ou nouvelle durée: prix de Réglages › Formules pour cette formule et cette durée, en gardant la
+    réduction accordée (en dinars); sans prix réglé pour l'une ou l'autre, le prix ne change pas. Les prix VIP suivent."""
     old_grid = grid_price(coach, s.kind, s.duration_min)
-    new_grid = grid_price(coach, kind, s.duration_min)
+    new_grid = grid_price(coach, kind, minutes)
     if s.price_mode == "par_joueur" and old_grid is not None and new_grid is not None:
         off = max(old_grid - s.price_millimes, 0)
         s.price_millimes = max(new_grid - off, 0)
-        vgrid = grid_price(coach, kind, s.duration_min, vip=True)
+        vgrid = grid_price(coach, kind, minutes, vip=True)
         for a in s.attendances:
             if a.price_millimes is not None:
                 v = max((vgrid or new_grid) - off, 0)
                 a.price_millimes = v if v < s.price_millimes else None
-    s.kind = kind
-    for a in s.attendances:  # le coach décide de la formule: la séance n'est plus formée par les joueurs
+    s.kind, s.duration_min = kind, minutes
+    for a in s.attendances:  # le coach décide de la formule et de la durée: la séance n'est plus formée par les joueurs
         a.accepted_kinds, a.accepted_opts = "", ""
 
 
@@ -331,6 +332,10 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     if body.kind is not None and body.kind not in CAPACITY:
         raise HTTPException(422, "Type de séance invalide")
     new_kind = body.kind if body.kind and body.kind != s.kind else None
+    if body.duration_min is not None and body.duration_min not in SESSION_DURATIONS:
+        raise HTTPException(422, "Durée de la séance : 1 h ou 1 h 30.")
+    dur = body.duration_min or s.duration_min
+    resized = dur != s.duration_min
     court = body.court.strip()[:60]
     ids = list(dict.fromkeys(body.player_ids))
     for pid in ids:
@@ -338,11 +343,11 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     before = [a.player_id for a in s.attendances]
     removed, added = [i for i in before if i not in ids], [i for i in ids if i not in before]
     kept = [a for a in s.attendances if a.player_id in ids]
-    old_start, old_place, old_kind, old_price = aware(s.start), _place(s), s.kind, s.price_millimes
+    old_start, old_place, old_kind, old_price, old_dur = aware(s.start), _place(s), s.kind, s.price_millimes, s.duration_min
     moved = start != old_start
     new_club = (club.id if club else None) != s.club_id
-    end = start + timedelta(minutes=s.duration_min)
-    if moved:  # le coach (ni un joueur) n'est jamais à deux endroits à la fois
+    end = start + timedelta(minutes=dur)
+    if moved or resized:  # le coach (ni un joueur) n'est jamais à deux endroits à la fois
         for x in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == coach.id, TrainingSession.status != "annulee",
                                                           TrainingSession.id != s.id)):
             if aware(x.start) < end and start < aware(x.start) + timedelta(minutes=x.duration_min):
@@ -351,7 +356,7 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
             if aware(e.start) < end and start < aware(e.start) + timedelta(minutes=e.duration_min):
                 raise HTTPException(409, f"Vous avez « {e.title} » à ce moment-là ({quand(e.start, e.duration_min)}). Choisissez une autre heure.")
     mine = (old_start, old_start + timedelta(minutes=s.duration_min))
-    for pid in ids if moved else added:
+    for pid in ids if moved or resized else added:
         p = db.get(Player, pid)
         for a, b, label in booking_svc.player_busy(db, p):
             if a < end and start < b and not (pid in before and (a, b) == mine):
@@ -363,17 +368,20 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
         if new_kind:
             raise HTTPException(422, f"Une séance {KIND_LABEL[new_kind]} accepte {cap} joueur{'s' if cap > 1 else ''} au plus : retirez des joueurs.")
         raise HTTPException(422, f"Cette séance accepte {cap} joueur{'s' if cap > 1 else ''} au plus.")
-    if new_kind:
-        _reprice_kind(db, coach, s, new_kind)
+    if new_kind or resized:
+        _reprice_kind(db, coach, s, new_kind or s.kind, dur)
 
-    # Terrain: nouvelle heure ou nouveau club, l'ancien est libéré (ou annulé auprès du club) et un nouveau est pris
-    if moved or new_club:
-        for cb in db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.source == "manuel")):
-            cb.session_id = None  # réservé à la main: redevient libre
+    # Terrain: nouvelle heure, nouvelle durée ou nouveau club: l'ancien est libéré (ou annulé auprès du club), un
+    # nouveau est pris
+    if moved or new_club or resized:
+        freed = list(db.scalars(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.source == "manuel",
+                                                            CourtBooking.status == "confirmee")))
+        for cb in freed:
+            cb.session_id = None  # réservé à la main: redevient libre (ou suit la séance, plus bas)
         db.flush()
         held = courts.held_covering(db, coach, start, s.duration_min)
         if not held and club:
-            busy = [cb for cb in courts.overlapping(db, coach, start, s.duration_min) if cb.session_id != s.id]
+            busy = [cb for cb in courts.overlapping(db, coach, start, s.duration_min) if cb.session_id != s.id and cb not in freed]
             if busy:
                 raise HTTPException(409, courts.busy_message(db, busy[0]))
         courts.release_or_cancel(db, coach, s, sms, when=old_start)  # demandes SMS: annulées auprès du club
@@ -388,6 +396,10 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
             s.court = s.court or cb.court_label
             if court:
                 cb.court_label = court
+        elif club and body.court_booked and freed:  # « réservé, je le confirme »: son terrain suit la séance (heure, durée)
+            cb = freed[0]
+            cb.session_id, cb.club_id, cb.start, cb.duration_min = s.id, club.id, s.start, s.duration_min
+            cb.court_label = court or cb.court_label
         elif club:
             courts.create_for_session(db, coach, club, s, already_booked=body.court_booked)
     elif court != s.court:
@@ -399,8 +411,8 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
             b.status = "annulee"  # retiré par le coach: crédits déjà débités rendus
             booking_svc._refund(db, b)
         else:
-            b.start = s.start
-            if new_kind:
+            b.start, b.duration_min = s.start, s.duration_min
+            if new_kind or resized:
                 a = next((x for x in kept if x.player_id == b.player_id), None)
                 price = a.price_millimes if a is not None and a.price_millimes is not None else s.price_millimes
                 b.kind, b.price_millimes = s.kind, price
@@ -423,15 +435,15 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     db.flush()
     if s.attendances:
         booking_svc.refresh(db, s)
-    changed = moved or old_place != _place(s) or s.kind != old_kind
+    changed = moved or old_place != _place(s) or s.kind != old_kind or s.duration_min != old_dur
     details = booking_svc._details(s, coach)
     if s.price_millimes != old_price and s.price_millimes:
         details = details + [("Prix", f"{dinars(s.price_millimes)}{' par joueur' if s.price_mode == 'par_joueur' else ' (total)'}")]
-    was = (f"Avant : {quand(old_start, s.duration_min)}{' · ' + old_place if old_place else ''}"
+    was = (f"Avant : {quand(old_start, old_dur)}{' · ' + old_place if old_place else ''}"
            f"{' · ' + KIND_LABEL.get(old_kind, '') if s.kind != old_kind else ''}.")
     booking_svc.notify(db, [db.get(Player, i) for i in removed], f"{coach.name} vous a retiré d'une séance", lambda x: letter(
         x.name, f"{coach.name} a modifié une séance de padel et vous n'y êtes plus inscrit :",
-        [("Quand", quand(old_start, s.duration_min)), ("Où", old_place), ("Coach", coach.name)],
+        [("Quand", quand(old_start, old_dur)), ("Où", old_place), ("Coach", coach.name)],
         "Si vous l'aviez payée avec vos crédits, ils vous ont été rendus. Vous pouvez réserver un autre créneau dans l'application.",
         sign=coach.name), "message")
     booking_svc.notify(db, [db.get(Player, i) for i in added], f"{coach.name} vous a ajouté à une séance", lambda x: letter(
@@ -444,7 +456,7 @@ def edit_session(session_id: int, body: SessionEditIn, coach: Coach = Depends(cu
     if removed:
         booking_svc.notify_waitlist(db, s)  # une place s'est libérée
     db.commit()
-    if club and (moved or new_club):
+    if club and (moved or new_club or resized):
         courts.send_due(db, coach, sms)  # SMS au club pour le nouveau créneau (s'il a lieu dans les 7 jours)
     cb = db.scalar(select(CourtBooking).where(CourtBooking.session_id == s.id, CourtBooking.status.not_in(("annulee", "refusee"))))
     return to_out(s, cb.status if cb else None, session_payments(db, coach.id), db)

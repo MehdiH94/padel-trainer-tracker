@@ -3627,3 +3627,33 @@ def test_forgiving_a_negative_credit_balance(client):
     assert client.post(f"/players/{p['id']}/forgive", json={}).json()["balance_millimes"] == 0
     f = client.get("/finance").json()
     assert f["unpaid_total_millimes"] == 0 and f["gifts_millimes"] == 45000 and f["cashed_millimes"] == 0
+
+
+def test_coach_changes_session_duration(client):
+    """« Modifier »: la durée (1 h ↔ 1 h 30): prix de la formule pour cette durée (réduction gardée), terrain réservé
+    à la main qui ne couvre plus la séance libéré, joueurs prévenus, chevauchement refusé."""
+    open_week(client)  # prix 1 h: 60 / 40 / 30 TND
+    st = client.get("/booking/settings").json()
+    client.put("/booking/settings", json={**st, "price_grid": {"individuel": {"60": 60000, "90": 80000}, "duo": {"60": 40000, "90": 55000}, "groupe": {"60": 30000, "90": 40000}}})
+    from app.notify import OUTBOX
+    a, ac = player_client(client, name="Amine")
+    club = mkclub(client)
+    start = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)
+    s = client.post("/sessions", json={"start": start.isoformat(), "kind": "individuel", "player_ids": [a["id"]], "discount_millimes": 5000,
+                                       "club_id": club["id"], "court_booked": True}).json()[0]
+    assert s["price_millimes"] == 55000 and s["duration_min"] == 60
+    OUTBOX.clear()
+    out = client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "duration_min": 90, "club_id": club["id"], "player_ids": [a["id"]]})
+    assert out.status_code == 200, out.text
+    out = out.json()
+    assert out["duration_min"] == 90 and out["court_status"] == "confirmee" and out["price_millimes"] == 75000  # 80 - 5
+    [cb] = client.get("/court-bookings").json()  # son terrain réservé a suivi: un seul, 1 h 30, pas de doublon libre
+    assert cb["free"] is False and cb["duration_min"] == 90
+    mail = next(body for to, subj, body in OUTBOX if to == f"p{a['id']}@x.tn")
+    assert "Votre séance de padel a changé" in [subj for _, subj, _ in OUTBOX] and "Avant" in mail
+    assert ac.get("/me/sessions").json()["upcoming"][0]["duration_min"] == 90
+    assert client.post(f"/sessions/{s['id']}/edit", json={"start": start.isoformat(), "duration_min": 45, "player_ids": [a["id"]]}).status_code == 422
+    # avancer la séance suivante à 11 h en 1 h 30: elle chevaucherait la première (10 h - 11 h 30)
+    s2 = client.post("/sessions", json={"start": (start + timedelta(hours=2)).isoformat()}).json()[0]
+    r = client.post(f"/sessions/{s2['id']}/edit", json={"start": (start + timedelta(hours=1)).isoformat(), "duration_min": 90, "player_ids": []})
+    assert r.status_code == 409
