@@ -92,7 +92,7 @@ export default function SessionEdit({ s, onClose, onDone }) {
               <button type="button" className={f.court_booked ? "on" : ""} aria-pressed={f.court_booked} onClick={() => setF({ ...f, court_booked: true })}>{t("Réservé, je le confirme")}</button>
               <button type="button" className={!f.court_booked ? "on" : ""} aria-pressed={!f.court_booked} onClick={() => setF({ ...f, court_booked: false })}>{t("Le demander au club")}</button>
             </div>
-            <span className="mut small-p">{t("L'ancien terrain est libéré (ou annulé auprès du club par SMS). Si un de vos terrains libres couvre la nouvelle heure, la séance l'utilise.")}</span>
+            <span className="mut small-p">{t("« Réservé » : votre terrain suit la séance (heure, durée). « Le demander au club » : un SMS part au club et l'ancienne demande est annulée. Si un de vos terrains libres couvre le nouveau créneau, la séance l'utilise.")}</span>
           </div>
         )}
         <div className="field">
