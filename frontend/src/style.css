@@ -1357,7 +1357,8 @@ button.bk-row:active { transform: none; }
 /* Sélecteur de profil (famille) */
 .profile-switch { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 99px; background: var(--soft); color: var(--txt); font-weight: 600; font-size: .85rem; border: 0; }
 .profile-switch.dark { background: rgba(255,255,255,.14); color: #fff; }
-.hero-top.row { justify-content: space-between; gap: 8px; }
+.profile-switch.dark { margin: 0 0 10px; }
+.profile-switch > :first-child, .profile-item > :first-child { flex: none; }
 .profile-line { display: flex; justify-content: flex-start; margin: 0 130px 10px 0; }
 .profile-list { display: grid; gap: 6px; margin-top: 8px; }
 .profile-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 12px; background: var(--soft); color: var(--txt); }

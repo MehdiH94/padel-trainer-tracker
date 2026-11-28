@@ -289,7 +289,8 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
   return (
     <>
       <div className="hero home-hero">
-        <div className="hero-top row"><span>{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</span><ProfileSwitch me={me} onDark /></div>
+        <ProfileSwitch me={me} onDark />
+        <div className="hero-top">{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</div>
         <div className="row"><h1>{t("Salut {name}", { name: me.name.split(" ")[0] })}</h1><CategoryBadge category={me.category} /></div>
         <NextSession s={sessions.upcoming[0]} go={go} />
       </div>
