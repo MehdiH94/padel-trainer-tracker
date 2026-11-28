@@ -75,6 +75,8 @@ def _main_coach(db: Session, player: Player) -> Coach | None:
     """Coach du compte, sinon celui de sa première fiche chez un coach (compte créé par le lien public)."""
     for p in linked(db, player):
         coach = db.get(Coach, p.coach_id) if p.coach_id else None
+        if coach and coach.player_id == player.id:
+            continue  # coach en mode joueur: sa fiche chez lui-même n'en fait pas « son coach »
         if coach and isolation.same_world(db, coach, player):  # jamais un coach d'un autre monde (comptes test)
             return coach
     return None

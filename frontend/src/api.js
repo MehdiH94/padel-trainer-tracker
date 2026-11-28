@@ -19,6 +19,7 @@ export const setToken = (t) => {
     return;
   }
   for (const s of [localStorage, sessionStorage]) { s.removeItem("token"); s.removeItem("role"); }
+  localStorage.removeItem("coach_token"); // déconnexion depuis le mode joueur: tout le compte
   window.caches?.delete("api"); // données hors-ligne du compte précédent
 };
 // Compte connecté (identifiant du jeton): pour mémoriser des préférences par compte sur un même appareil
@@ -45,6 +46,23 @@ export const setSession = (r, remember) => {
 export function refreshSession() {
   if (!getToken() || localStorage.getItem("admin_token") || localStorage.getItem("remember") === "0") return;
   api("/auth/refresh", { method: "POST" }).then((r) => setToken(r.token)).catch(() => {});
+}
+
+// Mode joueur d'un coach (même compte): on garde sa connexion de coach pour revenir d'un toucher
+export const inPlayerMode = () => { try { return !!localStorage.getItem("coach_token"); } catch { return false; } };
+export function enterPlayerMode(r) {
+  localStorage.setItem("coach_token", getToken());
+  setSession(r);
+  location.href = "/";
+}
+export function exitPlayerMode() {
+  const tok = localStorage.getItem("coach_token");
+  if (!tok) return;
+  for (const s of [localStorage, sessionStorage]) { s.removeItem("token"); s.removeItem("role"); }
+  localStorage.removeItem("coach_token");
+  store().setItem("token", tok);
+  store().setItem("role", "coach");
+  location.href = "/";
 }
 
 // Administrateur: ouvrir l'espace d'un coach ou d'un joueur (tous ses droits), puis revenir

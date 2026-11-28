@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, dayKey, dayLabel, getProfile, hhmm, setProfile, setToken, tnd, toDate, useLive } from "./api.js";
+import { api, dayKey, dayLabel, exitPlayerMode, getProfile, hhmm, inPlayerMode, setProfile, setToken, tnd, toDate, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
 import { Book, CoachPage } from "./PlayerBook.jsx";
@@ -437,6 +437,7 @@ export default function PlayerApp() {
         ))}
       </nav>
       <div className="topbtns">
+        {inPlayerMode() && <button className="coach-mode-btn" onClick={exitPlayerMode} title={t("Revenir en mode coach")} aria-label={t("Revenir en mode coach")}><Icon name="swords" size={15} /> {t("Coach")}</button>}
         <button className="bell" onClick={() => setBell(true)} title={t("Notifications")} aria-label={t("Notifications") + (data.notifs.unread ? " " + t("({n} non lues)", { n: data.notifs.unread }) : "")}>
           <Icon name="bell" size={17} />{data.notifs.unread > 0 && <b className="navbadge">{data.notifs.unread}</b>}
         </button>

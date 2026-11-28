@@ -321,4 +321,9 @@ export default {
   "{n} demandes": "{n} requests",
   "{n} demande": "{n} request",
   "Americanos": "Americanos",
+  "Passer en mode joueur": "Switch to player mode",
+  "Mode joueur": "Player mode",
+  "Avec le même compte, passez côté joueur : réservez des entraînements chez d'autres coachs, inscrivez-vous à vos americanos et à ceux des autres. Vous revenez en mode coach d'un toucher.": "With the same account, switch to the player side: book training with other coaches, sign up for your americanos and other coaches'. Switch back to coach mode in one tap.",
+  "Revenir en mode coach": "Back to coach mode",
+  "Coach": "Coach",
 };

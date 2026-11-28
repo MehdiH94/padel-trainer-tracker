@@ -17,7 +17,8 @@ import Requests from "./Requests.jsx";
 import SessionPlan from "./SessionPlan.jsx";
 import Settings from "./Settings.jsx";
 import VerifyEmail from "./VerifyEmail.jsx";
-import { actingAs, api, getRole, getToken, prefetch, setSession, setToken, stopActing, takeNext } from "./api.js";
+import { actingAs, api, enterPlayerMode, getRole, getToken, prefetch, setSession, setToken, stopActing, takeNext } from "./api.js";
+import { QuickFields } from "./PlayerSetup.jsx";
 import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
 import { guideHidden, loadGuide, newlyDone } from "./guide.js";
 import { useRoute } from "./router.js";
@@ -126,6 +127,7 @@ function CoachApp() {
   const [[tab = "home", sub], go] = useRoute("home");
   const [summary, setSummary] = useState({ pending: 0, waiting_court: 0, to_notify: 0 });
   const [search, setSearch] = useState(false);
+  const [playerMode, setPlayerMode] = useState(false); // « Mode joueur »: même compte, côté joueur
   // Guide « Bien démarrer »: après chaque enregistrement, une étape terminée est fêtée et le guide relancé
   const [guide, setGuide] = useState(null); // étapes du guide (null = guide fini ou masqué)
   const [bravo, setBravo] = useState(null); // étape qui vient d'être terminée
@@ -190,14 +192,41 @@ function CoachApp() {
           </button>
         )}
         <button onClick={() => go("americano")} title={t("Americano")} aria-label={t("Americano")} className="topbtn-a">A</button>
+        <button onClick={() => setPlayerMode(true)} title={t("Passer en mode joueur")} aria-label={t("Passer en mode joueur")}><Icon name="user" size={17} /></button>
         <button onClick={() => setSearch(true)} title={t("Rechercher un joueur")} aria-label={t("Rechercher un joueur")}><Icon name="search" size={17} /></button>
         <a className="topbtn" href="/aide" title={t("Aide et démos")} aria-label={t("Aide et démos")}><Icon name="help" size={17} /></a>
         <button onClick={() => go("settings")} title={t("Réglages")} aria-label={t("Réglages")}><Icon name="sliders" size={17} /></button>
         <button onClick={() => { setToken(null); location.hash = ""; location.reload(); }} title={t("Se déconnecter")} aria-label={t("Se déconnecter")}><Icon name="logout" size={17} /></button>
       </div>
       {bravo && <Bravo step={bravo} steps={guide} onClose={() => setBravo(null)} go={(to) => { setBravo(null); go(to); }} />}
+      {playerMode && <PlayerModeSheet onClose={() => setPlayerMode(false)} />}
       {search && <PlayerSearch onClose={() => setSearch(false)} onPick={(id) => { setSearch(false); openPlayer(id); }} />}
     </>
+  );
+}
+
+// Mode joueur (comme « hôte / voyageur »): le coach passe côté joueur avec le même compte. La première fois, son
+// genre et son niveau de joueur; ensuite d'un toucher. Il revient avec « Mode coach ».
+function PlayerModeSheet({ onClose }) {
+  const [info, setInfo] = useState(null);
+  const [f, setF] = useState({ gender: "M", category: "P100-" });
+  const [busy, setBusy] = useState(false);
+  const go = async (body) => {
+    setBusy(true);
+    try { enterPlayerMode(await api("/auth/player-mode", { method: "POST", body })); } catch (x) { toastError(x); setBusy(false); }
+  };
+  useEffect(() => { api("/auth/player-mode").then((r) => (r.exists ? go({}) : setInfo(r))).catch(toastError); }, []);
+  return (
+    <Modal onClose={onClose} label={t("Mode joueur")}>
+      <b className="sheet-title">{t("Mode joueur")}</b>
+      {!info ? <div className="skel" style={{ height: 80 }} /> : (
+        <>
+          <p className="mut small-p">{t("Avec le même compte, passez côté joueur : réservez des entraînements chez d'autres coachs, inscrivez-vous à vos americanos et à ceux des autres. Vous revenez en mode coach d'un toucher.")}</p>
+          <QuickFields f={f} setF={setF} />
+          <div className="actions"><button className="sec" onClick={onClose}>{t("Annuler")}</button><button disabled={busy} onClick={() => go(f)}>{t("Passer en mode joueur")}</button></div>
+        </>
+      )}
+    </Modal>
   );
 }
 

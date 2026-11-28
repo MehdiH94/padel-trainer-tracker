@@ -3947,3 +3947,29 @@ def test_new_standard_spider_criteria(client):
     assert client.post(f"/players/{p['id']}/skills", json={"stroke": "Volée revers", "value": 20}).status_code == 201
     assert client.post(f"/players/{p['id']}/skills", json={"stroke": "Bandeja", "value": 50}).status_code == 201  # ancien critère: accepté
     assert recommend([{"weak": [{"theme": "Volée revers", "score": 1}], "to_improve": []}]) == ["Volée"]
+
+
+def test_coach_switches_to_player_mode(client):
+    """Mode joueur: le coach devient joueur avec le même compte (profil créé la première fois), voit et rejoint ses
+    propres americanos et ceux des autres, réserve chez un autre coach."""
+    assert client.get("/auth/player-mode").json() == {"exists": False}
+    assert client.post("/auth/player-mode", json={}).status_code == 422
+    r = client.post("/auth/player-mode", json={"gender": "M", "category": "P500-"}).json()
+    assert r["role"] == "player" and r["player_mode"] is True
+    pc = login_as(TestClient(app), r["token"])
+    me = pc.get("/me").json()
+    assert me["name"] == "Coach Test" and me["category"] == "P500-" and me["coach_name"] == ""
+    assert client.get("/auth/player-mode").json() == {"exists": True}
+    again = client.post("/auth/player-mode", json={}).json()  # ensuite: directement
+    assert login_as(TestClient(app), again["token"]).get("/me").json()["name"] == "Coach Test"
+    # son propre americano: il le voit dans « Quoi de neuf » et demande sa place
+    a = client.post("/americanos", json={"name": "Mon americano", "start": "2030-06-01T16:00:00Z", "courts": 1}).json()
+    [mine] = pc.get("/me/americanos").json()
+    assert mine["id"] == a["id"] and pc.post(f"/me/americanos/{a['id']}/request").json()["status"] == "demande"
+    # l'americano d'un autre coach, par son lien
+    other = register("autre@b.tn")
+    b = other.post("/americanos", json={"name": "Chez l'autre", "start": "2030-06-02T16:00:00Z", "courts": 1}).json()
+    assert pc.post(f"/me/americano/{b['join_path'].split('/')[-1]}/join").json()["status"] == "confirme"
+    assert "Coach Test" in [p["name"] for p in other.get("/players").json()]
+    # le coach se connecte toujours en coach avec son e-mail et son mot de passe
+    assert TestClient(app).post("/auth/login", json={"email": "a@b.tn", "password": "secret1"}).json()["role"] == "coach"

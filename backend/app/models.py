@@ -15,6 +15,8 @@ class Coach(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     join_token: Mapped[str | None] = mapped_column(String(32), nullable=True)  # lien d'inscription du coach (pour tous ses joueurs)
     link_slug: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # lien lisible: /inscription/<nom-du-coach>
+    # Mode joueur: le profil joueur du coach (même compte), pour réserver chez d'autres coachs et jouer les americanos
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id", use_alter=True), nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
