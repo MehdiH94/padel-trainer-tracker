@@ -131,6 +131,18 @@ with SessionLocal() as _db:
     planner.ensure_builtin(_db)  # exercices proposés par l'application
     from .services import clubs as _clubs
     _clubs.standardize(_db)  # noms de clubs standard, doublons réunis (une fois)
+    # Mode joueur d'un coach: plus de fiche chez lui-même (ses americanos passent par son profil joueur)
+    from .models import AmericanoEntry as _AE
+    for _c in _db.scalars(select(Coach).where(Coach.player_id.is_not(None))):
+        for _f in _db.scalars(select(Player).where(Player.account_id == _c.player_id, Player.coach_id == _c.id)):
+            for _e in _db.scalars(select(_AE).where(_AE.player_id == _f.id)):
+                _e.player_id = _c.player_id
+            from .models import Attendance as _At, Booking as _Bk, CreditTx as _Tx, Payment as _Pay
+            if any(_db.scalar(select(m.id).where(m.player_id == _f.id).limit(1)) for m in (_At, _Bk, _Tx, _Pay)):
+                continue  # elle a déjà un historique (séances, paiements): on la garde
+            from .services.admin_ops import delete_player as _del
+            _del(_db, _f)
+    _db.commit()
     # Crédits restants et séances encore dues en même temps (données d'avant la règle): les crédits les règlent
     for _c in _db.scalars(select(Coach)):
         finance.settle(_db, _c.id, _db.scalars(select(Player.id).where(Player.coach_id == _c.id)).all())

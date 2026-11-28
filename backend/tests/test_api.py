@@ -3972,7 +3972,14 @@ def test_coach_switches_to_player_mode(client):
     # son propre americano: il le voit dans « Quoi de neuf » et demande sa place
     a = client.post("/americanos", json={"name": "Mon americano", "start": "2030-06-01T16:00:00Z", "courts": 1}).json()
     [mine] = pc.get("/me/americanos").json()
-    assert mine["id"] == a["id"] and pc.post(f"/me/americanos/{a['id']}/request").json()["status"] == "demande"
+    assert mine["id"] == a["id"] and pc.post(f"/me/americanos/{a['id']}/request").json()["status"] == "confirme"  # organisateur: inscrit
+    assert "Coach Test" not in [p["name"] for p in client.get("/players").json()]  # pas dans ses propres joueurs
+    assert [e["name"] for e in client.get(f"/americanos/{a['id']}").json()["entries"]] == ["Coach Test"]
+    # l'administrateur (ou le coach) modifie la fiche joueur du coach: son e-mail de coach n'est pas un doublon
+    from app.services.accounts import contact_conflicts
+    with TestSession() as db:
+        assert contact_conflicts(db, None, "a@b.tn", None, r["token"] and pc.get("/me").json()["profile_id"])["email"] is None
+        assert contact_conflicts(db, None, "a@b.tn", None, None)["email"]
     # l'americano d'un autre coach, par son lien
     other = register("autre@b.tn")
     b = other.post("/americanos", json={"name": "Chez l'autre", "start": "2030-06-02T16:00:00Z", "courts": 1}).json()

@@ -56,9 +56,10 @@ def contact_conflicts(db: Session, coach_id: int, email: str | None, phone: str 
     out = {"email": None, "phone": None}
     email = (email or "").strip().lower()
     if email:
-        if db.scalar(select(Coach).where(func.lower(Coach.email) == email)):
+        c = db.scalar(select(Coach).where(func.lower(Coach.email) == email))
+        if c and (me is None or c.player_id != me):  # le profil joueur d'un coach garde l'adresse de son compte coach
             out["email"] = "Cette adresse e-mail est déjà celle d'un compte coach."
-        else:
+        elif not c:
             for o in db.scalars(select(Player).where(func.lower(Player.email) == email)):
                 if o.id != exclude_id and account_of(db, o).id != me:
                     out["email"] = (f"Cette adresse e-mail est déjà celle de {o.name} dans vos joueurs." if o.coach_id == coach_id

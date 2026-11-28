@@ -350,6 +350,9 @@ def edit_player(player_id: int, body: AdminPlayerEdit, admin: Coach = Depends(cu
         raise HTTPException(422, "Genre : choisissez Homme ou Dame.")
     if body.category not in CATEGORIES:
         raise HTTPException(422, "Niveau invalide : choisissez un niveau de P25- à P1000+.")
+    coach_self = db.scalar(select(Coach).where(Coach.player_id == account_of(db, p).id))
+    if coach_self:  # profil joueur d'un coach: son e-mail et son mot de passe restent ceux du compte coach
+        email, body.password = account_of(db, p).email, None
     errors = contact_conflicts(db, p.coach_id, email, phone, p.id)
     if errors["email"] or errors["phone"]:
         raise HTTPException(409, errors["email"] or errors["phone"])

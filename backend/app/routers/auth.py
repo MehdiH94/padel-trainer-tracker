@@ -243,7 +243,6 @@ def player_mode(body: PlayerModeIn, coach: Coach = Depends(current_coach), db: S
     """Mode joueur (comme passer de « hôte » à « voyageur »): le coach devient joueur avec le même compte, sans autre
     mot de passe. Son profil joueur est créé la première fois (genre et niveau); il réserve chez d'autres coachs et
     s'inscrit à ses americanos et à ceux des autres. Rend une connexion joueur; l'appli garde celle du coach pour revenir."""
-    from ..services.accounts import row_for_coach
     p = db.get(Player, coach.player_id) if coach.player_id else None
     if p is None or p.password_hash is None:
         if body.gender not in ("M", "F") or body.category not in CATEGORIES:
@@ -265,8 +264,7 @@ def player_mode(body: PlayerModeIn, coach: Coach = Depends(current_coach), db: S
                        email_verified_at=coach.email_verified_at)
             db.add(p)
             db.flush()
-        coach.player_id = p.id
-        row_for_coach(db, p, coach)  # une fiche chez lui-même: il peut jouer ses propres americanos
+        coach.player_id = p.id  # pas de fiche chez lui-même: ses propres americanos passent par ce lien
         db.commit()
     return session_for(p.id, "player") | {"player_mode": True}
 

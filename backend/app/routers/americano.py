@@ -458,7 +458,8 @@ def join_by_link(token: str, player: Player = Depends(current_player), db: Sessi
     row = row_for_coach(db, player, coach, create=False) or account_of(db, player)
     _open_for(db, a, row)
     _check_full(db, a)
-    row = row_for_coach(db, player, coach)  # fiche chez ce coach: il entre dans ses joueurs
+    c = own_coach(db, player)
+    row = account_of(db, player) if c and c.id == coach.id else row_for_coach(db, player, coach)  # fiche chez ce coach (sauf lui-même)
     _add_player(db, a, row, "lien")
     notify_coach(db, coach.id, f"{row.name} a rejoint votre americano", f"{row.name} ({row.category}) a rejoint « {a.name} » avec votre lien.",
                  f"Inscrits : {confirmed_count(db, a)} / {a.max_players} (confirmé à partir de {a.min_players}).")
@@ -469,9 +470,17 @@ def join_by_link(token: str, player: Player = Depends(current_player), db: Sessi
 
 # --- Joueur: americanos de ses coachs (« Quoi de neuf »), demande de place --------------------------------------
 
+def own_coach(db: Session, player: Player) -> Coach | None:
+    """Coach en mode joueur: son compte coach (ses propres americanos), sinon None."""
+    return db.scalar(select(Coach).where(Coach.player_id == account_of(db, player).id))
+
+
 @router.get("/me/americanos")
 def my_americanos(player: Player = Depends(current_player), db: Session = Depends(get_db)):
     rows = {p.coach_id: p for p in linked(db, player) if p.coach_id}
+    me_coach = own_coach(db, player)
+    if me_coach:  # ses propres americanos, avec son profil joueur (pas de fiche chez lui-même)
+        rows.setdefault(me_coach.id, account_of(db, player))
     now = datetime.now(timezone.utc)
     out = []
     for a in db.scalars(select(Americano).where(Americano.coach_id.in_(list(rows)), Americano.cancelled_at.is_(None)).order_by(Americano.created_at.desc())):
@@ -508,6 +517,9 @@ def my_live(aid: str, player: Player = Depends(current_player), db: Session = De
 def request_place(aid: str, player: Player = Depends(current_player), db: Session = Depends(get_db)):
     a = db.get(Americano, aid)
     row = next((p for p in linked(db, player) if a and p.coach_id == a.coach_id), None)
+    mine = a is not None and (c := own_coach(db, player)) is not None and c.id == a.coach_id  # son propre americano
+    if mine and row is None:
+        row = account_of(db, player)
     if not a or not row:
         raise HTTPException(404, "Americano introuvable")
     e = _my_entry(db, player, a)
@@ -515,6 +527,11 @@ def request_place(aid: str, player: Player = Depends(current_player), db: Sessio
         return {"ok": True, "status": e.status}
     _open_for(db, a, row)
     _check_full(db, a)
+    if mine:  # l'organisateur s'inscrit lui-même: rien à confirmer
+        _add_player(db, a, row, "coach")
+        _maybe_confirmed(db, a)
+        db.commit()
+        return {"ok": True, "status": "confirme"}
     _add_player(db, a, row, "demande", "demande")
     notify_coach(db, a.coach_id, f"{row.name} souhaite rejoindre l'americano", f"{row.name} ({row.category}) souhaite rejoindre « {a.name} ».",
                  "Confirmez ou refusez dans l'onglet Demandes.")
