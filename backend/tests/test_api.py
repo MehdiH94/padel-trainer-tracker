@@ -3987,3 +3987,27 @@ def test_coach_switches_to_player_mode(client):
     assert "Coach Test" in [p["name"] for p in other.get("/players").json()]
     # le coach se connecte toujours en coach avec son e-mail et son mot de passe
     assert TestClient(app).post("/auth/login", json={"email": "a@b.tn", "password": "secret1"}).json()["role"] == "coach"
+
+
+def test_old_coach_self_record_is_removed(client):
+    """Données des premières versions du mode joueur: la fiche du coach chez lui-même est retirée, ses inscriptions aux
+    americanos passent sur son profil joueur."""
+    from app.models import AmericanoEntry, Coach, Player
+    from app.services.accounts import row_for_coach
+    from app.services.admin_ops import remove_coach_self_rows
+    from sqlalchemy import select
+    with TestSession() as db:
+        c = db.scalars(select(Coach)).first()
+        c.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    client.post("/auth/player-mode", json={"gender": "M", "category": "P250-"})
+    a = client.post("/americanos", json={"name": "Vieux", "start": "2030-06-01T16:00:00Z", "courts": 1}).json()
+    with TestSession() as db:
+        c = db.scalars(select(Coach)).first()
+        f = row_for_coach(db, db.get(Player, c.player_id), c)  # comme avant: une fiche chez lui-même
+        db.add(AmericanoEntry(americano_id=a["id"], player_id=f.id, status="confirme", via="coach"))
+        db.commit()
+        assert remove_coach_self_rows(db) == 1
+        db.commit()
+        assert [e.player_id for e in db.scalars(select(AmericanoEntry))] == [c.player_id]
+        assert remove_coach_self_rows(db) == 0

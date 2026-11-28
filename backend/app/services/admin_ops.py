@@ -132,3 +132,21 @@ def delete_coach(db: Session, coach: Coach) -> None:
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.delete(coach)
     db.flush()
+
+
+def remove_coach_self_rows(db: Session) -> int:
+    """Coach en mode joueur: sa fiche chez lui-même (créée par les premières versions) est retirée; ses inscriptions aux
+    americanos passent sur son profil joueur. Une fiche qui a déjà un historique (séances, paiements) est gardée.
+    Rend le nombre de fiches retirées."""
+    from ..models import AmericanoEntry, Coach, Payment
+    done = 0
+    for c in list(db.scalars(select(Coach).where(Coach.player_id.is_not(None)))):
+        for f in list(db.scalars(select(Player).where(Player.account_id == c.player_id, Player.coach_id == c.id))):
+            if any(db.scalar(select(m.id).where(m.player_id == f.id).limit(1)) for m in (Attendance, Booking, CreditTx, Payment)):
+                continue
+            for e in db.scalars(select(AmericanoEntry).where(AmericanoEntry.player_id == f.id)):
+                e.player_id = c.player_id
+            db.flush()  # inscriptions passées sur son profil joueur avant d'effacer la fiche
+            delete_player(db, f)
+            done += 1
+    return done
