@@ -313,7 +313,6 @@ export function Book({ me, reload, go, coachParam }) {
   const [kinds, setKinds] = useState(k0.kinds ?? me.pref_kinds);
   // durées acceptées: seul et à deux 1 h par défaut, en groupe 1 h 30 (1 h, 1 h 30 ou les deux; chaque coach propose les siennes)
   const [durs, setDurs] = useState({ individuel: [60], duo: [60], groupe: [90], ...k0.durs });
-  const [showDurs, setShowDurs] = useState(false);
   const toggleDur = (k, m) => setDurs({ ...durs, [k]: durs[k].includes(m) ? (durs[k].length > 1 ? durs[k].filter((x) => x !== m) : durs[k]) : [...durs[k], m].sort() });
   const toggleKind = (k) => setKinds(kinds.includes(k) ? (kinds.length > 1 ? kinds.filter((x) => x !== k) : kinds) : ["individuel", "duo", "groupe"].filter((x) => x === k || kinds.includes(x)));
   const solo = kinds.length === 1 && kinds[0] === "individuel";
@@ -379,7 +378,6 @@ export function Book({ me, reload, go, coachParam }) {
   const coachItems = [...coaches].sort((a, b) => mine.includes(b.id) - mine.includes(a.id)).map((c) => ({ id: c.id, label: c.name, star: fav.coach_ids.includes(c.id) }));
   const when = hour !== "" ? "h" + hour : "p" + period;
   const setWhen = (v) => (v[0] === "h" ? (setHour(v.slice(1)), setPeriod("")) : (setPeriod(v.slice(1)), setHour("")));
-  const durText = ["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => `${HOW[k]} ${durs[k].map(dur).join(" / ")}`).join(" · ");
 
   const nothing = offers && !offers.groups.length && !offers.slots_with_court.length && !offers.slots_other.length;
   const list = (items) => items.map((o) => <Offer key={(o.session_id ?? "") + o.coach.id + o.start} o={o} me={me} kinds={kinds} durs={durs} onBooked={booked} openCoach={openCoach} />);
@@ -421,26 +419,26 @@ export function Book({ me, reload, go, coachParam }) {
           </select>
           <Icon name="chevD" size={16} />
         </label>
-        <div className="bk-row bk-kinds" role="group" aria-label={t("Formules acceptées (plusieurs choix possibles)")}>
-          {Object.keys(KIND).map((k) => (
-            <button key={k} className={"chip small" + (kinds.includes(k) ? " on" : "")} role="checkbox" aria-checked={kinds.includes(k)} onClick={() => toggleKind(k)}>
-              {kinds.includes(k) && <Icon name="check" size={13} />} {HOW[k]}
-            </button>
-          ))}
-        </div>
-        <button className="bk-row bk-durs" aria-expanded={showDurs} onClick={() => setShowDurs(!showDurs)}>
-          <span className="bk-val mut">{t("Durée")} : {durText}</span><Icon name="chevD" size={16} />
-        </button>
-        {showDurs && (
-          <div className="dur-choice" aria-label={t("Durée de l'entraînement")}>
-            {["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => (
-              <div key={k} className="dur-row" role="group" aria-label={t("Durée {kind}", { kind: HOW[k].toLowerCase() })}>
-                <span>{HOW[k]}</span>
-                <span className="chips">{[60, 90].map((m) => <button key={m} type="button" className={"chip small" + (durs[k].includes(m) ? " on" : "")} aria-pressed={durs[k].includes(m)} onClick={() => toggleDur(k, m)}>{dur(m)}</button>)}</span>
-              </div>
-            ))}
+      </div>
+
+      {/* Formules: les cartes de couleur (seul, à deux, en groupe), puis la durée de chacune */}
+      <div className="kindcards" role="group" aria-label={t("Formules acceptées (plusieurs choix possibles)")}>
+        {Object.entries(KIND).map(([k, v]) => (
+          <button key={k} className={"kindcard" + (kinds.includes(k) ? " on" : "")} role="checkbox" aria-checked={kinds.includes(k)} style={{ "--c": v.color }} onClick={() => toggleKind(k)}>
+            <span className="ki"><Icon name={v.icon} size={22} /></span>
+            <b>{HOW[k]}</b>
+            <small>{v.short}</small>
+            <span className={"tick" + (kinds.includes(k) ? "" : " off")}>{kinds.includes(k) && <Icon name="check" size={12} strokeWidth={3} />}</span>
+          </button>
+        ))}
+      </div>
+      <div className="dur-choice" aria-label={t("Durée de l'entraînement")}>
+        {["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => (
+          <div key={k} className="dur-row" role="group" aria-label={t("Durée {kind}", { kind: HOW[k].toLowerCase() })}>
+            <span>{HOW[k]}</span>
+            <span className="chips">{[60, 90].map((m) => <button key={m} type="button" className={"chip small" + (durs[k].includes(m) ? " on" : "")} aria-pressed={durs[k].includes(m)} onClick={() => toggleDur(k, m)}>{dur(m)}</button>)}</span>
           </div>
-        )}
+        ))}
       </div>
 
       {sheet === "coachs" && (
