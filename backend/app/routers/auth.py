@@ -248,10 +248,10 @@ def player_mode(body: PlayerModeIn, coach: Coach = Depends(current_coach), db: S
     if p is None or p.password_hash is None:
         if body.gender not in ("M", "F") or body.category not in CATEGORIES:
             raise HTTPException(422, "Indiquez votre genre et votre niveau de joueur.")
+        if not coach.email_verified_at:  # profil joueur à cette adresse: seulement si elle est prouvée
+            raise HTTPException(409, "Vérifiez d'abord l'e-mail de votre compte coach (lien reçu par e-mail).")
         email = coach.email.strip().lower()
         p = db.scalar(select(Player).where(func.lower(Player.email) == email))
-        if p and not coach.email_verified_at:  # compte joueur à cette adresse: le rattacher seulement si l'adresse est prouvée
-            raise HTTPException(409, "Un compte joueur existe déjà avec votre adresse : vérifiez d'abord l'e-mail de votre compte coach.")
         now = datetime.now(timezone.utc)
         if p is None:
             from ..schemas import normalize_tn_phone
@@ -262,7 +262,7 @@ def player_mode(body: PlayerModeIn, coach: Coach = Depends(current_coach), db: S
             p = Player(coach_id=None, name=coach.name, phone=phone, email=email, gender=body.gender, category=body.category,
                        password_hash=hash_password(secrets.token_urlsafe(32)), contact_channel="email", open_signup=True,
                        signup_status="validee", signup_at=now, terms_accepted_at=now,
-                       email_verified_at=coach.email_verified_at or now)
+                       email_verified_at=coach.email_verified_at)
             db.add(p)
             db.flush()
         coach.player_id = p.id

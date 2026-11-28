@@ -24,7 +24,7 @@ const T = {
   "Genre : choisissez Garçon ou Fille.": "Gender: choose Boy or Girl.",
   "Seul le parent peut ajouter un enfant.": "Only the parent can add a child.",
   "Indiquez votre genre et votre niveau de joueur.": "Enter your gender and player level.",
-  "Un compte joueur existe déjà avec votre adresse : vérifiez d'abord l'e-mail de votre compte coach.": "A player account already uses your address: verify your coach account's email first.",
+  "Vérifiez d'abord l'e-mail de votre compte coach (lien reçu par e-mail).": "Verify your coach account's email first (link sent by email).",
   "Seule une séance à venir peut être modifiée.": "Only an upcoming session can be edited.",
   "Choisissez une heure à venir.": "Choose a time in the future.",
 

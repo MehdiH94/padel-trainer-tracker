@@ -3953,6 +3953,13 @@ def test_coach_switches_to_player_mode(client):
     """Mode joueur: le coach devient joueur avec le même compte (profil créé la première fois), voit et rejoint ses
     propres americanos et ceux des autres, réserve chez un autre coach."""
     assert client.get("/auth/player-mode").json() == {"exists": False}
+    r = client.post("/auth/player-mode", json={"gender": "M", "category": "P500-"})
+    assert r.status_code == 409 and "Vérifiez d'abord l'e-mail" in r.json()["detail"]  # adresse du coach pas prouvée
+    from app.models import Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        db.scalars(select(Coach)).first().email_verified_at = datetime.now(timezone.utc)
+        db.commit()
     assert client.post("/auth/player-mode", json={}).status_code == 422
     r = client.post("/auth/player-mode", json={"gender": "M", "category": "P500-"}).json()
     assert r["role"] == "player" and r["player_mode"] is True
