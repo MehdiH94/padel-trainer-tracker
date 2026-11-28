@@ -221,6 +221,7 @@ class SignupIn(BaseModel):
     dominant_hand: str = "droitier"
     side: str = "drive"
     goals: str = ""
+    plays: bool = True  # False: parent inscrit seulement pour ses enfants (il ne joue pas)
     coach_token: str | None = None  # lien d'inscription d'un coach: le joueur devient son élève
     accept_terms: bool = False  # conditions d'utilisation acceptées (obligatoire)
     website: str = ""  # champ piège anti-robots
@@ -290,7 +291,7 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
             raise HTTPException(409, "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).")
     p = Player(coach_id=coach.id if coach else None, name=body.name.strip(), phone=phone, email=None, password_hash=hash_password(body.password),
                gender=body.gender, category=body.category, contact_channel="email", fav_coaches=str(coach.id) if coach else "", open_signup=True,
-               terms_accepted_at=datetime.now(timezone.utc))
+               terms_accepted_at=datetime.now(timezone.utc), plays=body.plays)
     _profile(p, body.dominant_hand, body.side, body.goals)
     db.add(p)
     db.flush()

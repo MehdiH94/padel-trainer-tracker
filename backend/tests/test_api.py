@@ -3719,3 +3719,30 @@ def test_parent_manages_kids_profiles_with_one_account(client):
     lina_tx = pc.get("/me/credits", headers={"X-Profile": str(lina["id"])}).json()
     assert [t["reason"] for t in lina_tx][:2] == ["seance", "famille"] or {t["reason"] for t in lina_tx} >= {"seance", "famille"}  # sa consommation, à elle
     assert client.get("/finance").json()["unpaid_total_millimes"] == 0
+
+
+def test_parent_who_does_not_play_and_deletions(client):
+    """Parent inscrit seulement pour ses enfants: pas dans les joueurs du coach (ses enfants, oui). Suppression du
+    profil d'un enfant, puis du compte entier (lui et ses enfants)."""
+    client.get("/auth/coach-link")
+    r = TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": "Maman Kids", "phone": "29 555 444", "email": "maman@x.tn",
+                                                   "password": "secret1", "coach_token": "coach-test", "plays": False})
+    pc = login_as(TestClient(app), r.json()["token"])
+    year = datetime.now().year
+    a = pc.post("/me/kids", json={"name": "Adam Kids", "birth_year": year - 9}).json()
+    b = pc.post("/me/kids", json={"name": "Sara Kids", "birth_year": year - 7, "gender": "F"}).json()
+    names = [x["name"] for x in client.get("/players").json()]
+    assert "Maman Kids" not in names and {"Adam Kids", "Sara Kids"} <= set(names)
+    assert pc.get("/me").json()["family"][0]["plays"] is False
+    assert pc.put("/me/plays", json={"plays": True}).json() == {"plays": True}
+    assert "Maman Kids" in [x["name"] for x in client.get("/players").json()]
+    pc.put("/me/plays", json={"plays": False})
+    # supprimer le profil d'Adam (mot de passe du parent)
+    assert pc.post(f"/me/kids/{a['id']}/delete", json={"password": "faux"}).status_code == 403
+    assert pc.post(f"/me/kids/{a['id']}/delete", json={"password": "secret1"}).json() == {"ok": True}
+    assert [m["name"] for m in pc.get("/me").json()["family"]] == ["Maman Kids", "Sara Kids"]
+    assert "Adam Kids" not in [x["name"] for x in client.get("/players").json()]
+    # tout le compte: elle et Sara
+    assert pc.post("/me/account/delete", json={"password": "secret1"}).json() == {"ok": True}
+    assert "Sara Kids" not in [x["name"] for x in client.get("/players").json()]
+    assert TestClient(app).post("/auth/login", json={"email": "maman@x.tn", "password": "secret1"}).status_code == 401

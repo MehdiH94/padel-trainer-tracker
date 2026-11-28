@@ -69,7 +69,7 @@ def invitable(db: Session, org: Booking) -> list[dict]:
     coach = db.get(Coach, org.coach_id)
     inside = {db.get(Player, b.player_id).account_id or b.player_id for b in members(db, org, with_invited=True)}
     out = []
-    for p in db.scalars(select(Player).where(Player.coach_id == coach.id).order_by(Player.name)):
+    for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.plays.is_not(False)).order_by(Player.name)):
         key = p.account_id or p.id
         if key in inside or not has_account(p) or not isolation.same_world(db, coach, p) or not _fits(db, p, org):
             continue

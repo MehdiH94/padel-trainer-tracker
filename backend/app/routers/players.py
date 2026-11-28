@@ -54,7 +54,7 @@ def _save(db: Session) -> None:
 @router.get("", response_model=list[PlayerOut])
 def list_players(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     balances = dict(db.execute(select(CreditTx.player_id, func.sum(CreditTx.amount_millimes)).where(CreditTx.coach_id == coach.id).group_by(CreditTx.player_id)).all())
-    return [player_out(p, balances.get(p.id, 0)) for p in db.scalars(select(Player).where(Player.coach_id == coach.id).order_by(Player.name))]
+    return [player_out(p, balances.get(p.id, 0)) for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.plays.is_not(False)).order_by(Player.name))]  # parent qui ne joue pas: pas dans la liste
 
 
 def _check_contact(db: Session, coach: Coach, email: str | None, phone: str, exclude_id: int | None = None) -> None:

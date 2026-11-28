@@ -60,11 +60,12 @@ const NOTIF_ICON = { promo: "sparkles", place: "pin", invitation: "users", invit
 // Famille: passer d'un profil à l'autre (le parent, ses enfants) avec le même compte
 const switchTo = (id, headId) => { setProfile(id === headId ? null : id); location.href = "/"; };
 function ProfileBar({ me }) {
-  if (!me.family || me.family.length < 2) return null;
-  const head = me.family[0].id;
+  const head = me.family?.[0]?.id;
+  const shown = (me.family ?? []).filter((m) => m.kid || m.plays); // parent qui ne joue pas: seulement ses enfants
+  if (shown.length < 2) return null;
   return (
     <div className="profile-bar" role="tablist" aria-label={t("Profil")}>
-      {me.family.map((m) => (
+      {shown.map((m) => (
         <button key={m.id} role="tab" aria-selected={m.id === me.profile_id} className={"profile-chip" + (m.id === me.profile_id ? " on" : "")} onClick={() => m.id !== me.profile_id && switchTo(m.id, head)}>
           <Avatar name={m.name} size={24} /><span>{m.id === head ? t("Moi") : m.name.split(" ")[0]}</span>
         </button>
@@ -109,8 +110,21 @@ function KidForm({ kid, onDone, onCancel }) {
 // Mes enfants: profils gérés depuis le compte du parent (moins de 16 ans, sans e-mail ni mot de passe)
 function Kids({ me }) {
   const [edit, setEdit] = useState(null); // null, "new", ou l'enfant modifié
+  const [del, setDel] = useState(null); // enfant dont on supprime le profil
+  const [pw, setPw] = useState("");
   const kids = (me.family ?? []).filter((m) => m.kid);
   const head = me.family?.[0]?.id;
+  const plays = me.family?.[0]?.plays !== false;
+  const removeKid = async () => {
+    try {
+      await api(`/me/kids/${del.id}/delete`, { method: "POST", body: { password: pw } });
+      setProfile(null);
+      location.href = "/";
+    } catch (x) { toastError(x); }
+  };
+  const togglePlays = async () => {
+    try { await api("/me/plays", { method: "PUT", body: { plays: !plays } }); setProfile(null); location.href = "/"; } catch (x) { toastError(x); }
+  };
   return (
     <div className="card">
       <b><Icon name="users" size={16} /> {t("Mes enfants")}</b>
@@ -118,11 +132,25 @@ function Kids({ me }) {
       {kids.map((k) => edit?.id === k.id ? <KidForm key={k.id} kid={k} onCancel={() => setEdit(null)} onDone={() => location.reload()} /> : (
         <div key={k.id} className="row kid-row">
           <span className="row g10"><Avatar name={k.name} size={28} /><span><b>{k.name}</b><small className="mut"> · {k.birth_year}</small></span></span>
-          <span className="row g10"><button className="small sec" onClick={() => switchTo(k.id, head)}>{t("Ouvrir")}</button><button className="small sec iconbtn" aria-label={t("Modifier")} onClick={() => setEdit(k)}><Icon name="edit" size={14} /></button></span>
+          <span className="row g10"><button className="small sec" onClick={() => switchTo(k.id, head)}>{t("Ouvrir")}</button><button className="small sec iconbtn" aria-label={t("Modifier")} onClick={() => setEdit(k)}><Icon name="edit" size={14} /></button>
+            <button className="small sec iconbtn" aria-label={t("Supprimer le profil de {name}", { name: k.name })} onClick={() => { setDel(k); setPw(""); }}><Icon name="trash" size={14} /></button></span>
         </div>
       ))}
+      {del && (
+        <div className="card warn-card" style={{ marginTop: 8 }}>
+          <b>{t("Supprimer le profil de {name}", { name: del.name.split(" ")[0] })}</b>
+          <p className="small-p">{t("Ses informations sont effacées. L'historique de ses séances reste chez ses coachs, de façon anonyme. Annulez d'abord ses séances à venir.")}</p>
+          <label className="field"><span className="mut">{t("Votre mot de passe, pour confirmer")}</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
+          <div className="actions"><button className="sec" onClick={() => setDel(null)}>{t("Annuler")}</button><button className="danger" disabled={!pw} onClick={removeKid}>{t("Supprimer son profil")}</button></div>
+        </div>
+      )}
       {edit === "new" ? <KidForm onCancel={() => setEdit(null)} onDone={() => location.reload()} />
         : <button className="small" style={{ marginTop: 8 }} onClick={() => setEdit("new")}><Icon name="userPlus" size={15} /> {t("Ajouter un enfant")}</button>}
+      {kids.length > 0 && (
+        <label className="row g10 small-p" style={{ marginTop: 10, justifyContent: "flex-start" }}>
+          <input type="checkbox" checked={plays} onChange={togglePlays} style={{ width: "auto" }} /> {t("Je joue aussi (mon profil apparaît chez mes coachs)")}
+        </label>
+      )}
     </div>
   );
 }
@@ -150,7 +178,7 @@ function AccountSheet({ me, onClose }) {
         <a className="btnlink small sec" href="/aide">{t("Aide et démos")}</a><a className="btnlink small sec" href="/faq">{t("Questions fréquentes")}</a><a className="btnlink small sec" href="/conditions">{t("Conditions")}</a>
       </div>
       {!del ? (
-        <button className="link danger-txt" style={{ marginTop: 14 }} onClick={() => setDel(true)}>{t("Supprimer mon compte")}</button>
+        <button className="link danger-txt" style={{ marginTop: 14 }} onClick={() => setDel(true)}>{me?.family?.some((m) => m.kid) ? t("Supprimer mon compte et les profils de mes enfants") : t("Supprimer mon compte")}</button>
       ) : (
         <div className="card warn-card" style={{ marginTop: 12 }}>
           <b>{t("Supprimer mon compte")}</b>
@@ -346,6 +374,18 @@ export default function PlayerApp() {
   useEffect(() => { load(); }, []);
   useLive(load); // la validation du coach apparaît sans se reconnecter
   if (!data) return <main><Loading hero rows={3} /></main>;
+  const fam = data.me.family ?? [];
+  if (fam[0] && fam[0].plays === false && data.me.profile_id === fam[0].id) { // parent qui ne joue pas
+    const kid = fam.find((m) => m.kid);
+    if (kid) { setProfile(kid.id); location.reload(); return <main><Loading hero rows={3} /></main>; }
+    return (
+      <main id="main">
+        <h1>{t("Bienvenue !")}</h1>
+        <p className="mut">{t("Ajoutez le profil de votre enfant : vous réserverez et suivrez ses séances avec ce compte.")}</p>
+        <KidForm onCancel={() => { setToken(null); location.href = "/"; }} onDone={() => location.reload()} />
+      </main>
+    );
+  }
   const props = { ...data, go: setTab, reload: load };
   const todo = data.events.filter((e) => toDate(e.start) <= new Date() && !e.result && e.rating == null).length;
   const TABS = [["home", "home", t("Accueil")], ["progress", "activity", t("Progression")], ["book", "calendar", t("Réserver")], ["planning", "list", t("Planning")], ["credits", "wallet", t("Crédits")]];

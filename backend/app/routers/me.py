@@ -52,7 +52,7 @@ def me(player: Player = Depends(current_player), db: Session = Depends(get_db)):
         # Famille: profil affiché (lui-même ou un enfant), et les profils entre lesquels le parent peut passer
         "profile_id": player.id, "kid": player.guardian_id is not None, "birth_year": player.birth_year,
         "family": [{"id": m.id, "name": m.name, "kid": m.guardian_id is not None, "birth_year": m.birth_year,
-                    "gender": m.gender, "category": m.category} for m in family.members(db, player)],
+                    "gender": m.gender, "category": m.category, "plays": m.plays is not False} for m in family.members(db, player)],
     }
 
 
@@ -774,3 +774,19 @@ def family_wallets(parent: Player = Depends(current_account), db: Session = Depe
             w["members"].append({"id": m.id, "name": m.name, "kid": m.guardian_id is not None, "balance_millimes": net})
             w["total_millimes"] += net
     return list(out.values())
+
+
+class PlaysIn(BaseModel):
+    plays: bool
+
+
+@router.put("/plays")
+def set_plays(body: PlaysIn, parent: Player = Depends(current_account), db: Session = Depends(get_db)):
+    """Le parent joue aussi (sa fiche apparaît chez ses coachs), ou gère seulement ses enfants."""
+    if not body.plays and not family.kids_of(db, parent):
+        raise HTTPException(409, "Ajoutez d'abord le profil d'un enfant.")
+    from ..services.accounts import linked as rows_of
+    for r in rows_of(db, parent):
+        r.plays = body.plays
+    db.commit()
+    return {"plays": body.plays}

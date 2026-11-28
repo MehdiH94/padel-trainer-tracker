@@ -1051,7 +1051,7 @@ def candidates(db: Session, coach: Coach, s: TrainingSession) -> list[dict]:
     ids = attendee_ids(s)
     asked = {p.player_id for p in db.scalars(select(Proposal).where(Proposal.session_id == s.id, Proposal.status == "proposee"))}
     out = []
-    for p in db.scalars(select(Player).where(Player.coach_id == coach.id)):
+    for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.plays.is_not(False))):
         if p.id in ids or p.id in asked or s.kind not in p.pref_kinds.split(","):
             continue
         ok, gap = fits_session(db, p, s)

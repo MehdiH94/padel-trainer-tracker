@@ -83,24 +83,18 @@ class DeleteIn(BaseModel):
     password: str
 
 
-@router.post("/me/account/delete")
-def delete_account(body: DeleteIn, player: Player = Depends(current_account), db: Session = Depends(get_db)):
-    """Le joueur supprime son compte: ses données personnelles sont effacées sur toutes ses fiches (nom remplacé,
-    e-mail, téléphone, objectifs, planning, notifications). L'historique des séances reste chez ses coachs, anonyme.
-    Refusé s'il a encore des séances ou demandes à venir (à annuler d'abord)."""
-    acc = account_of(db, player)
-    if not acc.password_hash or not verify_password(body.password, acc.password_hash):
-        raise HTTPException(403, "Mot de passe incorrect.")
+def _erase(db: Session, rows: list[Player], account_ids: set[int], what: str) -> None:
+    """Efface les données personnelles de ces fiches (nom remplacé, e-mail, téléphone, objectifs, planning,
+    notifications); l'historique des séances reste chez les coachs, anonyme. Refusé s'il reste des séances ou des
+    demandes à venir (à annuler d'abord)."""
     from ..services.booking import ACTIVE
-    from ..services.family import kids_of
-    rows = [r for m in (acc, *kids_of(db, acc)) for r in linked(db, m)]  # ses profils enfants partent avec son compte
     ids = {p.id for p in rows}
     now = datetime.now(timezone.utc)
     if any(aware(b.start) > now for b in db.scalars(select(Booking).where(Booking.player_id.in_(ids), Booking.status.in_(ACTIVE + ("en_formation",))))):
-        raise HTTPException(409, "Vous avez encore des séances ou des demandes à venir : annulez-les d'abord, puis supprimez votre compte.")
-    for e in db.scalars(select(PlayerEvent).where(PlayerEvent.account_id == acc.id)):
+        raise HTTPException(409, f"Il reste des séances ou des demandes à venir : annulez-les d'abord, puis supprimez {what}.")
+    for e in db.scalars(select(PlayerEvent).where(PlayerEvent.account_id.in_(account_ids))):
         db.delete(e)
-    for n in db.scalars(select(Notification).where(Notification.account_id == acc.id)):
+    for n in db.scalars(select(Notification).where(Notification.account_id.in_(account_ids))):
         db.delete(n)
     from ..models import PushSubscription, Review, Waitlist  # noqa: F401 (tables ajoutées avec ces fonctions)
     for model, col in ((PushSubscription, PushSubscription.player_id), (Review, Review.account_id), (Waitlist, Waitlist.player_id)):
@@ -111,5 +105,33 @@ def delete_account(body: DeleteIn, player: Player = Depends(current_account), db
         p.goals, p.invite_token, p.email_token, p.reset_token, p.fav_coaches, p.fav_clubs = "", None, None, None, "", ""
         p.signup_status = "refusee"  # plus de connexion possible
         p.guardian_id = None
+
+
+def _check_password(acc: Player, password: str) -> None:
+    if not acc.password_hash or not verify_password(password, acc.password_hash):
+        raise HTTPException(403, "Mot de passe incorrect.")
+
+
+@router.post("/me/account/delete")
+def delete_account(body: DeleteIn, player: Player = Depends(current_account), db: Session = Depends(get_db)):
+    """Le joueur supprime son compte, et avec lui les profils de ses enfants (données effacées, historique anonyme
+    chez les coachs)."""
+    acc = account_of(db, player)
+    _check_password(acc, body.password)
+    from ..services.family import kids_of
+    members = [acc, *kids_of(db, acc)]
+    _erase(db, [r for m in members for r in linked(db, m)], {m.id for m in members}, "le compte")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/me/kids/{kid_id}/delete")
+def delete_kid(kid_id: int, body: DeleteIn, parent: Player = Depends(current_account), db: Session = Depends(get_db)):
+    """Le parent supprime le profil d'un de ses enfants (même règles que pour un compte)."""
+    _check_password(parent, body.password)
+    kid = db.get(Player, kid_id)
+    if not kid or kid.guardian_id != parent.id:
+        raise HTTPException(404, "Profil introuvable")
+    _erase(db, linked(db, kid), {kid.id}, "son profil")
     db.commit()
     return {"ok": True}

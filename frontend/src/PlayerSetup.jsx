@@ -68,6 +68,21 @@ export function ProfileQuestions({ f, setF }) {
 }
 
 // Inscription rapide: Homme / Dame (pour les groupes mixtes) et niveau
+// Inscription: le compte est-il aussi pour un joueur, ou seulement pour gérer des enfants ?
+export function WhoFor({ f, setF }) {
+  const plays = f.plays !== false;
+  return (
+    <div className="field" role="group" aria-label={t("Ce compte est pour")}>
+      <span className="mut">{t("Ce compte est pour")}</span>
+      <div className="seg mini">
+        <button type="button" className={plays ? "on" : ""} aria-pressed={plays} onClick={() => setF((x) => ({ ...x, plays: true }))}>{t("Moi, je joue")}</button>
+        <button type="button" className={!plays ? "on" : ""} aria-pressed={!plays} onClick={() => setF((x) => ({ ...x, plays: false }))}>{t("Mes enfants seulement")}</button>
+      </div>
+      <small className="mut">{plays ? t("Vous pourrez aussi ajouter vos enfants ensuite, avec le même compte.") : t("Vous ajoutez vos enfants juste après : vous réservez et suivez tout pour eux, avec ce seul compte.")}</small>
+    </div>
+  );
+}
+
 export function QuickFields({ f, setF }) {
   return (
     <div className="quick-fields">

@@ -126,6 +126,7 @@ class GoogleSignupIn(BaseModel):
     side: str = "drive"
     goals: str = ""
     coach_token: str | None = None
+    plays: bool = True  # False: parent inscrit seulement pour ses enfants
     accept_terms: bool = False
     website: str = ""
     base: str = ""
@@ -174,6 +175,7 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
     p.name, p.phone, p.gender, p.category = name, phone, body.gender, body.category
     p.password_hash = hash_password(secrets.token_urlsafe(32))  # pas de mot de passe connu: Google, ou « mot de passe oublié »
     p.email_verified_at, p.terms_accepted_at, p.contact_channel, p.invite_token = now, now, "email", None
+    p.plays = body.plays
     _profile(p, body.dominant_hand, body.side, body.goals)
     db.flush()
     signups.submitted(db, p, body.base)

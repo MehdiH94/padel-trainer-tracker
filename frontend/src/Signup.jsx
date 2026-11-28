@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, emailProblem, forgetCoach, getRole, getToken, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
-import { QuickFields } from "./PlayerSetup.jsx";
+import { QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
 import { t } from "./i18n.js";
@@ -15,7 +15,7 @@ export default function Signup({ coachToken: fromPath }) {
   if (fromPath) rememberCoach(fromPath);
   const coachToken = fromPath || viaCoach();
   const logged = !!getToken();
-  const [f, setF] = useState({ name: "", phone: "", email: "", password: "", gender: "M", category: "P100-", dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "" });
+  const [f, setF] = useState({ name: "", phone: "", email: "", password: "", gender: "M", category: "P100-", dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "", plays: true });
   const [coach, setCoach] = useState(null);
   useEffect(() => { if (coachToken) api(`/auth/join/${coachToken}`).then(setCoach).catch((x) => { if (fromPath) setError(x.message); else forgetCoach(); }); }, [coachToken]);
   // Déjà un compte joueur (connecté, ou après « J'ai déjà un compte »): il devient l'élève de ce coach
@@ -58,7 +58,8 @@ export default function Signup({ coachToken: fromPath }) {
         <OrLine />
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-        <QuickFields f={f} setF={setF} />
+        <WhoFor f={f} setF={setF} />
+        {f.plays && <QuickFields f={f} setF={setF} />}
         <label className="field"><span className="mut">{t("Votre e-mail")}</span><input type="email" autoComplete="email" value={f.email} onChange={set("email")} required aria-invalid={!!badEmail} /></label>
         {badEmail && <div className="err" role="alert">{badEmail}</div>}
         <label className="field"><span className="mut">{t("Mot de passe (6 caractères minimum)")}</span><input type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required minLength={6} /></label>

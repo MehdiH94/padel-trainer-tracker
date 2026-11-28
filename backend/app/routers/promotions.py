@@ -56,7 +56,7 @@ def recipients(db: Session, coach: Coach) -> list[Player]:
     """Joueurs du coach, un seul message par compte (un joueur peut avoir plusieurs fiches).
     Comptes test à part: un coach test n'écrit qu'aux joueurs test, un vrai coach jamais à eux."""
     seen, out = set(), []
-    for p in db.scalars(select(Player).where(Player.coach_id == coach.id)):
+    for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.plays.is_not(False))):
         key = account_of(db, p).id
         if key not in seen and isolation.same_world(db, coach, p):
             seen.add(key)
