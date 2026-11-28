@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import current_player, hash_password, verify_password
+from ..auth import current_account, hash_password, verify_password
 from ..db import get_db
 from ..models import Booking, Coach, Notification, Player, PlayerEvent
 from ..notify import letter, send_email
@@ -84,7 +84,7 @@ class DeleteIn(BaseModel):
 
 
 @router.post("/me/account/delete")
-def delete_account(body: DeleteIn, player: Player = Depends(current_player), db: Session = Depends(get_db)):
+def delete_account(body: DeleteIn, player: Player = Depends(current_account), db: Session = Depends(get_db)):
     """Le joueur supprime son compte: ses données personnelles sont effacées sur toutes ses fiches (nom remplacé,
     e-mail, téléphone, objectifs, planning, notifications). L'historique des séances reste chez ses coachs, anonyme.
     Refusé s'il a encore des séances ou demandes à venir (à annuler d'abord)."""
@@ -92,7 +92,8 @@ def delete_account(body: DeleteIn, player: Player = Depends(current_player), db:
     if not acc.password_hash or not verify_password(body.password, acc.password_hash):
         raise HTTPException(403, "Mot de passe incorrect.")
     from ..services.booking import ACTIVE
-    rows = linked(db, player)
+    from ..services.family import kids_of
+    rows = [r for m in (acc, *kids_of(db, acc)) for r in linked(db, m)]  # ses profils enfants partent avec son compte
     ids = {p.id for p in rows}
     now = datetime.now(timezone.utc)
     if any(aware(b.start) > now for b in db.scalars(select(Booking).where(Booking.player_id.in_(ids), Booking.status.in_(ACTIVE + ("en_formation",))))):
@@ -109,5 +110,6 @@ def delete_account(body: DeleteIn, player: Player = Depends(current_player), db:
         p.name, p.email, p.phone, p.password_hash = "Joueur supprimé", None, "", None
         p.goals, p.invite_token, p.email_token, p.reset_token, p.fav_coaches, p.fav_clubs = "", None, None, None, "", ""
         p.signup_status = "refusee"  # plus de connexion possible
+        p.guardian_id = None
     db.commit()
     return {"ok": True}

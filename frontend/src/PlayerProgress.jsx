@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { hhmm, tnd } from "./api.js";
+import { useEffect, useState } from "react";
+import { api, hhmm, tnd } from "./api.js";
 import Icon from "./Icon.jsx";
 import { t } from "./i18n.js";
 import { fmt, HOW } from "./PlayerShared.jsx";
@@ -73,9 +73,30 @@ export function Progression({ progress, events }) {
   );
 }
 
-const WHAT = { recharge: t("Crédits ajoutés"), remboursement: t("Remboursement"), ajustement: t("Ajustement de prix"), correction: t("Correction"), reservation: t("Réservation"), seance: t("Séance") };
+const WHAT = { famille: t("Cagnotte de la famille"), geste: t("Geste commercial"), recharge: t("Crédits ajoutés"), remboursement: t("Remboursement"), ajustement: t("Ajustement de prix"), correction: t("Correction"), reservation: t("Réservation"), seance: t("Séance") };
 
 // Crédits: chez chaque coach, et l'historique (ajouts et séances payées), sans bilan financier
+// Famille: le solde de chacun chez chaque coach et le total (cagnotte commune)
+function FamilyWallets() {
+  const [list, setList] = useState(null);
+  useEffect(() => { api("/me/family/wallets").then(setList).catch(() => setList([])); }, []);
+  if (!list?.length) return null;
+  return (
+    <>
+      <h2>{t("La famille")}</h2>
+      {list.map((w) => (
+        <div key={w.coach_id} className="card">
+          <div className="row"><b>{w.coach_name}</b><b className={w.total_millimes < 0 ? "red" : ""}>{w.total_millimes < 0 ? t("Vous devez {amount}", { amount: tnd(-w.total_millimes) }) : tnd(w.total_millimes)}</b></div>
+          {w.members.map((m) => (
+            <div key={m.id} className="row small-p"><span className="mut">{m.name.split(" ")[0]}</span><span className={m.balance_millimes < 0 ? "red" : ""}>{tnd(m.balance_millimes)}</span></div>
+          ))}
+        </div>
+      ))}
+      <div className="mut small-p">{t("Les crédits de la famille servent à tous : une séance d'un enfant est payée avec ceux d'un autre membre s'il en manque. Chacun garde son historique.")}</div>
+    </>
+  );
+}
+
 export function Credits({ me, credits }) {
   const [coach, setCoach] = useState(null);
   const list = credits.filter((tx) => !coach || tx.coach_id === coach);
@@ -90,6 +111,7 @@ export function Credits({ me, credits }) {
         </div>
       ))}
       <div className="mut small-p"><Icon name="card" size={13} /> {t("Pour ajouter des crédits, réglez directement votre coach.")}</div>
+      {me.family?.length > 1 && <FamilyWallets />}
 
       <h2>{t("Historique")}</h2>
       {me.wallets.length > 1 && (

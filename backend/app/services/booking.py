@@ -649,24 +649,26 @@ def app_notify(db: Session, p: Player, title: str, body: str, kind: str = "messa
     from ..models import Notification
     from .accounts import account_of
     acc = account_of(db, p)
-    if acc.password_hash:
+    if acc.password_hash or acc.guardian_id:  # enfant: dans son profil, et sur le téléphone de son parent
         db.add(Notification(account_id=acc.id, coach_id=p.coach_id, kind=kind, title=title[:160], body=short_text(body)[:2000], **refs))
         from . import push  # et sur son téléphone, s'il a activé les notifications
-        push.send(db, title, short_text(body), "/", player_ids=[acc.id])
+        who = acc.guardian_id or acc.id
+        push.send(db, f"{acc.name.split(' ')[0]} · {title}" if acc.guardian_id else title, short_text(body), "/", player_ids=[who])
 
 
 def notify(db: Session, players: list[Player], subject: str, body_for, kind: str = "message", **refs) -> int:
     """Message à des joueurs, par le moyen qu'ils ont choisi (voir app/notify.py), et dans leur appli."""
     from ..notify import Notifier  # import local: notify importe les modèles
     from ..sms import get_sms_provider
-    from .accounts import contact_email
+    from .accounts import account_of, contact_email
     notifier, sent = Notifier(get_sms_provider()), 0
     from ..notify import channel_for
     for p in players:
         channel = channel_for(p, contact_email(db, p))  # e-mail en version bêta
         app_notify(db, p, subject, body_for(p), kind, **refs)
+        kid = account_of(db, p).guardian_id is not None  # enfant: e-mail au parent, avec le prénom de l'enfant
         try:
-            notifier.send(p, channel, subject, body_for(p), email=contact_email(db, p))
+            notifier.send(p, channel, f"{p.name.split(' ')[0]} · {subject}" if kid else subject, body_for(p), email=contact_email(db, p))
             sent += 1
         except Exception:  # un envoi raté ne bloque pas les autres
             continue

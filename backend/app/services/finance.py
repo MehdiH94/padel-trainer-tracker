@@ -100,22 +100,46 @@ def net_balance(db: Session, p) -> int:
 def settle(db: Session, coach_id: int, player_ids) -> None:
     """Les crédits paient automatiquement les séances effectuées encore dues (les plus anciennes d'abord).
     Tant que le solde est positif, la séance entière est payée en crédits, quitte à passer dans le rouge
-    (dette comptée dans les impayés): le joueur a soit un solde, soit un impayé, jamais les deux."""
-    bal = {pid: credit_balance(db, pid) for pid in set(player_ids)}
+    (dette comptée dans les impayés): le joueur a soit un solde, soit un impayé, jamais les deux.
+    Famille (parent et enfants, services/family.py): cagnotte commune chez ce coach. Un membre sans assez de crédits
+    prend ce qui manque aux autres (mouvements « famille »), sa séance reste dans son propre historique."""
+    from ..models import Player
+    from .family import rows_at
+    fam: dict[int, list[int]] = {}  # fiche -> fiches des autres membres de sa famille chez ce coach
+    for pid in set(player_ids):
+        p = db.get(Player, pid)
+        others = [r.id for r in rows_at(db, p, coach_id) if r.id != pid] if p else []
+        fam[pid] = others
+        for o in others:
+            fam.setdefault(o, [x for x in [pid, *others] if x != o])
+    bal = {pid: credit_balance(db, pid) for pid in fam}
+    pool = lambda pid: sum(max(bal[o], 0) for o in fam.get(pid, []))  # noqa: E731
     if not any(v > 0 for v in bal.values()):
         return
     paid = session_payments(db, coach_id)
     q = select(TrainingSession).where(TrainingSession.coach_id == coach_id, TrainingSession.status == "effectuee")
     for s in db.scalars(q.order_by(TrainingSession.start)):
         for i, a in enumerate(s.attendances):
-            if bal.get(a.player_id, 0) <= 0 or paid.get((s.id, a.player_id), 0) > 0:
+            pid = a.player_id
+            if pid not in bal or bal[pid] + pool(pid) <= 0 or paid.get((s.id, pid), 0) > 0:
                 continue
             due = share(s, i)
             if due <= 0:
                 continue
-            db.add(CreditTx(coach_id=coach_id, player_id=a.player_id, amount_millimes=-due, reason="seance", session_id=s.id))
+            need = due - max(bal[pid], 0)
+            for o in fam.get(pid, []):  # ce qui manque: pris aux autres membres de la famille
+                if need <= 0:
+                    break
+                take = min(need, max(bal[o], 0))
+                if take:
+                    db.add(CreditTx(coach_id=coach_id, player_id=o, amount_millimes=-take, reason="famille"))
+                    db.add(CreditTx(coach_id=coach_id, player_id=pid, amount_millimes=take, reason="famille"))
+                    bal[o] -= take
+                    bal[pid] += take
+                    need -= take
+            db.add(CreditTx(coach_id=coach_id, player_id=pid, amount_millimes=-due, reason="seance", session_id=s.id))
             a.credit_paid_millimes = due
-            bal[a.player_id] -= due
+            bal[pid] -= due
     db.flush()
 
 

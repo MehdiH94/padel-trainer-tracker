@@ -8,7 +8,8 @@ from ..models import Coach, Player
 
 
 def has_account(p: Player) -> bool:
-    return p.password_hash is not None or p.account_id is not None
+    """Compte joueur (ou fiche reliée à un compte), profil enfant géré par un parent compris."""
+    return p.password_hash is not None or p.account_id is not None or p.guardian_id is not None
 
 
 def account_of(db: Session, p: Player) -> Player:
@@ -41,7 +42,10 @@ def row_for_coach(db: Session, account: Player, coach: Coach, create: bool = Tru
 
 
 def contact_email(db: Session, p: Player) -> str | None:
-    return p.email or account_of(db, p).email
+    acc = account_of(db, p)
+    if not (p.email or acc.email) and acc.guardian_id:  # enfant: les messages vont à son parent
+        return db.get(Player, acc.guardian_id).email
+    return p.email or acc.email
 
 
 def contact_conflicts(db: Session, coach_id: int, email: str | None, phone: str | None, exclude_id: int | None = None) -> dict:

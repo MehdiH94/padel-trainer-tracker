@@ -102,6 +102,10 @@ class Player(Base):
     # Fiche créée par un coach dont l'e-mail a servi à créer un compte (lien du coach): elle rejoint ce compte quand
     # l'adresse est vérifiée (services/coachlink.py)
     merge_into: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Profil enfant (moins de 16 ans): géré par le compte d'un parent (guardian_id = sa fiche compte), sans e-mail ni
+    # mot de passe; le parent réserve et suit pour lui (services/family.py)
+    guardian_id: Mapped[int | None] = mapped_column(ForeignKey("players.id"), nullable=True, index=True)
+    birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Vérification de l'e-mail du compte (DP-002)
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     email_token: Mapped[str | None] = mapped_column(String(48), nullable=True, unique=True)

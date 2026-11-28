@@ -3672,3 +3672,50 @@ def test_americano_blocks_the_coach_planning(client):
     assert not any(start <= (x if x.tzinfo else x.replace(tzinfo=timezone.utc)) < start + timedelta(hours=2) for x in after)
     assert len(after) < len(before)
     assert client.post("/sessions", json={"start": (start + timedelta(hours=2)).isoformat()}).status_code == 201  # juste après: libre
+
+
+def test_parent_manages_kids_profiles_with_one_account(client):
+    """Un parent, un seul compte: il ajoute ses enfants (moins de 16 ans), passe d'un profil à l'autre (en-tête
+    X-Profile), le coach voit chaque enfant avec son parent, les messages vont au parent, et les crédits de la
+    famille forment une cagnotte (consommation gardée par enfant)."""
+    from app.notify import OUTBOX
+    client.get("/auth/coach-link")
+    r = TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": "Parent Ben", "phone": "29 777 888", "email": "parent@x.tn",
+                                                   "password": "secret1", "coach_token": "coach-test"})
+    pc = login_as(TestClient(app), r.json()["token"])
+    year = datetime.now().year
+    assert pc.post("/me/kids", json={"name": "Trop Grand", "birth_year": year - 17}).status_code == 422
+    yanis = pc.post("/me/kids", json={"name": "Yanis Ben", "birth_year": year - 10, "category": "P50-"}).json()
+    lina = pc.post("/me/kids", json={"name": "Lina Ben", "birth_year": year - 8, "gender": "F", "category": "P25-"}).json()
+    me = pc.get("/me").json()
+    assert [m["name"] for m in me["family"]] == ["Parent Ben", "Yanis Ben", "Lina Ben"] and me["kid"] is False
+    # profil d'un enfant: même connexion, en-tête X-Profile
+    kid_me = pc.get("/me", headers={"X-Profile": str(yanis["id"])}).json()
+    assert kid_me["name"] == "Yanis Ben" and kid_me["kid"] is True and kid_me["coach_name"] == "Coach Test"
+    other = login_as(TestClient(app), TestClient(app).post("/auth/signup", json={"accept_terms": True, "name": "Autre", "phone": "29 111 333",
+                                                                              "email": "autre@x.tn", "password": "secret1"}).json()["token"])
+    assert other.get("/me", headers={"X-Profile": str(yanis["id"])}).status_code == 403
+    assert pc.post("/me/kids", json={"name": "X Y", "birth_year": year - 5}, headers={"X-Profile": str(yanis["id"])}).status_code == 201  # toujours le parent
+    # le coach voit les enfants, avec leur parent
+    kids = {x["name"]: x for x in client.get("/players").json() if x.get("parent")}
+    assert set(kids) >= {"Yanis Ben", "Lina Ben"} and kids["Yanis Ben"]["parent"]["phone"] == "+21629777888"
+    assert kids["Yanis Ben"]["has_account"] is True and kids["Yanis Ben"]["birth_year"] == year - 10
+    # séance de Yanis: le message part chez le parent, avec le prénom de l'enfant; elle est dans le planning de son profil
+    OUTBOX.clear()
+    s = client.post("/sessions", json={"start": "2030-06-01T16:00:00Z", "kind": "duo", "player_ids": [], "price_millimes": 30000}).json()[0]
+    client.post(f"/sessions/{s['id']}/players", json={"player_id": yanis["id"]})
+    assert any(to == "parent@x.tn" and subj.startswith("Yanis · ") for to, subj, _ in OUTBOX)
+    assert len(pc.get("/me/sessions", headers={"X-Profile": str(yanis["id"])}).json()["upcoming"]) == 1
+    assert len(pc.get("/me/sessions").json()["upcoming"]) == 0  # pas dans celui du parent
+    # cagnotte: le parent verse 100 TND sur sa fiche; les séances faites de Lina (60) et Yanis (30) sont payées avec
+    parent_row = next(x for x in client.get("/players").json() if x["name"] == "Parent Ben")
+    for kid, price in ((lina, 60000), (yanis, 30000)):
+        x = client.post("/sessions", json={"start": "2026-01-05T10:00:00Z" if kid is lina else "2026-01-06T10:00:00Z", "player_ids": [kid["id"]], "price_millimes": price}).json()[0]
+        client.patch(f"/sessions/{x['id']}", json={"status": "effectuee"})
+    client.post(f"/players/{parent_row['id']}/credits", json={"amount_millimes": 100000})
+    [w] = pc.get("/me/family/wallets").json()
+    bal = {m["name"]: m["balance_millimes"] for m in w["members"]}
+    assert bal["Parent Ben"] == 10000 and bal["Lina Ben"] == 0 and bal["Yanis Ben"] == 0 and w["total_millimes"] == 10000
+    lina_tx = pc.get("/me/credits", headers={"X-Profile": str(lina["id"])}).json()
+    assert [t["reason"] for t in lina_tx][:2] == ["seance", "famille"] or {t["reason"] for t in lina_tx} >= {"seance", "famille"}  # sa consommation, à elle
+    assert client.get("/finance").json()["unpaid_total_millimes"] == 0

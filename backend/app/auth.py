@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,23 @@ def current_coach(
 def current_player(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
+    x_profile: str | None = Header(None),
 ) -> Player:
+    """Le joueur connecté, ou le profil d'un de ses enfants s'il l'a choisi (en-tête X-Profile, services/family.py)."""
+    player = current_account(creds, db)
+    if x_profile and x_profile.isdigit() and int(x_profile) != player.id:
+        kid = db.get(Player, int(x_profile))
+        if kid is None or kid.guardian_id != player.id:
+            raise HTTPException(403, "Ce profil n'est pas dans votre famille.")
+        return kid
+    return player
+
+
+def current_account(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> Player:
+    """Le compte qui s'est connecté (le parent, jamais le profil d'un enfant): e-mail, mot de passe, compte."""
     data = _decode(creds)
     player = db.get(Player, int(data["sub"])) if data.get("role") == "player" else None
     if player is None or player.signup_status == "refusee" or revoked(player, data):  # refusée par l'administrateur, ou sessions fermées

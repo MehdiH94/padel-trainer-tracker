@@ -305,4 +305,8 @@ export default {
   "Organiser un americano": "Organise an americano",
   "Inscriptions, lien à partager, puis le tournoi.": "Sign-ups, a link to share, then the tournament.",
   "{n} / {max} inscrits": "{n} / {max} signed up",
+  "Enfant": "Child",
+  "parent : {name}": "parent: {name}",
+  "né(e) en {y}": "born in {y}",
+  "Géré par son parent : {name}": "Managed by their parent: {name}",
 };

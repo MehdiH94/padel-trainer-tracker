@@ -32,6 +32,10 @@ def coach_required() -> bool:
 
 
 def is_verified(p: Player | Coach) -> bool:
+    if isinstance(p, Player) and p.guardian_id and not p.email:  # enfant: l'adresse de son parent
+        from sqlalchemy.orm import object_session
+        parent = object_session(p).get(Player, p.guardian_id)
+        return parent is not None and parent.email_verified_at is not None
     return p.email_verified_at is not None
 
 

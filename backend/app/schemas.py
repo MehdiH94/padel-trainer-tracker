@@ -83,6 +83,8 @@ class PlayerOut(PlayerIn):
     invite_path: str | None = None  # lien d'inscription pré-rempli (joueur sans compte)
     signup_status: str | None = None  # inscription à confirmer par l'administrateur
     vip: bool = False  # dans la liste VIP du coach (prix VIP)
+    parent: dict | None = None  # profil enfant: son parent (nom, téléphone, e-mail)
+    birth_year: int | None = None
 
 
 class SessionIn(BaseModel):

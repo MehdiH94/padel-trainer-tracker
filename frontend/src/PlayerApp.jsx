@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, dayKey, dayLabel, hhmm, setToken, tnd, toDate, useLive } from "./api.js";
+import { api, dayKey, dayLabel, getProfile, hhmm, setProfile, setToken, tnd, toDate, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
 import { Book, CoachPage } from "./PlayerBook.jsx";
@@ -14,7 +14,7 @@ import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
 import { t, LOCALE } from "./i18n.js";
 import LangSwitch from "./LangSwitch.jsx";
-import { Avatar, CategoryBadge, InstallCard, Loading, OfflineBar, PushCard, PushToggle, reduction } from "./ui.jsx";
+import { Avatar, CATEGORIES, CategoryBadge, catOption, InstallCard, Loading, OfflineBar, PushCard, PushToggle, reduction } from "./ui.jsx";
 
 // ---------------------------------------------------------------- Accueil
 // Promotion d'un coach: ouvre la réservation sur ce coach et ce jour
@@ -57,6 +57,76 @@ function ProposalCard({ s, reload }) {
 // et suivi des réservations. Ouvrir la liste les marque comme lues.
 const NOTIF_ICON = { promo: "sparkles", place: "pin", invitation: "users", invitation_groupe: "users", contre_proposition: "clock", message: "bell", araignee: "activity", americano: "trophy" };
 // Mon compte: notifications du téléphone, aide, suppression du compte (données effacées, historique anonyme chez les coachs)
+// Famille: passer d'un profil à l'autre (le parent, ses enfants) avec le même compte
+const switchTo = (id, headId) => { setProfile(id === headId ? null : id); location.href = "/"; };
+function ProfileBar({ me }) {
+  if (!me.family || me.family.length < 2) return null;
+  const head = me.family[0].id;
+  return (
+    <div className="profile-bar" role="tablist" aria-label={t("Profil")}>
+      {me.family.map((m) => (
+        <button key={m.id} role="tab" aria-selected={m.id === me.profile_id} className={"profile-chip" + (m.id === me.profile_id ? " on" : "")} onClick={() => m.id !== me.profile_id && switchTo(m.id, head)}>
+          <Avatar name={m.name} size={24} /><span>{m.id === head ? t("Moi") : m.name.split(" ")[0]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const thisYear = new Date().getFullYear();
+const YEARS = Array.from({ length: 13 }, (_, i) => thisYear - 3 - i); // de 3 à 15 ans
+
+function KidForm({ kid, onDone, onCancel }) {
+  const [f, setF] = useState({ name: kid?.name ?? "", birth_year: kid?.birth_year ?? thisYear - 10, gender: kid?.gender ?? "M", category: kid?.category ?? "P25-" });
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api(kid ? `/me/kids/${kid.id}` : "/me/kids", { method: kid ? "PUT" : "POST", body: { ...f, birth_year: +f.birth_year } });
+      toast(kid ? t("Profil enregistré") : t("Profil de {name} ajouté", { name: f.name.split(" ")[0] }));
+      onDone();
+    } catch (x) { toastError(x); setBusy(false); }
+  };
+  return (
+    <form className="card" onSubmit={save}>
+      <label className="field"><span className="mut">{t("Prénom et nom")}</span><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+      <div className="grid">
+        <label className="field"><span className="mut">{t("Année de naissance")}</span>
+          <select value={f.birth_year} onChange={(e) => setF({ ...f, birth_year: e.target.value })}>{YEARS.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+        <label className="field"><span className="mut">{t("Niveau")}</span>
+          <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{catOption(c)}</option>)}</select></label>
+      </div>
+      <div className="seg mini" style={{ margin: "4px 0 10px" }}>
+        <button type="button" className={f.gender === "M" ? "on" : ""} onClick={() => setF({ ...f, gender: "M" })}>{t("Garçon")}</button>
+        <button type="button" className={f.gender === "F" ? "on" : ""} onClick={() => setF({ ...f, gender: "F" })}>{t("Fille")}</button>
+      </div>
+      <div className="actions"><button type="button" className="sec" onClick={onCancel}>{t("Annuler")}</button><button disabled={busy}>{t("Enregistrer")}</button></div>
+    </form>
+  );
+}
+
+// Mes enfants: profils gérés depuis le compte du parent (moins de 16 ans, sans e-mail ni mot de passe)
+function Kids({ me }) {
+  const [edit, setEdit] = useState(null); // null, "new", ou l'enfant modifié
+  const kids = (me.family ?? []).filter((m) => m.kid);
+  const head = me.family?.[0]?.id;
+  return (
+    <div className="card">
+      <b><Icon name="users" size={16} /> {t("Mes enfants")}</b>
+      <p className="mut small-p">{t("Un profil par enfant de moins de 16 ans, avec votre compte : vous réservez et suivez sa progression pour lui. Passez d'un profil à l'autre en haut de l'écran.")}</p>
+      {kids.map((k) => edit?.id === k.id ? <KidForm key={k.id} kid={k} onCancel={() => setEdit(null)} onDone={() => location.reload()} /> : (
+        <div key={k.id} className="row kid-row">
+          <span className="row g10"><Avatar name={k.name} size={28} /><span><b>{k.name}</b><small className="mut"> · {k.birth_year}</small></span></span>
+          <span className="row g10"><button className="small sec" onClick={() => switchTo(k.id, head)}>{t("Ouvrir")}</button><button className="small sec iconbtn" aria-label={t("Modifier")} onClick={() => setEdit(k)}><Icon name="edit" size={14} /></button></span>
+        </div>
+      ))}
+      {edit === "new" ? <KidForm onCancel={() => setEdit(null)} onDone={() => location.reload()} />
+        : <button className="small" style={{ marginTop: 8 }} onClick={() => setEdit("new")}><Icon name="userPlus" size={15} /> {t("Ajouter un enfant")}</button>}
+    </div>
+  );
+}
+
 function AccountSheet({ me, onClose }) {
   const [del, setDel] = useState(false);
   const [pw, setPw] = useState("");
@@ -72,7 +142,8 @@ function AccountSheet({ me, onClose }) {
   return (
     <Modal onClose={onClose} label={t("Mon compte")}>
       <div className="row"><b className="sheet-title">{t("Mon compte")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button></div>
-      <p className="mut small-p">{me?.name}{me?.email ? ` · ${me.email}` : ""}</p>
+      <p className="mut small-p">{me?.family?.[0]?.name ?? me?.name}{me?.email && !me.kid ? ` · ${me.email}` : ""}</p>
+      <Kids me={me} />
       <div className="card"><PushToggle /></div>
       <div className="card row"><span>{t("Langue")}</span><LangSwitch /></div>
       <div className="actions" style={{ marginTop: 8 }}>
@@ -283,6 +354,7 @@ export default function PlayerApp() {
     <>
       <OfflineBar />
       <main id="main">
+        <ProfileBar me={data.me} />
         {tab === "home" && <Home {...props} />}
         {tab === "progress" && <Progression {...props} />}
         {tab === "book" && <Book {...props} key={sub ?? ""} coachParam={sub} />}

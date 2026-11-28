@@ -25,6 +25,12 @@ export const setToken = (t) => {
 export function accountKey() {
   try { return JSON.parse(atob(getToken().split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub; } catch { return ""; }
 }
+// Famille: profil choisi par le parent (lui-même, ou un de ses enfants), envoyé au serveur avec chaque requête
+const profileKey = () => `profile:${accountKey()}`;
+export const getProfile = () => { try { return localStorage.getItem(profileKey()) || null; } catch { return null; } };
+export function setProfile(id) {
+  try { id ? localStorage.setItem(profileKey(), String(id)) : localStorage.removeItem(profileKey()); } catch { /* stockage indisponible */ }
+}
 export const getRole = () => sessionStorage.getItem("role") || localStorage.getItem("role") || "coach";
 export const setSession = (r, remember) => {
   if (remember !== undefined) {
@@ -85,12 +91,14 @@ export async function api(path, { method = "GET", body } = {}) {
   try {
     res = await fetch("/api" + path, {
       method,
-      headers: { "Content-Type": "application/json", ...(getToken() && { Authorization: `Bearer ${getToken()}` }) },
+      headers: { "Content-Type": "application/json", ...(getToken() && { Authorization: `Bearer ${getToken()}` }),
+        ...(getToken() && getRole() === "player" && getProfile() && { "X-Profile": getProfile() }) },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error(t("Pas de connexion internet. Réessayez une fois connecté."));
   }
+  if (res.status === 403 && getProfile() && !path.startsWith("/auth/")) { setProfile(null); location.reload(); } // profil qui n'existe plus
   if (res.status === 401 && !path.startsWith("/auth/")) {
     setToken(null);
     location.reload();

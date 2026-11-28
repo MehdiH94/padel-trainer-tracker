@@ -8,12 +8,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import current_player
+from ..auth import current_account, current_player
 from ..constants import CAPACITY
 from ..db import get_db
 from ..models import Attendance, Booking, Coach, CreditTx, Player, Proposal, TrainingSession
 from ..services import booking as svc
-from ..services import group_booking, groups, isolation, marketplace
+from ..services import family, group_booking, groups, isolation, marketplace
 from ..services import email_verification as verification
 from ..services.accounts import linked, row_for_coach
 from ..services.common import TUNIS, aware
@@ -49,6 +49,10 @@ def me(player: Player = Depends(current_player), db: Session = Depends(get_db)):
         # Un solde par coach (pas de solde global): soit des crédits, soit un impayé, jamais les deux
         "wallets": [_wallet(db, p) for p in linked(db, player) if p.coach_id],
         "absences": _absences(db, player),
+        # Famille: profil affiché (lui-même ou un enfant), et les profils entre lesquels le parent peut passer
+        "profile_id": player.id, "kid": player.guardian_id is not None, "birth_year": player.birth_year,
+        "family": [{"id": m.id, "name": m.name, "kid": m.guardian_id is not None, "birth_year": m.birth_year,
+                    "gender": m.gender, "category": m.category} for m in family.members(db, player)],
     }
 
 
@@ -703,3 +707,70 @@ def join_request(booking_id: int, body: JoinRequestIn, player: Player = Depends(
     db.commit()
     return {"id": nb.id, "status": nb.status, "start": nb.start, "price_millimes": nb.price_millimes, "charged_millimes": nb.charged_millimes,
             "coach_name": coach.name}
+
+
+# --- Famille: profils des enfants (moins de 16 ans), un seul compte pour le parent ---------------------------------
+
+class KidIn(BaseModel):
+    name: str
+    birth_year: int
+    gender: str = "M"
+    category: str = "P100-"
+
+
+def _check_kid(body: KidIn) -> str:
+    from ..constants import CATEGORIES
+    name = " ".join(body.name.split())[:120]
+    if len(name) < 2:
+        raise HTTPException(422, "Indiquez le prénom et le nom de l'enfant.")
+    if not family.age_ok(body.birth_year):
+        raise HTTPException(422, f"Profil enfant jusqu'à {family.KID_MAX_AGE} ans : à partir de {family.KID_MAX_AGE} ans, il crée son propre compte.")
+    if body.gender not in ("M", "F"):
+        raise HTTPException(422, "Genre : choisissez Garçon ou Fille.")
+    if body.category not in CATEGORIES:
+        raise HTTPException(422, "Niveau invalide : choisissez un niveau de P25- à P1000+.")
+    return name
+
+
+@router.post("/kids", status_code=201)
+def add_kid(body: KidIn, parent: Player = Depends(current_account), db: Session = Depends(get_db)):
+    """Le parent ajoute le profil d'un enfant: pas d'e-mail ni de mot de passe, il le gère depuis son compte.
+    L'enfant s'entraîne chez le coach du parent (s'il en a un), et peut réserver chez tous les coachs."""
+    if parent.guardian_id:
+        raise HTTPException(403, "Seul le parent peut ajouter un enfant.")
+    name = _check_kid(body)
+    now = datetime.now(timezone.utc)
+    kid = Player(coach_id=parent.coach_id, name=name, phone="", email=None, gender=body.gender, category=body.category,
+                 contact_channel="email", guardian_id=parent.id, birth_year=body.birth_year, fav_coaches=parent.fav_coaches or "",
+                 fav_clubs=parent.fav_clubs or "", open_signup=True, signup_status="validee", signup_at=now, terms_accepted_at=now,
+                 pref_kinds=parent.pref_kinds or "individuel,duo,groupe")
+    db.add(kid)
+    db.commit()
+    return {"id": kid.id, "name": kid.name}
+
+
+@router.put("/kids/{kid_id}")
+def edit_kid(kid_id: int, body: KidIn, parent: Player = Depends(current_account), db: Session = Depends(get_db)):
+    kid = db.get(Player, kid_id)
+    if not kid or kid.guardian_id != parent.id:
+        raise HTTPException(404, "Profil introuvable")
+    from ..services.accounts import share_profile
+    kid.name, kid.birth_year, kid.gender, kid.category = _check_kid(body), body.birth_year, body.gender, body.category
+    share_profile(db, kid)  # ses fiches chez les coachs suivent
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/family/wallets")
+def family_wallets(parent: Player = Depends(current_account), db: Session = Depends(get_db)):
+    """Soldes de la famille chez chaque coach: celui de chacun (crédits ou impayé) et le total de la famille."""
+    out: dict[int, dict] = {}
+    for m in family.members(db, parent):
+        for r in linked(db, m):
+            if not r.coach_id:
+                continue
+            w = out.setdefault(r.coach_id, {"coach_id": r.coach_id, "coach_name": db.get(Coach, r.coach_id).name, "members": [], "total_millimes": 0})
+            net = net_balance(db, r)
+            w["members"].append({"id": m.id, "name": m.name, "kid": m.guardian_id is not None, "balance_millimes": net})
+            w["total_millimes"] += net
+    return list(out.values())

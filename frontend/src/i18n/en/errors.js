@@ -18,6 +18,11 @@ const T = {
 
   "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).": "This number already has an account with this coach: log in (or use “Forgot password”).",
   "Ce joueur ne vous doit rien.": "This player doesn't owe you anything.",
+  "Ce profil n'est pas dans votre famille.": "This profile isn't in your family.",
+  "Indiquez le prénom et le nom de l'enfant.": "Enter the child's first and last name.",
+  "Profil enfant jusqu'à 16 ans : à partir de 16 ans, il crée son propre compte.": "Child profiles are for under-16s: from 16, they create their own account.",
+  "Genre : choisissez Garçon ou Fille.": "Gender: choose Boy or Girl.",
+  "Seul le parent peut ajouter un enfant.": "Only the parent can add a child.",
   "Seule une séance à venir peut être modifiée.": "Only an upcoming session can be edited.",
   "Choisissez une heure à venir.": "Choose a time in the future.",
 

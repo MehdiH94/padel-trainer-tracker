@@ -66,6 +66,7 @@ NEW_COLUMNS = [
     ("coaches", "sessions_since", "TIMESTAMP"), ("players", "sessions_since", "TIMESTAMP"),
     ("players", "profile_done_at", "TIMESTAMP"),
     ("coaches", "link_slug", "VARCHAR(60)"), ("players", "merge_into", "INTEGER"),
+    ("players", "guardian_id", "INTEGER"), ("players", "birth_year", "INTEGER"),
 ]
 def _ddl(ddl: str) -> str:
     """Types écrits pour SQLite, traduits pour PostgreSQL (sandbox et prod de l'usine)."""

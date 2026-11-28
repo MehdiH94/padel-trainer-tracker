@@ -212,10 +212,14 @@ export default function PlayerPage({ id, onBack }) {
           <button className="sec" onClick={() => setAdding(true)}><Icon name="userPlus" size={16} /> {t("Ajouter à une séance")}</button>
         </div>
       )}
-      {player.phone && <div className="actions">
-        <a className="btnlink" href={`tel:${player.phone}`}><Icon name="phone" size={16} /> {t("Appeler")}</a>
-        <a className="btnlink" href={`sms:${player.phone}`}><Icon name="message" size={16} /> SMS</a>
-        <a className="btnlink wa" href={`https://wa.me/${player.phone.replace("+", "")}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> WhatsApp</a>
+      {player.parent && (
+        <div className="card kid-parent"><span className="kid-badge">{t("Enfant")}</span> {player.birth_year ? t("né(e) en {y}", { y: player.birth_year }) : ""}
+          <div>{t("Géré par son parent : {name}", { name: player.parent.name })}{player.parent.email ? ` · ${player.parent.email}` : ""}</div></div>
+      )}
+      {(player.phone || player.parent?.phone) && <div className="actions">
+        <a className="btnlink" href={`tel:${player.phone || player.parent.phone}`}><Icon name="phone" size={16} /> {t("Appeler")}</a>
+        <a className="btnlink" href={`sms:${player.phone || player.parent.phone}`}><Icon name="message" size={16} /> SMS</a>
+        <a className="btnlink wa" href={`https://wa.me/${(player.phone || player.parent.phone).replace("+", "")}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> WhatsApp</a>
       </div>}
 
       {adding && <AddToSession player={player} onClose={() => { setAdding(false); load(); }} />}

@@ -32,7 +32,14 @@ def player_out(p: Player, credits: int = 0) -> PlayerOut:
     out = PlayerOut.model_validate(p)
     out.has_account, out.credits_millimes = has_account(p), credits
     out.invite_path = f"/invite/{p.invite_token}" if p.invite_token and not has_account(p) else None
-    out.email_verified = has_account(p) and account_of(object_session(p), p).email_verified_at is not None
+    db = object_session(p)
+    out.email_verified = has_account(p) and account_of(db, p).email_verified_at is not None
+    acc = account_of(db, p)
+    if acc.guardian_id:  # enfant: son parent (à contacter), son année de naissance
+        g = db.get(Player, acc.guardian_id)
+        out.email_verified = g.email_verified_at is not None
+        out.parent = {"name": g.name, "phone": g.phone, "email": g.email} if g else None
+        out.birth_year = acc.birth_year
     return out
 
 
