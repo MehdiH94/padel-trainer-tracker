@@ -3915,3 +3915,24 @@ def test_progress_matches_won_lost(client):
     assert (play["match"]["month_count"], play["match"]["month_won"], play["match"]["month_lost"]) == (4, 2, 1)
     assert (play["tournoi"]["count"], play["tournoi"]["won"], play["tournoi"]["lost"]) == (1, 0, 1)
     assert "won" not in play["entrainement"] and play["entrainement"]["count"] == 0
+
+
+def test_americano_gender_formats(client):
+    """Format hommes / femmes: ce genre seulement. Mixte: autant d'hommes que de femmes (moitié des places chacun)."""
+    men = [mkplayer(client, name=f"Homme {i}", gender="M") for i in range(5)]
+    women = [mkplayer(client, name=f"Femme {i}", gender="F") for i in range(3)]
+    r = client.post("/americanos", json={"name": "Hommes", "courts": 1, "gender_format": "hommes", "player_ids": [women[0]["id"]]})
+    assert r.status_code == 409 and "réservé aux hommes" in r.json()["detail"]
+    a = client.post("/americanos", json={"name": "Hommes", "courts": 1, "gender_format": "hommes", "player_ids": [m["id"] for m in men[:4]],
+                                         "guests": ["Invité"]}).json()
+    assert a["gender_format"] == "hommes" and a["gender_counts"] == {"M": 5, "F": 0}  # l'invité compte comme un homme
+    m = client.post("/americanos", json={"name": "Mixte", "courts": 2, "max_players": 8, "gender_format": "mixte", "team_mode": "fixe",
+                                         "player_ids": [x["id"] for x in men[:3] + women[:3]]}).json()
+    assert (m["gender_counts"], m["team_mode"]) == ({"M": 3, "F": 3}, "fixe")
+    ok = client.post(f"/americanos/{m['id']}/entries", json={"guests": [{"name": "Karim", "gender": "M"}]}).json()
+    assert ok["gender_counts"] == {"M": 4, "F": 3}
+    r = client.post(f"/americanos/{m['id']}/entries", json={"player_ids": [men[4]["id"]]})  # 5e homme sur 8 places: non
+    assert r.status_code == 409 and "Plus de place pour les hommes" in r.json()["detail"]
+    assert client.post(f"/americanos/{m['id']}/entries", json={"guests": ["Sans genre"]}).status_code == 422
+    assert client.post(f"/americanos/{m['id']}/entries", json={"guests": [{"name": "Lina", "gender": "F"}]}).json()["gender_counts"] == {"M": 4, "F": 4}
+    assert client.post("/americanos", json={"name": "X", "gender_format": "enfants"}).status_code == 422

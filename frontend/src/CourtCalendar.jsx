@@ -29,7 +29,8 @@ export const STATES = {
   sans_terrain: { label: t("Joueurs sans terrain réservé"), short: t("Sans terrain") },
   refuse: { label: t("Terrain refusé par le club"), short: t("Refusé") },
   evenement: { label: t("Autre chose (rendez-vous, tournoi…) : aucune séance à ce moment-là"), short: t("Autre") },
-  americano: { label: t("Americano : aucune séance à ce moment-là"), short: t("Americano") },
+  americano: { label: t("Americano confirmé : aucune séance à ce moment-là"), short: t("Americano") },
+  americano_attente: { label: t("Americano en préparation (pas encore assez d'inscrits)"), short: t("Americano") },
 };
 
 // Côte à côte quand plusieurs blocs se chevauchent le même jour
@@ -132,7 +133,7 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
   const evs = events.map((e) => ({ ...e, id: "e" + e.id, event_id: e.id, state: "evenement" }));
   // americanos du coach (pas annulés, avec une date)
   const ams = americanos.filter((a) => a.start && !a.cancelled).map((a) => ({ id: "a" + a.id, americano_id: a.id, start: a.start, duration_min: a.minutes || 120,
-    state: "americano", title: a.name, club_name: a.club, players_count: a.count, max_players: a.max_players }));
+    state: a.confirmed ? "americano" : "americano_attente", title: a.name, club_name: a.club, players_count: a.count, max_players: a.max_players }));
   const shown = [...list.filter((cb) => cb.start && STATES[cb.state] && cb.session_status !== "annulee"), ...noCourt, ...evs, ...ams];
   const byDay = Object.fromEntries(days.map((d) => [ymd(d), lanes(shown.filter((cb) => ymd(toDate(cb.start)) === ymd(d)).sort((a, b) => toDate(a.start) - toDate(b.start)))]));
   const all = Object.values(byDay).flat();
@@ -223,11 +224,11 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
                 }}>
                 {off && !day && <button className="cal-off" onClick={() => setDay(ymd(d))} title={off.reason || t("Absent")}>{off.reason || t("Absent")}</button>}
                 {byDay[ymd(d)].map(({ cb, s, e, lane, count }) => (
-                  <button key={cb.id} className={"cal-block " + cb.state + (toDate(endIso(cb)) < new Date() ? " past" : "")} onClick={() => (cb.state === "americano" ? onOpenAmericano?.(cb.americano_id) : setSel(cb))}
+                  <button key={cb.id} className={"cal-block " + cb.state + (toDate(endIso(cb)) < new Date() ? " past" : "")} onClick={() => (cb.americano_id ? onOpenAmericano?.(cb.americano_id) : setSel(cb))}
                     style={{ top: (s - minH) * PX, height: Math.max((e - s) * PX - 2, 18), left: `${(lane / count) * 100}%`, width: `${100 / count}%` }}
                     aria-label={`${STATES[cb.state].short}, ${h24(cb.start)}${cb.club_name ? ", " + cb.club_name : ""}`}>
-                    {(cb.state === "evenement" || cb.state === "americano") && <small className="ev-title">{cb.title}</small>}
-                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && cb.state !== "americano" && ` · ${STATES[cb.state].short}`}</b>
+                    {(cb.state === "evenement" || cb.americano_id) && <small className="ev-title">{cb.title}</small>}
+                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && !cb.americano_id && ` · ${STATES[cb.state].short}`}</b>
                     {day && cb.club_name && <small>{cb.club_name}{cb.court_label && ` · ${t(cb.court_label)}`}</small>}
                     {!day && multi && cb.club_name && <small className="club-code">{codes[cb.club_name]}</small>}
                     {day && cb.players?.length > 0 && <small>{cb.players.join(", ")}{cb.state === "completable" ? ` · ${t(cb.max_players - cb.players_count > 1 ? "encore {n} places" : "encore {n} place", { n: cb.max_players - cb.players_count })}` : cb.min_needed > 1 ? ` (${cb.players_count}/${cb.min_needed})` : ""}</small>}

@@ -11,6 +11,9 @@ import LangSwitch from "./LangSwitch.jsx";
 const TZ = "Africa/Tunis";
 const fmtWhen = (iso) => iso ? toDate(iso).toLocaleString(LOCALE, { timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : t("Date à préciser");
 const short = (iso) => iso ? toDate(iso).toLocaleString(LOCALE, { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : t("Date à préciser");
+const FORMAT = { hommes: "Hommes", femmes: "Femmes", mixte: "Mixte" };
+// « Mixte · Équipes fixes »: format de l'americano quand il n'est pas libre / partenaires tournants
+const formatLabel = (a) => [FORMAT[a.gender_format] && t(FORMAT[a.gender_format]), a.team_mode === "fixe" && t("Équipes fixes")].filter(Boolean).join(" · ");
 const dur = (m) => (m % 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m / 60}h`);
 
 function Facts({ a }) {
@@ -19,6 +22,7 @@ function Facts({ a }) {
       <span className="cap1"><Icon name="calendar" size={14} /> {fmtWhen(a.start)} · {dur(a.minutes)}</span>
       {a.club && <span><Icon name="pin" size={14} /> {a.club}</span>}
       <span><Icon name="target" size={14} /> {a.level}</span>
+      {formatLabel(a) && <span><Icon name="users" size={14} /> {formatLabel(a)}</span>}
       <span><Icon name="users" size={14} /> {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{" · "}{a.confirmed ? t("confirmé") : t("confirmé dès {n}", { n: a.min_players })}</span>
     </div>
   );
@@ -57,6 +61,7 @@ export function AmericanoNews() {
           <span className="cap1"><Icon name="calendar" size={12} /> {short(a.start)}</span>
           {a.club && <span><Icon name="pin" size={12} /> {a.club}</span>}
           <span><Icon name="target" size={12} /> {a.level_min ? a.level : t("Libre")}</span>
+          {formatLabel(a) && <span><Icon name="users" size={12} /> {formatLabel(a)}</span>}
         </div>
         <div className="feed-meter" aria-label={t("{n} inscrits sur {max}", { n: a.count, max: a.max_players })}><span style={{ width: `${Math.min(100, Math.round(100 * a.count / a.max_players))}%` }} /><small>{a.count}/{a.max_players}</small></div>
         {!a.my_status ? (
@@ -160,7 +165,10 @@ export function AmericanoLink({ token }) {
               <div>
                 <span className="pill">{t("Americano")}</span>
                 <h1>{a.name}</h1>
-                <p>{t("Organisé par {name}. Les partenaires changent à chaque tour, chacun additionne ses points.", { name: a.coach.name })}</p>
+                <p>{a.team_mode === "fixe"
+                  ? t("Organisé par {name}. Équipes fixes : vous jouez avec le même partenaire tout le tournoi, classement par équipe.", { name: a.coach.name })
+                  : t("Organisé par {name}. Les partenaires changent à chaque tour, chacun additionne ses points.", { name: a.coach.name })}
+                  {a.gender_format === "mixte" && ` ${t("Format mixte : chaque équipe est un homme et une femme.")}`}</p>
               </div>
               <Icon name="trophy" size={44} />
             </section>

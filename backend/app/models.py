@@ -502,6 +502,9 @@ class Americano(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # libre / hommes / femmes / mixte (autant d'hommes que de femmes, chaque équipe = un homme + une femme)
+    gender_format: Mapped[str] = mapped_column(String(10), default="libre")
+    team_mode: Mapped[str] = mapped_column(String(10), default="tournant")  # tournant / fixe (équipes fixes, classement par équipe)
 
 
 class AmericanoEntry(Base):
@@ -514,6 +517,7 @@ class AmericanoEntry(Base):
     americano_id: Mapped[str] = mapped_column(ForeignKey("americanos.id"), index=True)
     player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id"), nullable=True, index=True)
     guest_name: Mapped[str] = mapped_column(String(120), default="")
+    guest_gender: Mapped[str | None] = mapped_column(String(1), nullable=True)  # invité: M / F (format mixte)
     status: Mapped[str] = mapped_column(String(12), default="confirme")
     via: Mapped[str] = mapped_column(String(10), default="coach")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

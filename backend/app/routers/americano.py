@@ -69,7 +69,7 @@ def launched(a: Americano) -> bool:
 def _entry_out(db: Session, e: AmericanoEntry) -> dict:
     p = db.get(Player, e.player_id) if e.player_id else None
     return {"id": e.id, "player_id": e.player_id, "name": p.name if p else e.guest_name, "category": p.category if p else None,
-            "gender": p.gender if p else None, "status": e.status, "via": e.via, "guest": p is None, "created_at": e.created_at}
+            "gender": p.gender if p else e.guest_gender, "status": e.status, "via": e.via, "guest": p is None, "created_at": e.created_at}
 
 
 def _summary(db: Session, a: Americano) -> dict:
@@ -79,6 +79,7 @@ def _summary(db: Session, a: Americano) -> dict:
             "min_players": a.min_players, "max_players": a.max_players, "count": confirmed_count(db, a),
             "requests": len(entries(db, a, "demande")), "confirmed": a.confirmed_at is not None,
             "cancelled": a.cancelled_at is not None, "launched": launched(a),
+            "gender_format": a.gender_format or "libre", "team_mode": a.team_mode or "tournant", "gender_counts": gender_counts(db, a),
             "coach": {"id": coach.id, "name": coach.name}, "join_path": f"/americano/{a.join_token}" if a.join_token else None}
 
 
@@ -91,6 +92,44 @@ def _owned(db: Session, coach: Coach, aid: str) -> Americano:
     if not a or a.coach_id != coach.id:
         raise HTTPException(404, "Americano introuvable")
     return a
+
+
+GENDER_FORMATS = ("libre", "hommes", "femmes", "mixte")
+TEAM_MODES = ("tournant", "fixe")
+WHO = {"M": "hommes", "F": "femmes"}
+
+
+def entry_gender(db: Session, e: AmericanoEntry) -> str | None:
+    p = db.get(Player, e.player_id) if e.player_id else None
+    return p.gender if p else e.guest_gender
+
+
+def gender_counts(db: Session, a: Americano) -> dict:
+    out = {"M": 0, "F": 0}
+    for e in entries(db, a, "confirme"):
+        g = entry_gender(db, e)
+        if g in out:
+            out[g] += 1
+    return out
+
+
+def gender_ok(a: Americano, gender: str | None) -> bool:
+    """Format hommes / femmes: seulement ce genre (« Quoi de neuf », inscriptions)."""
+    fmt = a.gender_format or "libre"
+    return fmt in ("libre", "mixte") or gender == {"hommes": "M", "femmes": "F"}[fmt]
+
+
+def _check_gender(db: Session, a: Americano, gender: str | None) -> None:
+    """Hommes / femmes: ce genre seulement. Mixte: autant d'hommes que de femmes (un de plus si le nombre de places est
+    impair): plus de place pour un genre quand il a atteint la moitié des places."""
+    fmt = a.gender_format or "libre"
+    if fmt in ("hommes", "femmes") and not gender_ok(a, gender):
+        raise HTTPException(409, f"Cet americano est réservé aux {fmt}.")
+    if fmt == "mixte":
+        if gender not in ("M", "F"):
+            raise HTTPException(422, "Format mixte : indiquez si l'invité est un homme ou une femme.")
+        if gender_counts(db, a)[gender] >= -(-a.max_players // 2):
+            raise HTTPException(409, f"Plus de place pour les {WHO[gender]} : format mixte, autant d'hommes que de femmes.")
 
 
 def _check_full(db: Session, a: Americano) -> None:
@@ -116,7 +155,7 @@ def _announce(db: Session, a: Americano, skip: set[int]) -> int:
     """Annonce aux joueurs du coach qui ont un compte et le bon niveau: notification dans l'appli (et le téléphone)."""
     coach, n = db.get(Coach, a.coach_id), 0
     for p in list(db.scalars(select(Player).where(Player.coach_id == a.coach_id))):
-        if p.id in skip or not account_of(db, p).password_hash or not level_ok(a, p.category):
+        if p.id in skip or not account_of(db, p).password_hash or not level_ok(a, p.category) or not gender_ok(a, p.gender):
             continue
         app_notify(db, p, f"Nouvel americano : {a.name}",
                    f"{coach.name} organise un americano ({level_label(a)}). {where(a)}. Ça pourrait vous intéresser : demandez votre place.",
@@ -137,6 +176,11 @@ def _add_player(db: Session, a: Americano, p: Player, via: str, status: str = "c
 
 # --- Coach -------------------------------------------------------------------------------------------------------
 
+class GuestIn(BaseModel):
+    name: str
+    gender: str | None = None  # M / F
+
+
 class AmericanoIn(BaseModel):
     name: str
     start: datetime | None = None
@@ -148,8 +192,10 @@ class AmericanoIn(BaseModel):
     min_players: int = 8
     max_players: int | None = None  # par défaut: 4 par terrain
     player_ids: list[int] = []  # joueurs du coach inscrits d'office
-    guests: list[str] = []  # invités sans compte (nom seul)
+    guests: list[str | GuestIn] = []  # invités sans compte (nom seul, ou nom et genre)
     announce: bool = True  # prévenir ses joueurs (notification dans l'appli)
+    gender_format: str = "libre"  # libre / hommes / femmes / mixte
+    team_mode: str = "tournant"  # tournant / fixe
 
 
 def _apply(a: Americano, body: AmericanoIn) -> None:
@@ -166,11 +212,14 @@ def _apply(a: Americano, body: AmericanoIn) -> None:
     if lo and step(hi) - step(lo) > MAX_LEVELS - 1:
         raise HTTPException(422, f"Niveau : {MAX_LEVELS} niveaux au plus (par exemple de P250- à P500+).")
     a.level_min, a.level_max = lo, hi
+    if body.gender_format not in GENDER_FORMATS or body.team_mode not in TEAM_MODES:
+        raise HTTPException(422, "Format invalide.")
+    a.gender_format, a.team_mode = body.gender_format, body.team_mode
     a.min_players = max(4, min(64, body.min_players))
     a.max_players = max(a.min_players, min(64, body.max_players or 4 * a.courts))
 
 
-def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int], guests: list[str]) -> None:
+def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int], guests: list) -> None:
     for pid in dict.fromkeys(player_ids):
         p = db.get(Player, pid)
         if not p or p.coach_id != coach.id:
@@ -179,14 +228,19 @@ def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int],
         if e and e.status == "confirme":
             continue
         _check_full(db, a)
+        _check_gender(db, a, p.gender)
         _add_player(db, a, p, "coach")
         if has_account(account_of(db, p)):
             app_notify(db, p, f"Vous êtes inscrit à l'americano {a.name}", f"{coach.name} vous a inscrit. {where(a)}.", "americano", americano_id=a.id)
     for g in guests:
-        g = g.strip()[:120]
-        if g:
+        name, gender = (g, None) if isinstance(g, str) else (g.name, g.gender)
+        name = name.strip()[:120]
+        if gender not in ("M", "F"):  # format hommes / femmes: l'invité est de ce genre
+            gender = {"hommes": "M", "femmes": "F"}.get(a.gender_format or "libre")
+        if name:
             _check_full(db, a)
-            db.add(AmericanoEntry(americano_id=a.id, guest_name=g, via="coach", status="confirme"))
+            _check_gender(db, a, gender)
+            db.add(AmericanoEntry(americano_id=a.id, guest_name=name, guest_gender=gender, via="coach", status="confirme"))
             db.flush()
 
 
@@ -229,7 +283,7 @@ def update_americano(aid: str, body: AmericanoIn, coach: Coach = Depends(current
 
 class EntriesIn(BaseModel):
     player_ids: list[int] = []
-    guests: list[str] = []
+    guests: list[str | GuestIn] = []
 
 
 @router.post("/americanos/{aid}/entries")
@@ -256,6 +310,7 @@ def accept_entry(aid: str, eid: int, coach: Coach = Depends(current_coach), db: 
     e = _entry(db, a, eid)
     if e.status != "confirme":
         _check_full(db, a)
+        _check_gender(db, a, entry_gender(db, e))
         e.status = "confirme"
         p = db.get(Player, e.player_id) if e.player_id else None
         if p:
@@ -380,6 +435,7 @@ def _open_for(db: Session, a: Americano, row: Player) -> None:
         raise HTTPException(409, "Le tournoi a déjà commencé.")
     if not level_ok(a, row.category):
         raise HTTPException(409, f"Votre niveau ({row.category}) ne correspond pas à cet americano ({level_label(a)}).")
+    _check_gender(db, a, row.gender)
 
 
 @router.get("/me/americano/{token}")
@@ -425,8 +481,8 @@ def my_americanos(player: Player = Depends(current_player), db: Session = Depend
             continue
         if (a.start and aware(a.start) < now) or launched(a):
             continue
-        if not e and not level_ok(a, rows[a.coach_id].category):
-            continue  # pas son niveau: il ne le voit pas
+        if not e and (not level_ok(a, rows[a.coach_id].category) or not gender_ok(a, rows[a.coach_id].gender)):
+            continue  # pas son niveau, ou americano réservé à l'autre genre: il ne le voit pas
         out.append(_summary(db, a) | {"my_status": e.status if e else None, "join_path": None})
     return out
 

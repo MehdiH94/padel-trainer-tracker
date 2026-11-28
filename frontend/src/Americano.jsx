@@ -10,13 +10,35 @@ import { Avatar, CategoryBadge, DateSelect, Loading, TimeSelect } from "./ui.jsx
 // "t" is the tournament object throughout this file, so the translation helper is imported as "tr"
 import { t as tr, LOCALE, isEn } from "./i18n.js";
 import {
-  DURATION_OPTIONS, POINT_OPTIONS, courtsInPlay, generateRounds, makeRound, progress, ranked, roundMinutes, standings, streak, suggestPlan, uid,
+  DURATION_OPTIONS, POINT_OPTIONS, autoPairs, courtsInPlay, generateRounds, isFixe, makeRound, progress, ranked, roundMinutes, standings, streak, suggestPlan, uid,
 } from "./americano/engine.js";
 
 const CATEGORIES = ["P25", "P50", "P100", "P250", "P500", "P1000"].flatMap((t) => [t + "-", t + "+"]);
 const MAX_LEVELS = 4; // mélange de 4 niveaux au plus
 const stepOf = (c) => Math.max(0, CATEGORIES.indexOf(c));
 const levelOk = (a, cat) => !a.level_min || (stepOf(a.level_min) <= stepOf(cat) && stepOf(cat) <= stepOf(a.level_max));
+
+// Format hommes / femmes / mixte (ou libre) et mode des équipes (partenaires tournants ou équipes fixes)
+const GENDER_FORMATS = ["libre", "hommes", "femmes", "mixte"];
+const GENDER_LABEL = { libre: "Libre", hommes: "Hommes", femmes: "Femmes", mixte: "Mixte" };
+const GENDER_HELP = {
+  libre: "Hommes et femmes, sans contrainte.",
+  hommes: "Seuls les hommes peuvent s'inscrire.",
+  femmes: "Seules les femmes peuvent s'inscrire.",
+  mixte: "Autant d'hommes que de femmes (un de plus ou de moins si impair) : chaque équipe sur le terrain est un homme et une femme.",
+};
+const TEAM_HELP = {
+  tournant: "Le partenaire change à chaque tour, chacun additionne ses points.",
+  fixe: "Vous formez les équipes au lancement : elles jouent ensemble tout le tournoi, classement par équipe.",
+};
+const FORMAT_GENDER = { hommes: "M", femmes: "F" };
+const genderFits = (fmt, g) => !FORMAT_GENDER[fmt] || g === FORMAT_GENDER[fmt];
+const sexLetter = (g) => (g === "F" ? tr("F") : tr("H"));
+// Invités envoyés au serveur: {name, gender} quand le genre est connu, sinon le nom seul
+const guestsBody = (guests, fmt) => guests.map((g) => {
+  const gender = FORMAT_GENDER[fmt] ?? g.gender ?? null;
+  return gender ? { name: g.name, gender } : g.name;
+});
 
 // ---------- Scores du tournoi: envoyés au serveur, copie dans le téléphone (saisis sans réseau, envoyés au retour)
 const PENDING = "americano.v2.pending";
@@ -144,6 +166,7 @@ function AmericanoForm({ go, a }) {
     courts: a?.courts ?? 2, minutes: a?.minutes ?? 120, mode: a?.level_min ? "niveau" : "libre",
     level_min: a?.level_min ?? "P250-", level_max: a?.level_max ?? "P500+", min_players: a?.min_players ?? 8,
     max_players: a?.max_players ?? 8, announce: true,
+    gender_format: a?.gender_format ?? "libre", team_mode: a?.team_mode ?? "tournant",
   }));
   const [maxTouched, setMaxTouched] = useState(!!a);
   const [picked, setPicked] = useState([]); // joueurs du coach inscrits d'office
@@ -162,12 +185,13 @@ function AmericanoForm({ go, a }) {
   async function submit(e) {
     e.preventDefault();
     if (levelErr) return toast(levelErr, { kind: "ko" });
+    if (f.gender_format === "mixte" && guests.some((g) => !g.gender)) return toast(tr("Format mixte : indiquez H ou F pour chaque invité."), { kind: "ko" });
     setBusy(true);
     const body = {
       name: f.name, start: `${f.date}T${f.time}:00+01:00`, club: f.club, courts: f.courts, minutes: f.minutes,
       level_min: f.mode === "niveau" ? f.level_min : null, level_max: f.mode === "niveau" ? f.level_max : null,
-      min_players: f.min_players, max_players: f.max_players,
-      ...(a ? {} : { player_ids: picked.map((p) => p.id), guests, announce: f.announce }),
+      min_players: f.min_players, max_players: f.max_players, gender_format: f.gender_format, team_mode: f.team_mode,
+      ...(a ? {} : { player_ids: picked.map((p) => p.id), guests: guestsBody(guests, f.gender_format), announce: f.announce }),
     };
     try {
       const r = await api(a ? `/americanos/${a.id}` : "/americanos", { method: a ? "PUT" : "POST", body });
@@ -198,6 +222,20 @@ function AmericanoForm({ go, a }) {
         </div>
         <div className="am-line"><span>{tr("Confirmé à partir de")}<small className="mut"> {tr("joueurs")}</small></span><Stepper label={tr("Minimum de joueurs")} value={f.min_players} min={4} max={64} onChange={(v) => set({ min_players: v })} /></div>
         <div className="am-line"><span>{tr("Places")}<small className="mut"> {tr("au plus")}</small></span><Stepper label={tr("Places")} value={f.max_players} min={f.min_players} max={64} onChange={(v) => { setMaxTouched(true); set({ max_players: v }); }} /></div>
+        <div className="field am-choice"><span className="mut">{tr("Format")}</span>
+          <div className="seg mini" role="group" aria-label={tr("Format")}>
+            {GENDER_FORMATS.map((g) => <button type="button" key={g} aria-pressed={f.gender_format === g} className={f.gender_format === g ? "on" : ""}
+              onClick={() => { set({ gender_format: g }); setPicked((l) => l.filter((p) => genderFits(g, p.gender))); }}>{tr(GENDER_LABEL[g])}</button>)}
+          </div>
+          <small className="mut">{tr(GENDER_HELP[f.gender_format])}</small>
+        </div>
+        <div className="field am-choice"><span className="mut">{tr("Équipes")}</span>
+          <div className="seg mini" role="group" aria-label={tr("Équipes")}>
+            <button type="button" aria-pressed={f.team_mode === "tournant"} className={f.team_mode === "tournant" ? "on" : ""} onClick={() => set({ team_mode: "tournant" })}>{tr("Partenaires tournants")}</button>
+            <button type="button" aria-pressed={f.team_mode === "fixe"} className={f.team_mode === "fixe" ? "on" : ""} onClick={() => set({ team_mode: "fixe" })}>{tr("Équipes fixes")}</button>
+          </div>
+          <small className="mut">{tr(TEAM_HELP[f.team_mode])}</small>
+        </div>
       </div>
 
       <h2>{tr("Niveau")}</h2>
@@ -224,7 +262,7 @@ function AmericanoForm({ go, a }) {
         <>
           <h2>{tr("Joueurs")} <span className="am-count">{picked.length + guests.length}</span></h2>
           <div className="card">
-            <PlayerPicker picked={picked} setPicked={setPicked} guests={guests} setGuests={setGuests} fits={(p) => f.mode === "libre" || levelOk(f, p.category)} />
+            <PlayerPicker picked={picked} setPicked={setPicked} guests={guests} setGuests={setGuests} format={f.gender_format} fits={(p) => f.mode === "libre" || levelOk(f, p.category)} />
           </div>
           <label className="check" style={{ margin: "10px 2px" }}>
             <input type="checkbox" checked={f.announce} onChange={(e) => set({ announce: e.target.checked })} />
@@ -250,8 +288,21 @@ function ClubField({ value, onChange }) {
   );
 }
 
-// Joueurs du coach (déjà entraînés chez lui, inscrits par son lien, venus d'un americano) + invités sans compte
-function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true, exclude = new Set() }) {
+// Homme / femme d'un invité (format mixte)
+function GenderToggle({ value, onChange, name }) {
+  return (
+    <span className="am-sex" role="group" aria-label={tr("Genre de {name}", { name })}>
+      {[["M", tr("H"), tr("Homme")], ["F", tr("F"), tr("Femme")]].map(([g, txt, full]) => (
+        <button type="button" key={g} className={value === g ? "on" : ""} aria-pressed={value === g} aria-label={full} onClick={() => onChange(g)}>{txt}</button>
+      ))}
+    </span>
+  );
+}
+
+// Joueurs du coach (déjà entraînés chez lui, inscrits par son lien, venus d'un americano) + invités sans compte.
+// Invités: [{name, gender}]; en hommes / femmes, seuls les joueurs de ce genre sont proposés.
+function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true, exclude = new Set(), format = "libre" }) {
+  const mixte = format === "mixte";
   const [roster, setRoster] = useState(() => peek("/players") ?? null);
   const [q, setQ] = useState("");
   const [guest, setGuest] = useState("");
@@ -260,15 +311,16 @@ function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true,
   const toggle = (p) => setPicked(on(p) ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
   const addGuests = (raw) => {
     const names = raw.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
-    const known = new Set([...guests, ...picked.map((p) => p.name)].map(norm));
+    const known = new Set([...guests.map((g) => g.name), ...picked.map((p) => p.name)].map(norm));
     const add = names.filter((s) => { if (known.has(norm(s))) { toast(tr("{name} est déjà dans la liste", { name: s }), { kind: "ko" }); return false; } known.add(norm(s)); return true; });
-    setGuests([...guests, ...add]);
+    setGuests([...guests, ...add.map((name) => ({ name, gender: FORMAT_GENDER[format] ?? null }))]);
   };
-  const list = (roster ?? []).filter((p) => !exclude.has(p.id) && norm(p.name).includes(norm(q)));
+  const list = (roster ?? []).filter((p) => !exclude.has(p.id) && genderFits(format, p.gender) && norm(p.name).includes(norm(q)));
+  const count = (g) => picked.filter((p) => p.gender === g).length + guests.filter((x) => x.gender === g).length;
   const good = list.filter(fits), other = list.filter((p) => !fits(p));
   const Pick = ({ p }) => (
     <button type="button" className={"am-pick" + (on(p) ? " on" : "")} aria-pressed={on(p)} onClick={() => toggle(p)}>
-      <Avatar name={p.name} size={28} /><span className="am-pick-name">{p.name}</span><CategoryBadge category={p.category} />{on(p) && <Icon name="check" size={16} />}
+      <Avatar name={p.name} size={28} /><span className="am-pick-name">{p.name}</span>{mixte && p.gender && <span className="am-tag">{sexLetter(p.gender)}</span>}<CategoryBadge category={p.category} />{on(p) && <Icon name="check" size={16} />}
     </button>
   );
   return (
@@ -276,8 +328,16 @@ function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true,
       {(picked.length > 0 || guests.length > 0) && (
         <div className="chips am-chips">
           {picked.map((p) => <span key={p.id} className="am-chip">{p.name}<button type="button" aria-label={tr("Retirer {name}", { name: p.name })} onClick={() => toggle(p)}><Icon name="x" size={12} /></button></span>)}
-          {guests.map((g, i) => <span key={g} className="am-chip guest">{g}<button type="button" aria-label={tr("Retirer {name}", { name: g })} onClick={() => setGuests(guests.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button></span>)}
+          {guests.map((g, i) => (
+            <span key={g.name} className={"am-chip guest" + (mixte && !g.gender ? " todo" : "")}>{g.name}
+              {mixte && <GenderToggle name={g.name} value={g.gender} onChange={(v) => setGuests(guests.map((x, j) => (j === i ? { ...x, gender: v } : x)))} />}
+              <button type="button" aria-label={tr("Retirer {name}", { name: g.name })} onClick={() => setGuests(guests.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button>
+            </span>
+          ))}
         </div>
+      )}
+      {mixte && (picked.length > 0 || guests.length > 0) && (
+        <p className="mut small-p am-mix-line">{tr("{m} H · {f} F", { m: count("M"), f: count("F") })}{guests.some((g) => !g.gender) ? ` · ${tr("touchez H ou F pour chaque invité")}` : ""}</p>
       )}
       <span className="mut small-p">{tr("Mes joueurs")}</span>
       {roster?.length > 6 && <div className="searchbox" style={{ margin: "6px 0" }}><Icon name="search" size={16} /><input placeholder={tr("Rechercher…")} aria-label={tr("Rechercher un joueur")} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
@@ -334,11 +394,15 @@ function Registrations({ a, setA, go, onEdit }) {
       <h1 style={{ marginTop: 10, marginBottom: 2 }}>{a.name}</h1>
       <p className="mut small-p cap1" style={{ marginTop: 0 }}>{fmtWhen(a.start)} · {fmtDuration(a.minutes)}{a.club ? ` · ${a.club}` : ""} · {plural(a.courts, "{n} terrain", "{n} terrains")}</p>
       <div className="row" style={{ gap: 6, justifyContent: "flex-start", flexWrap: "wrap", margin: "6px 0 12px" }}>
-        <span className="am-badge lvl">{a.level}</span><Status a={a} />
+        <span className="am-badge lvl">{a.level}</span>
+        {a.gender_format && a.gender_format !== "libre" && <span className="am-badge lvl">{tr(GENDER_LABEL[a.gender_format])}</span>}
+        {a.team_mode === "fixe" && <span className="am-badge lvl">{tr("Équipes fixes")}</span>}
+        <Status a={a} />
       </div>
       {a.cancelled && <div className="note">{tr("Cet americano est annulé : les inscrits ont été prévenus.")}</div>}
 
       <div className="card am-progress">
+        {a.gender_format === "mixte" && <span className="am-mix">{tr("{m} H · {f} F", { m: a.gender_counts?.M ?? confirmed.filter((e) => e.gender === "M").length, f: a.gender_counts?.F ?? confirmed.filter((e) => e.gender === "F").length })}</span>}
         <span><b>{confirmed.length}</b> / {a.max_players} {tr("inscrits")} {a.confirmed ? <span className="am-ok"> · {tr("confirmé")}</span> : <span className="mut"> · {tr("confirmé dès {n}", { n: a.min_players })}{missing ? ` ${tr("(encore {n})", { n: missing })}` : ""}</span>}</span>
         <div className="am-bar"><span style={{ width: `${Math.min(100, Math.round(100 * confirmed.length / a.max_players))}%` }} /><i style={{ left: `${Math.round(100 * a.min_players / a.max_players)}%` }} /></div>
       </div>
@@ -376,7 +440,7 @@ function Registrations({ a, setA, go, onEdit }) {
         {confirmed.map((e) => (
           <div key={e.id} className="am-entry-row">
             <Avatar name={e.name} size={30} />
-            <span className="am-entry-name"><b>{e.name}</b> {e.category ? <CategoryBadge category={e.category} /> : <span className="am-tag">{tr("invité")}</span>}<small className="mut"> {VIA[e.via]}</small></span>
+            <span className="am-entry-name"><b>{e.name}</b> {a.gender_format === "mixte" && e.gender && <span className="am-tag">{sexLetter(e.gender)}</span>}{e.category ? <CategoryBadge category={e.category} /> : <span className="am-tag">{tr("invité")}</span>}<small className="mut"> {VIA[e.via]}</small></span>
             {!a.cancelled && <button className="link small-p" aria-label={tr("Retirer {name}", { name: e.name })} onClick={async () => (await confirmDialog({ title: tr("Retirer {name} ?", { name: e.name }), confirm: tr("Retirer"), danger: true })) && act(`/entries/${e.id}`, { method: "DELETE" })}><Icon name="x" size={15} /></button>}
           </div>
         ))}
@@ -404,34 +468,71 @@ function AddPlayers({ a, onClose, onDone }) {
   const [picked, setPicked] = useState([]);
   const [guests, setGuests] = useState([]);
   const exclude = new Set(a.entries.filter((e) => e.player_id && e.status === "confirme").map((e) => e.player_id));
+  const fmt = a.gender_format || "libre";
   const save = async () => {
-    try { onDone(await api(`/americanos/${a.id}/entries`, { method: "POST", body: { player_ids: picked.map((p) => p.id), guests } })); toast(tr("Joueurs inscrits et prévenus")); } catch (x) { toastError(x); }
+    if (fmt === "mixte" && guests.some((g) => !g.gender)) return toast(tr("Format mixte : indiquez H ou F pour chaque invité."), { kind: "ko" });
+    try { onDone(await api(`/americanos/${a.id}/entries`, { method: "POST", body: { player_ids: picked.map((p) => p.id), guests: guestsBody(guests, fmt) } })); toast(tr("Joueurs inscrits et prévenus")); } catch (x) { toastError(x); }
   };
   return (
     <Modal onClose={onClose} label={tr("Ajouter des joueurs")}>
       <b className="sheet-title">{tr("Ajouter des joueurs")}</b>
-      <PlayerPicker picked={picked} setPicked={setPicked} guests={guests} setGuests={setGuests} exclude={exclude} fits={(p) => levelOk(a, p.category)} />
+      <PlayerPicker picked={picked} setPicked={setPicked} guests={guests} setGuests={setGuests} exclude={exclude} format={fmt} fits={(p) => levelOk(a, p.category)} />
       <div className="actions"><button type="button" className="sec" onClick={onClose}>{tr("Annuler")}</button><button disabled={!picked.length && !guests.length} onClick={save}>{tr("Inscrire")}</button></div>
     </Modal>
   );
 }
 
-// Lancer: tours et points proposés pour la durée (ou au choix), puis génération des matchs (moteur d'origine)
+// Lancer: tours et points proposés pour la durée (ou au choix), puis génération des matchs (moteur d'origine).
+// Mixte: chaque équipe sur le terrain = un homme + une femme. Équipes fixes: le coach forme les équipes ici.
 function LaunchSheet({ a, players, onClose, onLaunched }) {
+  const fmt = a.gender_format || "libre";
+  const mixte = fmt === "mixte";
+  const fixe = a.team_mode === "fixe";
   const n = players.length;
-  const [courts, setCourts] = useState(Math.max(1, Math.min(a.courts, Math.floor(n / 4))));
+  const [genders, setGenders] = useState(() => Object.fromEntries(players.map((e) => [e.id, e.gender ?? FORMAT_GENDER[fmt] ?? null])));
+  const auto = () => autoPairs(players.map((e) => ({ id: e.id, gender: genders[e.id], level: e.category ? stepOf(e.category) : null })), mixte);
+  const [pairs, setPairs] = useState(() => (fixe ? auto() : []));
+  const men = players.filter((e) => genders[e.id] === "M").length;
+  const women = players.filter((e) => genders[e.id] === "F").length;
+  const ungendered = mixte ? players.filter((e) => !genders[e.id]) : [];
+  const complete = pairs.filter(([x, y]) => x != null && y != null);
+  const T = complete.length;
+  const badPair = mixte && complete.some(([x, y]) => !genders[x] || genders[x] === genders[y]);
+  const maxCourts = fixe ? Math.floor(T / 2) : mixte ? Math.min(Math.floor(men / 2), Math.floor(women / 2)) : Math.floor(n / 4);
+  const [courts, setCourts] = useState(Math.max(1, Math.min(a.courts, maxCourts)));
   const [mode, setMode] = useState("auto");
   const [rounds, setRounds] = useState(7);
   const [pts, setPts] = useState(24);
-  const c = Math.min(courts, Math.floor(n / 4));
-  const rest = n - 4 * c;
-  const plan = mode === "auto" ? suggestPlan(n, c, a.minutes) : null;
+  const c = Math.min(courts, maxCourts);
+  const rest = fixe ? 2 * (T - 2 * c) : n - 4 * c;
+  // Cycle complet et planning équitable selon le mode
+  const restTeams = T - 2 * c, restM = men - 2 * c, restF = women - 2 * c;
+  const cycle = fixe ? (T % 2 ? T : T - 1) : mixte ? Math.max(men, women) : n - 1;
+  const opts = fixe ? { cycle, fair: (r) => (restTeams === 0 ? r % cycle === 0 : (restTeams * r) % T === 0) }
+    : mixte ? { cycle, fair: (r) => (restM || restF ? (restM * r) % men === 0 && (restF * r) % women === 0 : r % cycle === 0) } : {};
+  const plan = mode === "auto" && c > 0 ? suggestPlan(fixe ? T : n, c, a.minutes, opts) : null;
   const r = plan ? plan.rounds : rounds;
   const p = plan ? plan.pts : pts;
+  const blocker = ungendered.length ? tr("Format mixte : indiquez H ou F pour chaque joueur ci-dessous.")
+    : fixe && T < 2 ? tr("Formez au moins 2 équipes.")
+      : badPair ? tr("Format mixte : chaque équipe doit être un homme et une femme.")
+        : c < 1 ? (mixte ? tr("Format mixte : il faut au moins 2 hommes et 2 femmes.") : tr("Il faut au moins 4 joueurs.")) : "";
+  const fairText = !plan?.fair ? "" : rest ? (fixe ? tr("Chaque équipe se repose autant de fois") : mixte ? tr("Repos répartis équitablement") : tr("Tout le monde se repose autant de fois"))
+    : fixe ? (plan.rounds === cycle ? tr("Chaque équipe rencontre une fois toutes les autres") : tr("Chaque équipe rencontre {k} fois toutes les autres", { k: plan.rounds / cycle }))
+      : plan.rounds === cycle ? tr("Chacun joue une fois avec chaque partenaire") : tr("Chacun joue {k} fois avec chaque partenaire", { k: plan.rounds / cycle });
   const go = () => {
+    if (blocker) return toast(blocker, { kind: "ko" });
+    const inTeam = new Set(complete.flat());
+    const roster = fixe ? players.filter((e) => inTeam.has(e.id)) : players;
+    const pid = {};
     const t = {
       id: a.id, name: a.name, date: a.start ? ymd(a.start) : new Date().toISOString().slice(0, 10), pointsPerMatch: p, courts: c,
-      players: players.map((e) => ({ id: uid(), name: e.name, ...(e.player_id ? { player_id: e.player_id } : {}) })),
+      gender_format: fmt, mode: fixe ? "fixe" : "tournant",
+      players: roster.map((e) => {
+        pid[e.id] = uid();
+        return { id: pid[e.id], name: e.name, ...(genders[e.id] ? { gender: genders[e.id] } : {}), ...(e.player_id ? { player_id: e.player_id } : {}) };
+      }),
+      ...(fixe ? { teams: complete.map(([x, y]) => ({ id: uid(), players: [pid[x], pid[y]] })) } : {}),
       rounds: [], createdAt: Date.now(),
     };
     generateRounds(t, Math.min(40, Math.max(1, r)));
@@ -440,9 +541,16 @@ function LaunchSheet({ a, players, onClose, onLaunched }) {
   };
   return (
     <Modal onClose={onClose} label={tr("Lancer le tournoi")}>
-      <b className="sheet-title">{tr("Lancer le tournoi")} · {plural(n, "{n} joueur", "{n} joueurs")}</b>
+      <b className="sheet-title">{tr("Lancer le tournoi")} · {plural(n, "{n} joueur", "{n} joueurs")}{mixte ? ` · ${tr("{m} H · {f} F", { m: men, f: women })}` : ""}</b>
       {n < a.min_players && <div className="note">{tr("Seulement {n} inscrits sur les {min} prévus : vous pouvez lancer quand même.", { n, min: a.min_players })}</div>}
-      <div className="am-line"><span>{tr("Terrains")}</span><Stepper label={tr("Terrains")} value={courts} min={1} max={Math.max(1, Math.floor(n / 4))} onChange={setCourts} /></div>
+      {mixte && men !== women && !ungendered.length && <p className="mut small-p">{tr("Pas autant d'hommes que de femmes : ceux en surnombre se reposent à tour de rôle.")}</p>}
+      {ungendered.length > 0 && (
+        <div className="am-pairs">
+          {ungendered.map((e) => <div key={e.id} className="am-line"><span>{e.name}</span><GenderToggle name={e.name} value={genders[e.id]} onChange={(v) => setGenders({ ...genders, [e.id]: v })} /></div>)}
+        </div>
+      )}
+      {fixe && <PairsEditor players={players} pairs={pairs} setPairs={setPairs} genders={genders} mixte={mixte} onAuto={() => setPairs(auto())} />}
+      <div className="am-line"><span>{tr("Terrains")}</span><Stepper label={tr("Terrains")} value={Math.max(1, c)} min={1} max={Math.max(1, maxCourts)} onChange={setCourts} /></div>
       <div className="seg mini" style={{ margin: "8px 0" }}>
         <button type="button" className={mode === "auto" ? "on" : ""} onClick={() => setMode("auto")}>{tr("Proposition idéale")}</button>
         <button type="button" className={mode === "manual" ? "on" : ""} onClick={() => { if (plan) { setRounds(plan.rounds); setPts(plan.pts); } setMode("manual"); }}>{tr("Je choisis")}</button>
@@ -451,8 +559,7 @@ function LaunchSheet({ a, players, onClose, onLaunched }) {
         <div className="am-plan">
           <b>{tr(plan.rounds > 1 ? "{n} tours de {pts} points" : "{n} tour de {pts} points", { n: plan.rounds, pts: plan.pts })}</b>
           <span>{tr("≈ {total} au total ({planned} prévues) · {min} min par tour", { total: fmtDuration(Math.round(plan.total)), planned: fmtDuration(a.minutes), min: Math.round(roundMinutes(plan.pts)) })}</span>
-          {plan.fair && <span className="am-ok"><Icon name="check" size={13} /> {rest ? tr("Tout le monde se repose autant de fois")
-            : plan.rounds === n - 1 ? tr("Chacun joue une fois avec chaque partenaire") : tr("Chacun joue {k} fois avec chaque partenaire", { k: plan.rounds / (n - 1) })}</span>}
+          {fairText && <span className="am-ok"><Icon name="check" size={13} /> {fairText}</span>}
         </div>
       )}
       {mode === "manual" && (
@@ -465,8 +572,46 @@ function LaunchSheet({ a, players, onClose, onLaunched }) {
         </>
       )}
       <p className="mut small-p">{plural(c, "{n} terrain", "{n} terrains")} · {rest ? tr("{n} au repos à chaque tour", { n: rest }) + " · " : ""}{plural(r * c, "{n} match au total.", "{n} matchs au total.")}</p>
-      <div className="actions"><button type="button" className="sec" onClick={onClose}>{tr("Annuler")}</button><button onClick={go}><Icon name="sparkles" size={16} /> {tr("Générer les matchs")}</button></div>
+      {blocker && <div className="err">{blocker}</div>}
+      <div className="actions"><button type="button" className="sec" onClick={onClose}>{tr("Annuler")}</button><button onClick={go} disabled={!!blocker}><Icon name="sparkles" size={16} /> {tr("Générer les matchs")}</button></div>
     </Modal>
+  );
+}
+
+// Équipes fixes: une ligne par équipe (deux joueurs à choisir), « Auto » les forme d'un coup
+function PairsEditor({ players, pairs, setPairs, genders, mixte, onAuto }) {
+  const used = new Set(pairs.flat().filter((x) => x != null));
+  const free = players.filter((e) => !used.has(e.id));
+  const label = (e) => e.name + (mixte && genders[e.id] ? ` (${sexLetter(genders[e.id])})` : "");
+  const setAt = (i, j, v) => {
+    const id = players.find((e) => String(e.id) === v)?.id ?? null;
+    setPairs(pairs.map((pr, k) => (k === i ? (j ? [pr[0], id] : [id, pr[1]]) : pr)));
+  };
+  const complete = pairs.filter(([x, y]) => x != null && y != null).length;
+  return (
+    <div className="am-pairs">
+      <div className="row"><b>{tr("Équipes")} <span className="am-count">{complete}</span></b>
+        <button type="button" className="small sec" onClick={onAuto}><Icon name="sparkles" size={14} /> {tr("Auto")}</button></div>
+      {pairs.map((pr, i) => {
+        const bad = mixte && pr[0] != null && pr[1] != null && genders[pr[0]] === genders[pr[1]];
+        return (
+          <div key={i} className={"am-pair" + (bad ? " bad" : "")}>
+            <span className="am-pair-n">{i + 1}</span>
+            {[0, 1].map((j) => (
+              <select key={j} aria-label={tr("Équipe {n}, joueur {k}", { n: i + 1, k: j + 1 })} value={pr[j] ?? ""} onChange={(e) => setAt(i, j, e.target.value)}>
+                <option value="">—</option>
+                {players.filter((e) => e.id === pr[j] || !used.has(e.id)).map((e) => <option key={e.id} value={e.id}>{label(e)}</option>)}
+              </select>
+            ))}
+            <button type="button" className="link" aria-label={tr("Retirer l'équipe {n}", { n: i + 1 })} onClick={() => setPairs(pairs.filter((_, k) => k !== i))}><Icon name="x" size={15} /></button>
+          </div>
+        );
+      })}
+      {free.length > 0 && (
+        <p className="mut small-p">{tr("Sans équipe (ne jouent pas) : {names}", { names: free.map((e) => e.name).join(", ") })}
+          {" "}<button type="button" className="link small-p" onClick={() => setPairs([...pairs, [null, null]])}><Icon name="plus" size={13} /> {tr("Ajouter une équipe")}</button></p>
+      )}
+    </div>
   );
 }
 
@@ -489,7 +634,7 @@ function Tournament({ initial, a, go }) {
       <Back onClick={() => go("americano")} />
       <h1 style={{ marginTop: 10, marginBottom: 2 }}>{t.name}</h1>
       <div className="row am-sub">
-        <p className="mut small-p cap1">{fmtWhen(a.start)} · {plural(t.players.length, "{n} joueur", "{n} joueurs")} · {plural(courtsInPlay(t), "{n} terrain", "{n} terrains")} · {tr("matchs en {n} points", { n: t.pointsPerMatch })}</p>
+        <p className="mut small-p cap1">{fmtWhen(a.start)} · {plural(t.players.length, "{n} joueur", "{n} joueurs")} · {plural(courtsInPlay(t), "{n} terrain", "{n} terrains")} · {tr("matchs en {n} points", { n: t.pointsPerMatch })}{t.gender_format === "mixte" ? ` · ${tr("mixte")}` : ""}{isFixe(t) ? ` · ${tr("équipes fixes")}` : ""}</p>
         <button className="small sec" onClick={() => setMenu(true)}><Icon name="sliders" size={15} /> {tr("Options")}</button>
       </div>
       <div className="seg" role="tablist" aria-label={tr("Affichage")} style={{ margin: "10px 0 14px" }}>
@@ -556,8 +701,11 @@ export function Matches({ t, onScore, onAddRound, me = [], autoScroll = true }) 
   );
 }
 
+// Classement: une ligne par joueur, ou par équipe en équipes fixes (« A & B »)
 export function Ranking({ t, me = [], readOnly = false }) {
   const [rankMode, setRankMode] = useState("total");
+  const fixe = isFixe(t);
+  const isMe = (x) => (x.players ?? [x.id]).some((id) => me.includes(id));
   const list = standings(t);
   const uneven = new Set(list.map((x) => x.played)).size > 1;
   const mode = uneven ? rankMode : "total";
@@ -581,7 +729,7 @@ export function Ranking({ t, me = [], readOnly = false }) {
           {[1, 0, 2].map((i) => board[i]).filter(Boolean).map((x) => (
             <div key={x.id} className={`am-step r${Math.min(x.rank, 4)}`}>
               <Avatar name={x.name} size={x.rank === 1 ? 46 : 38} />
-              <b>{first(x.name)}</b>
+              <b>{x.short ?? first(x.name)}</b>
               <span>{score(x)}</span>
               <div className="am-block">{x.rank}</div>
             </div>
@@ -596,12 +744,12 @@ export function Ranking({ t, me = [], readOnly = false }) {
       )}
       <div className="card am-table-wrap">
         <table className="am-table">
-          <thead><tr><th>#</th><th className="name">{tr("Joueur")}</th><th>{tr("J")}</th><th>{tr("V")}</th><th>+/-</th>{uneven && <th>{tr("Moy.")}</th>}<th>{tr("Pts")}</th></tr></thead>
+          <thead><tr><th>#</th><th className="name">{tr(fixe ? "Équipe" : "Joueur")}</th><th>{tr("J")}</th><th>{tr("V")}</th><th>+/-</th>{uneven && <th>{tr("Moy.")}</th>}<th>{tr("Pts")}</th></tr></thead>
           <tbody>
             {board.map((x) => {
               const s = streak(x.form);
               return (
-                <tr key={x.id} className={(x.rank === 1 && x.played ? "leader" : "") + (me.includes(x.id) ? " me" : "")}>
+                <tr key={x.id} className={(x.rank === 1 && x.played ? "leader" : "") + (isMe(x) ? " me" : "")}>
                   <td><span className={`am-pos${x.played && x.rank <= 3 ? ` r${x.rank}` : ""}`}>{x.rank}</span></td>
                   <td className="name">
                     {x.name}

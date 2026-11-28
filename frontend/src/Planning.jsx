@@ -288,11 +288,11 @@ export default function Planning({ go, summary }) {
         </div>
       ))}
       {amOf(sel).map((a) => (
-        <button key={"a" + a.id} className="card sess am-plan-card" onClick={() => go(`americano/${a.id}`)}>
+        <button key={"a" + a.id} className={"card sess am-plan-card" + (a.confirmed ? "" : " pending")} onClick={() => go(`americano/${a.id}`)}>
           <div className="row">
             <div><div className="time">{hhmm(a.start)} <span className="mut">→ {hhmm(new Date(new Date(a.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(a.start) ? a.start : a.start + "Z").getTime() + (a.minutes || 120) * 60000).toISOString())}</span></div>
               <b><Icon name="trophy" size={15} /> {a.name}</b>
-              <div className="mut small-p">{t("Americano")}{a.club ? ` · ${a.club}` : ""} · {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{a.launched ? ` · ${t("En cours")}` : ""}</div></div>
+              <div className="mut small-p">{t("Americano")}{a.club ? ` · ${a.club}` : ""} · {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{a.launched ? ` · ${t("En cours")}` : a.confirmed ? ` · ${t("confirmé")}` : ` · ${t("en préparation")}`}</div></div>
             <Icon name="chevR" size={16} />
           </div>
         </button>

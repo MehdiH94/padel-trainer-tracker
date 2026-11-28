@@ -4,7 +4,7 @@ import Icon from "./Icon.jsx";
 import { confirmDialog, toast, toastError } from "./feedback.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import { Avatar, CategoryBadge, ContactLinks, DateSelect, KIND, Loading, PlayerTag, TimeSelect } from "./ui.jsx";
-import { t } from "./i18n.js";
+import { LOCALE, t } from "./i18n.js";
 
 const dur = (m) => (m % 60 ? `${Math.floor(m / 60) ? Math.floor(m / 60) + " h " : ""}${m % 60}` : `${m / 60} h`);
 const wishText = (w) => (w ?? []).map((x) => `${KIND[x.kind].label} ${x.minutes.map(dur).join(` ${t("ou")} `)}`).join(" · ");
@@ -386,6 +386,29 @@ function AmericanoRequests({ go, onChange }) {
   );
 }
 
+// Suivi des americanos à venir, avec le reste des demandes: inscrits, confirmé ou pas, demandes en attente
+const TZ_AM = "Africa/Tunis";
+function AmericanoFollow({ go }) {
+  const [list, setList] = useState(() => peek("/americanos") ?? null);
+  useEffect(() => { api("/americanos").then(setList).catch(() => setList([])); }, []);
+  const now = Date.now();
+  const coming = (list ?? []).filter((a) => !a.cancelled && (!a.start || new Date(a.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(a.start) ? a.start : a.start + "Z").getTime() > now - 6 * 3600000))
+    .sort((a, b) => (a.start ?? "9") < (b.start ?? "9") ? -1 : 1);
+  if (list === null) return <Loading rows={2} />;
+  if (!coming.length) return <div className="card empty"><Icon name="trophy" size={30} /><b>{t("Aucun americano à venir")}</b>
+    <button className="small" onClick={() => go("americano/nouveau")}><Icon name="plus" size={15} /> {t("Organiser un americano")}</button></div>;
+  return coming.map((a) => (
+    <button key={a.id} className={"card am-follow" + (a.confirmed ? "" : " pending")} onClick={() => go(`americano/${a.id}`)}>
+      <div className="row"><b><Icon name="trophy" size={15} /> {a.name}</b>
+        <span className={"court-badge " + (a.launched ? "ok" : a.confirmed ? "ok" : "wait")}>{a.launched ? t("En cours") : a.confirmed ? t("Confirmé") : t("En préparation")}</span></div>
+      <div className="mut small-p cap1">{a.start ? new Date(a.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(a.start) ? a.start : a.start + "Z").toLocaleString(LOCALE, { timeZone: TZ_AM, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : t("Date à préciser")}{a.club ? ` · ${a.club}` : ""}</div>
+      <div className="small-p">{t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{!a.confirmed ? ` · ${t("confirmé dès {n}", { n: a.min_players })}` : ""}
+        {a.gender_format === "mixte" ? ` · ${a.gender_counts.M} H · ${a.gender_counts.F} F` : ""}
+        {a.requests > 0 && <b className="red"> · {t(a.requests > 1 ? "{n} demandes" : "{n} demande", { n: a.requests })}</b>}</div>
+    </button>
+  ));
+}
+
 export default function Requests({ go, refreshSummary }) {
   const [items, setItems] = useState(() => peek("/booking/requests") ?? null);
   const [clubs, setClubs] = useState([]);
@@ -412,9 +435,10 @@ export default function Requests({ go, refreshSummary }) {
           {t("Réservations")} {total > 0 && <b className="pillcount">{total}</b>}
         </button>
         <button className={sub === "groups" ? "on" : ""} onClick={() => setSub("groups")}>{t("Groupes à compléter")}</button>
+        <button className={sub === "americanos" ? "on" : ""} onClick={() => setSub("americanos")}>{t("Americanos")}</button>
       </div>
 
-      {sub === "groups" ? <Groups reload={load} /> : (
+      {sub === "americanos" ? <AmericanoFollow go={go} /> : sub === "groups" ? <Groups reload={load} /> : (
         <>
           {cancels.length > 0 && <h2 className="red-h"><span className="dot" /> {t("Annulations des joueurs")} ({cancels.length})</h2>}
           {cancels.map((c) => (
