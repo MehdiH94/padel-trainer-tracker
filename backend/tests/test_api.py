@@ -153,15 +153,15 @@ def test_player_profile(client):
     s = client.post("/sessions", json={"start": "2026-01-05T10:00:00Z", "player_ids": [p["id"]], "price_millimes": 60000}).json()[0]
     client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
     client.put(f"/sessions/{s['id']}/feedback/{p['id']}", json={"worked_on": ["Bandeja", "Volée"], "note": "Bien", "to_improve": "Placement"})
-    for stroke, score in [("Bandeja", 2), ("Bandeja", 3), ("Service", 5), ("Smash", 1)]:
+    for stroke, score in [("Balles hautes", 2), ("Balles hautes", 3), ("Coup droit", 5), ("Smash", 1)]:
         assert client.post(f"/players/{p['id']}/skills", json={"stroke": stroke, "score": score}).status_code == 201
     client.post("/payments", json={"player_id": p["id"], "amount_millimes": 20000})
     prof = client.get(f"/players/{p['id']}/profile").json()
     assert prof["finance"]["due_millimes"] == 40000
     assert prof["last_session"]["worked_on"] == ["Bandeja", "Volée"]
-    bandeja = next(s for s in prof["skills"] if s["stroke"] == "Bandeja")
+    bandeja = next(s for s in prof["skills"] if s["stroke"] == "Balles hautes")
     assert (bandeja["score"], bandeja["previous"]) == (6.0, 4.0)  # anciennes notes sur 5 ramenées sur 10
-    assert prof["strengths"] == ["Service"] and prof["weaknesses"] == ["Smash"]
+    assert prof["strengths"] == ["Coup droit"] and prof["weaknesses"] == ["Smash"]
 
 
 # --- Comptes joueurs ----------------------------------------------------
@@ -330,10 +330,10 @@ def test_player_sees_history_and_progress(client):
     s = client.post("/sessions", json={"start": "2026-01-05T10:00:00Z", "player_ids": [p["id"]]}).json()[0]
     client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
     client.put(f"/sessions/{s['id']}/feedback/{p['id']}", json={"worked_on": ["Service"], "note": "Top", "to_improve": ""})
-    client.post(f"/players/{p['id']}/skills", json={"stroke": "Lob", "score": 5})
+    client.post(f"/players/{p['id']}/skills", json={"stroke": "Revers", "score": 5})
     assert pc.get("/me/sessions").json()["history"][0]["note"] == "Top"
     prog = pc.get("/me/progress").json()
-    assert prog["strengths"] == ["Lob"] and "finance" not in prog
+    assert prog["strengths"] == ["Revers"] and "finance" not in prog
 
 
 # --- Classement, suggestions et groupes ----------------------------------
@@ -2116,7 +2116,7 @@ def test_player_specific_spider_criteria(client):
     assert r["names"] == names and r["custom"]
     assert client.post(f"/players/{p['id']}/skills", json={"stroke": "Cardio", "value": 65}).status_code == 201
     assert [s["stroke"] for s in client.get(f"/players/{p['id']}/profile").json()["skills"]] == names
-    assert len(client.get(f"/players/{q['id']}/profile").json()["skills"]) == 9  # les autres gardent ceux du coach
+    assert len(client.get(f"/players/{q['id']}/profile").json()["skills"]) == 7  # les autres gardent ceux du coach
     assert client.put(f"/players/{p['id']}/criteria", json={"names": []}).json()["custom"] is False
 
 
@@ -2134,11 +2134,11 @@ def test_player_planning_matches_coach_feedback_and_progress(client):
     assert [x["id"] for x in m] == [e["id"]]
     client.put(f"/matches/{e['id']}/feedback", json={"feedback": "Très bon placement"})
     assert pc.get("/me/events").json()[0]["coach_feedback"] == "Très bon placement"
-    client.post(f"/players/{p['id']}/skills", json={"stroke": "Volée", "value": 80})
+    client.post(f"/players/{p['id']}/skills", json={"stroke": "Volée coup droit", "value": 80})
     client.put(f"/players/{p['id']}/notes", json={"notes": "Travaille ton revers"})
     pr = pc.get("/me/progress").json()
     assert pr["by_coach"][0]["notes"] == "Travaille ton revers"
-    assert next(s for s in pr["by_coach"][0]["skills"] if s["stroke"] == "Volée")["score"] == 8
+    assert next(s for s in pr["by_coach"][0]["skills"] if s["stroke"] == "Volée coup droit")["score"] == 8
     assert pr["play"]["tournoi"]["total"] == 2 and pr["play"]["tournoi"]["count"] == 1
     assert pc.delete(f"/me/events/{e['id']}").status_code == 200 and pc.get("/me/events").json() == []
     # « autre » (kiné, physique…): une description, pas de coach, pas compté dans le temps de jeu
@@ -3936,3 +3936,14 @@ def test_americano_gender_formats(client):
     assert client.post(f"/americanos/{m['id']}/entries", json={"guests": ["Sans genre"]}).status_code == 422
     assert client.post(f"/americanos/{m['id']}/entries", json={"guests": [{"name": "Lina", "gender": "F"}]}).json()["gender_counts"] == {"M": 4, "F": 4}
     assert client.post("/americanos", json={"name": "X", "gender_format": "enfants"}).status_code == 422
+
+
+def test_new_standard_spider_criteria(client):
+    """Critères standards: coup droit, revers, sortie de vitre, volées, balles hautes, smash; un critère faible propose
+    le thème d'exercices le plus proche (volée revers -> Volée)."""
+    from app.services.planner import recommend
+    p = mkplayer(client)
+    assert client.get("/criteria").json()["names"] == ["Coup droit", "Revers", "Sortie de vitre", "Volée coup droit", "Volée revers", "Balles hautes", "Smash"]
+    assert client.post(f"/players/{p['id']}/skills", json={"stroke": "Volée revers", "value": 20}).status_code == 201
+    assert client.post(f"/players/{p['id']}/skills", json={"stroke": "Bandeja", "value": 50}).status_code == 201  # ancien critère: accepté
+    assert recommend([{"weak": [{"theme": "Volée revers", "score": 1}], "to_improve": []}]) == ["Volée"]

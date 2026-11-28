@@ -51,13 +51,19 @@ def player_weaknesses(db: Session, player: Player) -> dict:
             "weak": [{"theme": st, "score": sc} for st, sc in weak], "to_improve": notes, "rated": bool(latest)}
 
 
+# Critères de l'araignée qui ne sont pas des thèmes d'exercices: le thème le plus proche
+CRITERIA_THEME = {"Coup droit": "Défense fond de court", "Revers": "Défense fond de court", "Volée coup droit": "Volée",
+                  "Volée revers": "Volée", "Balles hautes": "Bandeja"}
+
+
 def recommend(players: list[dict], limit: int = 3) -> list[str]:
     """Thèmes à travailler en priorité: coups mal notés (1 = 3 pts, 2 = 2 pts, 3 = 1 pt) + thèmes cités dans « à retravailler »."""
     weight: dict[str, float] = {}
     for p in players:
         for w in p["weak"]:
             sc = w["score"]
-            weight[w["theme"]] = weight.get(w["theme"], 0) + (3 if sc <= 1 else 2 if sc <= 2 else 1 if sc <= 3 else 0)
+            theme = CRITERIA_THEME.get(w["theme"], w["theme"])  # critère de l'araignée -> thème d'exercices
+            weight[theme] = weight.get(theme, 0) + (3 if sc <= 1 else 2 if sc <= 2 else 1 if sc <= 3 else 0)
         text = _plain(" ".join(p["to_improve"]))
         for t in WORK_THEMES:
             if _plain(t) in text:

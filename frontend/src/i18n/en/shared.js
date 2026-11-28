@@ -309,4 +309,9 @@ export default {
   "{n} victoire": "{n} win",
   "Classement copié : collez-le dans WhatsApp": "Ranking copied: paste it into WhatsApp",
   "Partage impossible sur cet appareil": "Sharing isn't available on this device",
+  "Coup droit": "Forehand",
+  "Revers": "Backhand",
+  "Volée coup droit": "Forehand volley",
+  "Volée revers": "Backhand volley",
+  "Balles hautes": "High balls",
 };

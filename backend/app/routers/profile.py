@@ -15,7 +15,10 @@ from .players import get_owned_player, player_out
 
 router = APIRouter(tags=["profile"])
 
-STROKES = ["Service", "Retour de service", "Volée", "Bandeja", "Víbora", "Sortie de vitre", "Smash", "Lob", "Défense fond de court"]
+# Critères standards de l'araignée (ceux d'un coach qui n'a pas choisi les siens)
+STROKES = ["Coup droit", "Revers", "Sortie de vitre", "Volée coup droit", "Volée revers", "Balles hautes", "Smash"]
+# Anciens critères standards: les notes déjà données restent valables (historique)
+OLD_STROKES = ["Service", "Retour de service", "Volée", "Bandeja", "Víbora", "Sortie de vitre", "Smash", "Lob", "Défense fond de court"]
 
 
 class SkillIn(BaseModel):
@@ -121,7 +124,7 @@ def set_player_criteria(player_id: int, body: CriteriaIn, coach: Coach = Depends
 def rate_skill(player_id: int, body: SkillIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     player = get_owned_player(db, coach, player_id)
     value = body.value if body.value is not None else (body.score * 20 if body.score is not None else None)
-    if body.stroke not in criteria_for(coach, player) + criteria_of(coach) + STROKES or value is None or not 0 <= value <= 100 or (body.value is None and not 1 <= body.score <= 5):
+    if body.stroke not in criteria_for(coach, player) + criteria_of(coach) + STROKES + OLD_STROKES or value is None or not 0 <= value <= 100 or (body.value is None and not 1 <= body.score <= 5):
         raise HTTPException(422, "Critère ou note invalide (de 0 à 10).")
     db.add(SkillRating(player_id=player_id, stroke=body.stroke, score=round(value / 20), value=value))
     _tell_rated(db, coach, player)
