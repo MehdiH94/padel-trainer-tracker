@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-28 (2) : correctif, profil joueur des coachs
+Ce qui change pour les utilisateurs :
+- Coach en mode joueur : son profil joueur n'est plus une fiche chez lui-même (il n'apparaît plus dans ses propres joueurs) ; ses americanos restent visibles en mode joueur et il s'y inscrit directement (organisateur).
+- Administration : modifier la fiche joueur d'un coach ne bloque plus sur « adresse déjà celle d'un compte coach » ; e-mail et mot de passe restent ceux du compte coach.
+Tickets inclus : aucun (e056ece..)
+Migrations de données : au démarrage, la fiche d'un coach chez lui-même (créée par la version précédente) est retirée si elle n'a ni séance, ni réservation, ni crédit, ni paiement ; ses inscriptions aux americanos passent sur son profil joueur. Sans effet sur l'appli si une erreur survient (journalisée, démarrage normal).
+Risques et retour arrière : faible. Sauvegarde de la base et retour à e056ece gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (215 tests backend, dont le nettoyage) ; sandbox relancée, coach démo absent de ses propres joueurs.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-28 : profils enfants, fédération, réservation simplifiée, clubs, americano, araignée, mode joueur des coachs
 Ce qui change pour les utilisateurs :
 - Familles : un parent gère les profils de ses enfants (moins de 16 ans) avec un seul compte ; choix du profil dans le bandeau d'accueil ; messages des enfants envoyés au parent (prénom en tête) ; crédits par enfant et cagnotte de la famille (bloc « La famille » dans Crédits). Inscription : lien discret « Compte parent » (pour mes enfants / pour moi et mes enfants) ; parent qui ne joue pas absent des joueurs des coachs ; suppression d'un profil enfant ou du compte entier.
