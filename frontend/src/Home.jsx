@@ -7,6 +7,7 @@ import Icon from "./Icon.jsx";
 import { guideHidden, guideSteps, hideGuide } from "./guide.js";
 import { sessionStatus } from "./sessionActions.js";
 import { t, LOCALE } from "./i18n.js";
+import { CoachFttCard } from "./PlayerFtt.jsx";
 import { Avatar, AvatarStack, BarChart, byWeek, ContactLinks, COURT_STATUS, InstallCard, KIND, Loading, PushCard, PlayerTag, PlayerTags, Where } from "./ui.jsx";
 
 const TZ = "Africa/Tunis";
@@ -207,6 +208,8 @@ export default function Home({ go, openPlayer, summary }) {
         <Kpi icon="calendar" value={left.length} label={t("Séances restantes aujourd'hui")} onClick={() => setDetail("today")} />
         <Kpi icon="alert" value={tnd(fin.unpaid_total_millimes)} small warn={fin.unpaid_total_millimes > 0} label={t("Impayés")} onClick={() => setDetail("unpaid")} />
       </div>
+      {/* Fédération (fttlp.com): tournois à venir (masquables) et classement FTT du coach */}
+      <CoachFttCard />
 
       {/* Séances du jour effectuées (automatiquement, à la fin de l'heure) qui attendent le retour du coach; les plus anciennes sont dans le planning */}
       <ToRate list={toRate} openId={openDone} setOpen={setOpenDone} name={name} />

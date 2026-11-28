@@ -450,6 +450,11 @@ function AdminClubs() {
           <div style={{ minWidth: 0 }}>
             <b><Icon name="pin" size={14} /> {c.name}</b>
             <div className="mut small-p">{c.phone || t("Pas de téléphone")} · {c.coaches.length ? t("Coachs : {liste}", { liste: c.coaches.join(", ") }) : t("Aucun coach pour l'instant")}</div>
+            {c.same_as?.map((n) => ( /* même club écrit autrement: réunir sous un seul nom */
+              <div key={n} className="small-p" style={{ color: "var(--warn-txt)" }}>{t("Doublon possible : {nom}", { nom: n })}{" "}
+                <button className="link small-p" onClick={() => api(`/admin/clubs/${encodeURIComponent(c.key)}`, { method: "PUT", body: { name: n, phone: c.phone } })
+                  .then(() => { toast(t("Clubs réunis sous « {nom} »", { nom: n })); load(); }).catch(toastError)}>{t("Réunir sous « {nom} »", { nom: n })}</button></div>
+            ))}
           </div>
           <div className="row" style={{ gap: 4, flex: "none" }}>
           <button className="small sec iconbtn" title={t("Modifier")} aria-label={t("Modifier {nom}", { nom: c.name })} onClick={() => setEditing(editing === c.key ? null : c.key)}><Icon name="edit" size={15} /></button>

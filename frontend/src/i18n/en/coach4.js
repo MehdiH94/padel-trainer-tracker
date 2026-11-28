@@ -358,4 +358,7 @@ export default {
   "Sans coach": "No coach",
   "Doublon possible : c'est peut-être le même joueur que": "Possible duplicate: this may be the same player as",
   "Fusionner avec {nom}": "Merge with {nom}",
+  "Doublon possible : {nom}": "Possible duplicate: {nom}",
+  "Clubs réunis sous « {nom} »": "Clubs merged under “{nom}”",
+  "Réunir sous « {nom} »": "Merge under “{nom}”",
 };

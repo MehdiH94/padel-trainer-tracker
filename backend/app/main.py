@@ -127,6 +127,8 @@ def _player_coach_optional() -> None:
 _player_coach_optional()
 with SessionLocal() as _db:
     planner.ensure_builtin(_db)  # exercices proposés par l'application
+    from .services import clubs as _clubs
+    _clubs.standardize(_db)  # noms de clubs standard, doublons réunis (une fois)
     # Crédits restants et séances encore dues en même temps (données d'avant la règle): les crédits les règlent
     for _c in _db.scalars(select(Coach)):
         finance.settle(_db, _c.id, _db.scalars(select(Player.id).where(Player.coach_id == _c.id)).all())
@@ -157,14 +159,23 @@ async def _session_reminders():
 
 
 async def _ftt_watch():
-    """Toutes les 6 h, prochains tournois de la fédération (fttlp.com): un nouveau tournoi = notification aux joueurs."""
+    """Fédération (fttlp.com): toutes les 6 h, prochains tournois (un nouveau tournoi = notification aux joueurs);
+    toutes les 30 min, prochain match de chaque joueur pendant un tournoi en cours ou imminent (ordre de jeu relu
+    au plus toutes les 2 h, nouveau match ou nouvel horaire = notification, une fois)."""
     await asyncio.sleep(120)
+    tick = 0
     while True:
+        if tick % 12 == 0:
+            try:
+                await asyncio.to_thread(ftt_svc.run_check)
+            except Exception:
+                logging.getLogger("ftt").exception("Échec de la lecture des tournois FTT")
         try:
-            await asyncio.to_thread(ftt_svc.run_check)
+            await asyncio.to_thread(ftt_svc.run_matches)
         except Exception:
-            logging.getLogger("ftt").exception("Échec de la lecture des tournois FTT")
-        await asyncio.sleep(6 * 3600)
+            logging.getLogger("ftt").exception("Échec de la lecture des matchs FTT")
+        tick += 1
+        await asyncio.sleep(1800)
 
 
 @asynccontextmanager

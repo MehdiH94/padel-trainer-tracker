@@ -308,4 +308,13 @@ export default {
   "Prix par joueur, pas pour toute la séance.": "Price per player, not for the whole session.",
   "Exemple : à deux à 40 TND, chacun des deux joueurs paie 40 TND (80 TND pour la séance).": "Example: in pairs at 40 TND, each of the two players pays 40 TND (80 TND for the session).",
   "Prix VIP par joueur": "VIP price per player",
+  // Réserver (joueur)
+  "À confirmer par le coach": "To be confirmed by the coach",
+  "{name} doit confirmer votre demande.": "{name} needs to confirm your request.",
+  "Tous les coachs": "All coaches",
+  "Heure précise": "Specific time",
+  "Choisir le jour": "Choose the day",
+  "Mois précédent": "Previous month",
+  "Mois suivant": "Next month",
+  "Voir {n} de plus": "Show {n} more",
 };

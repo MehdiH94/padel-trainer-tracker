@@ -43,36 +43,12 @@ function Price({ o, open }) {
   );
 }
 
-// Séance complète: le joueur demande à être prévenu si une place se libère
-function FullOffer({ o }) {
-  const [on, setOn] = useState(o.waitlisted);
-  const ask = useContext(GuestCtx);
-  const flip = () => ask ? ask() : api(`/me/sessions/${o.session_id}/waitlist`, { method: on ? "DELETE" : "POST" })
-    .then((r) => { setOn(r.waitlisted); toast(r.waitlisted ? t("Vous serez prévenu si une place se libère") : t("Retiré de la liste d'attente")); }).catch(toastError);
-  return (
-    <div className="card join-req">
-      <div className="row">
-        <b className="join-time">{hhmm(o.start)} <span className="mut">· {dur(o.duration_min)} · {HOW[o.kind]?.toLowerCase()}</span></b>
-        <span className="court-badge idle">{t("Complet")}</span>
-      </div>
-      <div className="row" style={{ marginTop: 6 }}>
-        <span className="partners" style={{ margin: 0 }}>{o.players.map((p) => <span key={p.name} className="partner"><Avatar name={p.name} size={22} /> {p.name.split(" ")[0]} <CategoryBadge category={p.category} /></span>)}</span>
-        <small className="mut">{o.coach.name}</small>
-      </div>
-      <button className={"small" + (on ? " sec" : "")} style={{ width: "100%", marginTop: 10 }} onClick={flip}>
-        <Icon name={on ? "check" : "bell"} size={14} /> {on ? t("Prévenu si une place se libère · retirer") : t("M'avertir si une place se libère")}
-      </button>
-    </div>
-  );
-}
-
 // Joueur de la liste VIP du coach: ses prix sont déjà ses tarifs privilégiés (mention discrète sous le prix)
 const VipPrice = () => <small className="vip-price">{t("tarif privilégié")}</small>;
 
+// Le joueur ne voit jamais si le terrain est déjà réservé: seulement que le coach doit encore confirmer
 function CourtTag({ court }) {
-  return court === "reserve"
-    ? <span className="court-badge ok"><Icon name="pin" size={12} /> {t("Terrain réservé")}</span>
-    : <span className="court-badge wait"><Icon name="clock" size={12} /> {t("Terrain à confirmer")}</span>;
+  return court === "reserve" ? null : <span className="court-badge wait"><Icon name="clock" size={12} /> {t("À confirmer par le coach")}</span>;
 }
 
 // Une proposition (groupe à rejoindre ou créneau à créer), avec confirmation sur place
@@ -240,6 +216,81 @@ function SlotGroup({ items, me, kinds, durs, onBooked, openCoach }) {
 const KEEP = "book-filters";
 const hh = (iso) => (isEn ? hhmm(iso) : hhmm(iso).replace(":", " h "));
 const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { return {}; } };
+// Jours manipulés en clés « AAAA-MM-JJ » (heure de Tunis, UTC+1 toute l'année): midi à Tunis pour les formater
+const kd = (k) => new Date(k + "T11:00:00Z");
+const addDays = (k, n) => ymd(new Date(kd(k).getTime() + n * 86400000));
+
+// Choix dans une petite feuille: « Tous » ou une sélection (cases à cocher); appliqué tout de suite
+function PickSheet({ title, allLabel, items, sel, onChange, onClose, children }) {
+  const flip = (id) => onChange(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  return (
+    <Modal onClose={onClose} label={title}>
+      <div className="row"><b className="sheet-title">{title}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button></div>
+      <div className="bk-checks">
+        <label className="bk-check"><input type="checkbox" checked={sel.length === 0} onChange={() => onChange([])} /> <span>{allLabel}</span></label>
+        {items.map((x) => (
+          <label key={x.id} className="bk-check"><input type="checkbox" checked={sel.includes(x.id)} onChange={() => flip(x.id)} /> <span>{x.label}</span>{x.star && <Icon name="star" size={13} />}</label>
+        ))}
+      </div>
+      {children}
+      <button style={{ width: "100%", marginTop: 10 }} onClick={onClose}>{t("Valider")}</button>
+    </Modal>
+  );
+}
+
+// Calendrier d'un mois (lundi en premier), jours hors de la période ou complets / coach absent grisés
+function DaySheet({ day, first, last, blocked, onPick, onClose }) {
+  const [month, setMonth] = useState((day ?? first).slice(0, 7));
+  const months = [];
+  for (let m = first.slice(0, 7); m <= last.slice(0, 7); m = addDays(m + "-28", 7).slice(0, 7)) months.push(m);
+  const i = months.indexOf(month);
+  const start = kd(month + "-01");
+  const lead = (start.getUTCDay() + 6) % 7; // cases vides avant le 1er (lundi = 0)
+  const cells = [];
+  for (let k = month + "-01"; k.startsWith(month); k = addDays(k, 1)) cells.push(k);
+  const heads = Array.from({ length: 7 }, (_, j) => fmt(kd(addDays("2024-01-01", j)), { weekday: "narrow" })); // 1er janvier 2024: un lundi
+  const why = Object.values(blocked);
+  return (
+    <Modal onClose={onClose} label={t("Choisir le jour")}>
+      <div className="row bk-month">
+        <button className="small sec iconbtn" aria-label={t("Mois précédent")} disabled={i <= 0} onClick={() => setMonth(months[i - 1])}><Icon name="chevL" size={15} /></button>
+        <b className="cap1">{fmt(start, { month: "long", year: "numeric" })}</b>
+        <button className="small sec iconbtn" aria-label={t("Mois suivant")} disabled={i >= months.length - 1} onClick={() => setMonth(months[i + 1])}><Icon name="chevR" size={15} /></button>
+      </div>
+      <div className="bk-cal" role="grid">
+        {heads.map((h, j) => <span key={"h" + j} className="bk-cal-h">{h}</span>)}
+        {Array.from({ length: lead }, (_, j) => <span key={"e" + j} />)}
+        {cells.map((k) => {
+          const off = k < first || k > last ? "out" : blocked[k];
+          return (
+            <button key={k} className={"bk-cal-d" + (k === day ? " on" : "") + (off ? " " + off : "")} disabled={!!off} aria-pressed={k === day}
+              aria-label={fmt(kd(k), { weekday: "long", day: "numeric", month: "long" }) + (off === "absent" ? " : " + t("coach absent") : off === "complet" ? " : " + t("complet") : "")}
+              onClick={() => { onPick(k); onClose(); }}>
+              {+k.slice(8)}
+            </button>
+          );
+        })}
+      </div>
+      {why.length > 0 && (
+        <div className="day-legend" style={{ marginTop: 10 }}>
+          {why.includes("complet") && <span><i className="daykey complet" />{t("Complet")}</span>}
+          {why.includes("absent") && <span><i className="daykey absent" />{t("Coach absent")}</span>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// Peu de propositions à la fois: les premières, puis « voir plus »
+function More({ items, n = 3 }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {all ? items : items.slice(0, n)}
+      {!all && items.length > n && <button className="link bk-more" onClick={() => setAll(true)}>{t("Voir {n} de plus", { n: items.length - n })} <Icon name="chevD" size={14} /></button>}
+    </>
+  );
+}
 
 export function Book({ me, reload, go, coachParam }) {
   const guest = !!useContext(GuestCtx);
@@ -247,20 +298,22 @@ export function Book({ me, reload, go, coachParam }) {
   const k0 = kept();
   const [coaches, setCoaches] = useState(() => peek(`${B}/coaches`) ?? []);
   const [clubs, setClubs] = useState(() => peek(`${B}/clubs`) ?? []);
-  // un, plusieurs ou tous les coachs (liste vide = tous)
+  // un, plusieurs ou tous les coachs (liste vide = tous). D'office: les coachs du joueur (favoris, son coach, ceux
+  // chez qui il a une fiche); aucun: tous.
   const fav = me.favorites ?? { coach_ids: [], clubs: [] };
-  const [coachIds, setCoachIds] = useState(coachParam ? [+coachParam] : k0.coachIds ?? (k0.coachId ? [k0.coachId] : fav.coach_ids)); // favoris d'office
+  const mine = [...new Set([...fav.coach_ids, ...(me.coach_id ? [me.coach_id] : []), ...(me.wallets ?? []).map((w) => w.coach_id)])];
+  const [coachIds, setCoachIds] = useState(coachParam ? [+coachParam] : k0.coachIds ?? (k0.coachId ? [k0.coachId] : mine));
   const [editFav, setEditFav] = useState(false);
-  const toggleCoach = (id) => setCoachIds(coachIds.includes(id) ? coachIds.filter((x) => x !== id) : [...coachIds, id]);
+  const [sheet, setSheet] = useState(null); // « coachs », « clubs » ou « jour »
   const [places, setPlaces] = useState(k0.places ?? (k0.club ? [k0.club] : fav.clubs)); // clubs choisis (vide = tous), favoris d'office
-  const [showClubs, setShowClubs] = useState(false); // clubs repliés: « Tous les clubs ▾ »
-  const togglePlace = (c) => setPlaces(places.includes(c) ? places.filter((x) => x !== c) : [...places, c]);
-  const [day, setDay] = useState(k0.day && k0.day >= ymd(new Date()) ? k0.day : null);
+  const today = ymd(new Date());
+  const [day, setDay] = useState(k0.day && k0.day >= today ? k0.day : addDays(today, 1)); // demain par défaut
   const [period, setPeriod] = useState(k0.hour ? "" : k0.period ?? ""); // heure précise choisie: pas de période en plus
   const [hour, setHour] = useState(k0.hour ?? "");
   const [kinds, setKinds] = useState(k0.kinds ?? me.pref_kinds);
   // durées acceptées: seul et à deux 1 h par défaut, en groupe 1 h 30 (1 h, 1 h 30 ou les deux; chaque coach propose les siennes)
   const [durs, setDurs] = useState({ individuel: [60], duo: [60], groupe: [90], ...k0.durs });
+  const [showDurs, setShowDurs] = useState(false);
   const toggleDur = (k, m) => setDurs({ ...durs, [k]: durs[k].includes(m) ? (durs[k].length > 1 ? durs[k].filter((x) => x !== m) : durs[k]) : [...durs[k], m].sort() });
   const toggleKind = (k) => setKinds(kinds.includes(k) ? (kinds.length > 1 ? kinds.filter((x) => x !== k) : kinds) : ["individuel", "duo", "groupe"].filter((x) => x === k || kinds.includes(x)));
   const solo = kinds.length === 1 && kinds[0] === "individuel";
@@ -270,11 +323,22 @@ export function Book({ me, reload, go, coachParam }) {
   const [offers, setOffers] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => { api(`${B}/coaches`).then(setCoaches); api(`${B}/clubs`).then(setClubs); }, []);
+  // coach choisi d'office qui ne prend plus de réservations (absent de la liste): retiré du choix
+  useEffect(() => {
+    if (coaches.length && coachIds.some((id) => !coaches.some((c) => c.id === id))) setCoachIds(coachIds.filter((id) => coaches.some((c) => c.id === id)));
+  }, [coaches]);
   // jours où les coachs choisis sont tous absents ou complets: grisés, on ne peut pas les choisir
   const daysUrl = `${B}/days?coach_ids=` + coachIds.join(",");
   const [blocked, setBlocked] = useState(() => peek(daysUrl)?.days ?? {});
   useEffect(() => { api(daysUrl).then((r) => setBlocked(r.days)).catch(() => {}); }, [daysUrl]);
-  useEffect(() => { if (day && blocked[day]) setDay(null); }, [blocked, day]);
+
+  // jours proposés: jusqu'à la limite de réservation des coachs choisis (1 semaine à 3 mois, 2 semaines par défaut)
+  const horizon = Math.max(7, ...coaches.filter((c) => !coachIds.length || coachIds.includes(c.id)).map((c) => c.horizon_days ?? 14));
+  const last = addDays(today, horizon);
+  // jour libre suivant (ou précédent) dans la période, sinon null
+  const step = (k, dir) => { for (let x = addDays(k, dir); x >= today && x <= last; x = addDays(x, dir)) if (!blocked[x]) return x; return null; };
+  // jour choisi devenu complet / coach absent: le premier jour libre après
+  useEffect(() => { if (day && blocked[day]) setDay(step(day, 1) ?? step(day, -1)); }, [blocked, day]);
   useEffect(() => {
     if (!day) return;
     const q = new URLSearchParams({ day, kinds: kinds.join(","), individuel_min: durs.individuel.join(","), duo_min: durs.duo.join(","), groupe_min: durs.groupe.join(","), ...(coachIds.length && { coach_ids: coachIds.join(",") }), ...(places.length && { clubs: places.join("|") }), ...(period && { period }), ...(hour !== "" && { hour }) });
@@ -282,12 +346,8 @@ export function Book({ me, reload, go, coachParam }) {
     api(`${B}/offers?` + q).then(setOffers).catch(toastError);
   }, [day, kinds.join(","), JSON.stringify(durs), coachIds.join(","), places.join("|"), period, hour]);
 
-  // jours proposés: jusqu'à la limite de réservation des coachs choisis (1 semaine à 3 mois, 2 semaines par défaut)
-  const horizon = Math.max(7, ...coaches.filter((c) => !coachIds.length || coachIds.includes(c.id)).map((c) => c.horizon_days ?? 14));
-  const days = Array.from({ length: horizon + 1 }, (_, i) => new Date(Date.now() + i * 86400000));
   const openCoach = (id) => (guest ? (location.href = `/coachs/${id}`) : go(`coach/${id}`));
   const booked = (r) => { setDone(r); reload(); };
-  const coach = coachIds.length === 1 ? coaches.find((c) => c.id === coachIds[0]) : null;
 
   if (done) {
     const confirmed = done.status === "confirmee";
@@ -297,13 +357,29 @@ export function Book({ me, reload, go, coachParam }) {
         <h1>{confirmed ? t("Séance réservée !") : t("Demande envoyée")}</h1>
         <b className="cap1">{t("{day} à {time}", { day: dayLabel(done.start), time: hhmm(done.start) })}</b>
         <p className="mut">
-          {confirmed ? t("{name} vous attend.", { name: done.coach_name }) : t("{name} doit valider votre demande et confirmer le terrain.", { name: done.coach_name })}{" "}
+          {confirmed ? t("{name} vous attend.", { name: done.coach_name }) : t("{name} doit confirmer votre demande.", { name: done.coach_name })}{" "}
           {done.charged_millimes ? t("{amount} débités de vos crédits.", { amount: tnd(done.charged_millimes) }) : t("{amount} : rien n'est débité maintenant, vous payez après la séance (vos crédits ou sur place).", { amount: tnd(done.price_millimes) })}
         </p>
         <button onClick={() => go("planning")}>{t("Voir mon planning")}</button>
       </div>
     );
   }
+
+  // libellés courts des choix: prénoms des coachs, clubs, jour
+  const first = (n) => n.split(" ")[0];
+  const picked = coaches.filter((c) => coachIds.includes(c.id));
+  const coachLabel = !coachIds.length || !picked.length ? t("Tous les coachs")
+    : picked.length > 2 ? `${picked.slice(0, 2).map((c) => first(c.name)).join(", ")} +${picked.length - 2}` : picked.map((c) => (picked.length === 1 ? c.name : first(c.name))).join(", ");
+  const clubLabel = places.length ? (places.length > 1 ? `${places[0]} +${places.length - 1}` : places[0]) : t("Tous les clubs");
+  const dayName = day === today ? t("Aujourd'hui") : day === addDays(today, 1) ? t("Demain") : null;
+  const dayText = day ? (dayName ? `${dayName} · ${fmt(kd(day), { weekday: "short", day: "numeric", month: "short" })}` : fmt(kd(day), { weekday: "long", day: "numeric", month: "long" })) : t("Choisissez un jour");
+  const prev = day && step(day, -1);
+  const next = day ? step(day, 1) : step(addDays(today, -1), 1);
+  // coachs du joueur d'abord, puis les autres
+  const coachItems = [...coaches].sort((a, b) => mine.includes(b.id) - mine.includes(a.id)).map((c) => ({ id: c.id, label: c.name, star: fav.coach_ids.includes(c.id) }));
+  const when = hour !== "" ? "h" + hour : "p" + period;
+  const setWhen = (v) => (v[0] === "h" ? (setHour(v.slice(1)), setPeriod("")) : (setPeriod(v.slice(1)), setHour("")));
+  const durText = ["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => `${HOW[k]} ${durs[k].map(dur).join(" / ")}`).join(" · ");
 
   const nothing = offers && !offers.groups.length && !offers.slots_with_court.length && !offers.slots_other.length;
   const list = (items) => items.map((o) => <Offer key={(o.session_id ?? "") + o.coach.id + o.start} o={o} me={me} kinds={kinds} durs={durs} onBooked={booked} openCoach={openCoach} />);
@@ -315,85 +391,70 @@ export function Book({ me, reload, go, coachParam }) {
       <SlotGroup key={xs[0].coach.id + xs[0].club + xs[0].court} items={[...xs].sort((a, b) => (a.start < b.start ? -1 : 1))} me={me} kinds={kinds} durs={durs} onBooked={booked} openCoach={openCoach} />
     ));
   };
+  const slots = offers ? [...grouped(offers.slots_with_court), ...grouped(offers.slots_other)] : [];
+  const search = [day, kinds, coachIds, places, period, hour].join("/"); // « voir plus » replié à chaque nouvelle recherche
   return (
     <>
       <h1>{t("Réserver")}</h1>
       {!guest && <VerifyBanner me={me} />}
 
-      <h2 className="step"><span>1</span> {t("Avec qui, où ?")}</h2>
-      <a className="who-help" href="/coachs"><Icon name="users" size={15} /> {t("Vous ne savez pas avec qui ?")} <b>{t("Voir tous les coachs et leurs avis")}</b> <Icon name="chevR" size={14} /></a>
-      <div className="coach-chips" role="group" aria-label={t("Coachs")}>
-        <button className={"chip small" + (coachIds.length === 0 ? " on" : "")} aria-pressed={coachIds.length === 0} onClick={() => setCoachIds([])}>{t("Tous")}</button>
-        {coaches.map((c) => (
-          <button key={c.id} className={"chip small" + (coachIds.includes(c.id) ? " on" : "")} aria-pressed={coachIds.includes(c.id)} onClick={() => toggleCoach(c.id)}>
-            {coachIds.includes(c.id) && <Icon name="check" size={13} />} {c.name}{fav.coach_ids.includes(c.id) ? " ★" : ""}
-          </button>
-        ))}
+      <div className="card bk">
+        <button className="bk-row" aria-label={t("Coachs") + " : " + coachLabel} onClick={() => setSheet("coachs")}>
+          <Icon name="users" size={17} /><span className="bk-val">{coachLabel}</span><Icon name="chevD" size={16} />
+        </button>
+        <button className="bk-row" aria-label={t("Clubs") + " : " + clubLabel} onClick={() => setSheet("clubs")}>
+          <Icon name="pin" size={17} /><span className="bk-val">{clubLabel}</span><Icon name="chevD" size={16} />
+        </button>
+        <div className="bk-row bk-day">
+          <button className="bk-arrow" aria-label={t("Jour précédent")} disabled={!prev} onClick={() => setDay(prev)}><Icon name="chevL" size={18} /></button>
+          <button className="bk-dayl" aria-label={t("Choisir le jour") + " : " + dayText} onClick={() => setSheet("jour")}><Icon name="calendar" size={16} /> <span className="cap1">{dayText}</span></button>
+          <button className="bk-arrow" aria-label={t("Jour suivant")} disabled={!next} onClick={() => setDay(next)}><Icon name="chevR" size={18} /></button>
+        </div>
+        <label className="bk-row">
+          <Icon name="clock" size={17} />
+          {/* Une heure précise remplace la période (matin, soir…): les deux ne se combinent pas */}
+          <select className="bk-sel" aria-label={t("Heure idéale (facultatif)")} value={when} onChange={(e) => setWhen(e.target.value)}>
+            {PERIODS.map(([k, l]) => <option key={k} value={"p" + k}>{l}</option>)}
+            <optgroup label={t("Heure précise")}>
+              {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => <option key={h} value={"h" + h}>{t("Vers {h} h", { h })}</option>)}
+            </optgroup>
+          </select>
+          <Icon name="chevD" size={16} />
+        </label>
+        <div className="bk-row bk-kinds" role="group" aria-label={t("Formules acceptées (plusieurs choix possibles)")}>
+          {Object.keys(KIND).map((k) => (
+            <button key={k} className={"chip small" + (kinds.includes(k) ? " on" : "")} role="checkbox" aria-checked={kinds.includes(k)} onClick={() => toggleKind(k)}>
+              {kinds.includes(k) && <Icon name="check" size={13} />} {HOW[k]}
+            </button>
+          ))}
+        </div>
+        <button className="bk-row bk-durs" aria-expanded={showDurs} onClick={() => setShowDurs(!showDurs)}>
+          <span className="bk-val mut">{t("Durée")} : {durText}</span><Icon name="chevD" size={16} />
+        </button>
+        {showDurs && (
+          <div className="dur-choice" aria-label={t("Durée de l'entraînement")}>
+            {["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => (
+              <div key={k} className="dur-row" role="group" aria-label={t("Durée {kind}", { kind: HOW[k].toLowerCase() })}>
+                <span>{HOW[k]}</span>
+                <span className="chips">{[60, 90].map((m) => <button key={m} type="button" className={"chip small" + (durs[k].includes(m) ? " on" : "")} aria-pressed={durs[k].includes(m)} onClick={() => toggleDur(k, m)}>{dur(m)}</button>)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-      {!showClubs && <button className="link" onClick={() => setShowClubs(true)}><Icon name="pin" size={14} /> {places.length ? places.join(", ") : t("Tous les clubs")} <Icon name="chevD" size={14} /></button>}
-      {showClubs && <div className="coach-chips" role="group" aria-label={t("Clubs")}>
-        <button className={"chip small" + (places.length === 0 ? " on" : "")} aria-pressed={places.length === 0} onClick={() => setPlaces([])}>{t("Tous")}</button>
-        {clubs.map((c) => (
-          <button key={c} className={"chip small" + (places.includes(c) ? " on" : "")} aria-pressed={places.includes(c)} onClick={() => togglePlace(c)}>
-            {places.includes(c) && <Icon name="check" size={13} />} {c}{fav.clubs.includes(c) ? " ★" : ""}
-          </button>
-        ))}
-      </div>}
-      {!guest && <button className="link" onClick={() => setEditFav(true)}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? t("Modifier mes favoris") : t("Choisir mes coachs et clubs favoris")}</button>}
+
+      {sheet === "coachs" && (
+        <PickSheet title={t("Coachs")} allLabel={t("Tous les coachs")} items={coachItems} sel={coachIds} onChange={setCoachIds} onClose={() => setSheet(null)}>
+          <a className="link bk-sheet-link" href="/coachs"><Icon name="users" size={14} /> {t("Voir tous les coachs et leurs avis")}</a>
+          {!guest && <button className="link bk-sheet-link" onClick={() => { setSheet(null); setEditFav(true); }}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? t("Modifier mes favoris") : t("Choisir mes coachs et clubs favoris")}</button>}
+        </PickSheet>
+      )}
+      {sheet === "clubs" && (
+        <PickSheet title={t("Clubs")} allLabel={t("Tous les clubs")} items={clubs.map((c) => ({ id: c, label: c, star: fav.clubs.includes(c) }))} sel={places} onChange={setPlaces} onClose={() => setSheet(null)} />
+      )}
+      {sheet === "jour" && <DaySheet day={day} first={today} last={last} blocked={blocked} onPick={setDay} onClose={() => setSheet(null)} />}
       {editFav && <Favorites fav={fav} coaches={coaches} clubs={clubs} onClose={() => setEditFav(false)}
         onSaved={(f) => { setEditFav(false); setCoachIds(f.coach_ids); setPlaces(f.clubs); reload(); }} />}
-
-      <h2 className="step"><span>2</span> {t("Quel jour ?")}</h2>
-      <div className="daystrip">
-        {days.map((d) => {
-          const k = ymd(d);
-          const off = blocked[k]; // « absent » ou « complet »
-          return (
-            <button key={k} className={"daypill" + (day === k ? " on" : "") + (off ? " " + off : "")} aria-pressed={day === k} disabled={!!off}
-              aria-label={off ? t("{day} : {why}", { day: fmt(d, { weekday: "long", day: "numeric", month: "long" }), why: off === "absent" ? t("coach absent") : t("complet") }) : undefined}
-              onClick={() => setDay(k)}>
-              <span>{fmt(d, { weekday: "short" }).replace(".", "")}</span>
-              <b>{fmt(d, { day: "numeric" })}</b>
-              <small>{off === "absent" ? t("Absent") : off === "complet" ? t("Complet") : fmt(d, { month: "short" }).replace(".", "")}</small>
-            </button>
-          );
-        })}
-      </div>
-      {Object.keys(blocked).some((k) => days.some((d) => ymd(d) === k)) && (
-        <div className="day-legend">
-          {Object.values(blocked).includes("complet") && <span><i className="daykey complet" />{t("Complet : plus de créneau libre")}</span>}
-          {Object.values(blocked).includes("absent") && <span><i className="daykey absent" />{t("Coach absent")}</span>}
-        </div>
-      )}
-      <div className="chips" style={{ marginBottom: 8 }}>
-        {/* Une heure précise remplace la période (matin, soir…): les deux ne se combinent pas */}
-        {/* heure précise choisie: les périodes restent affichées mais aucune n'est sélectionnée; en choisir une retire l'heure */}
-        {PERIODS.map(([k, l]) => <button key={k} className={"chip small" + (hour === "" && period === k ? " on" : "")} aria-pressed={hour === "" && period === k} onClick={() => { setPeriod(k); setHour(""); }}>{l}</button>)}
-        <select className="hoursel" aria-label={t("Heure idéale (facultatif)")} value={hour} onChange={(e) => { setHour(e.target.value); if (e.target.value !== "") setPeriod(""); }}>
-          <option value="">{t("Heure : peu importe")}</option>
-          {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => <option key={h} value={h}>{t("Vers {h} h", { h })}</option>)}
-        </select>
-      </div>
-
-      <h2 className="step"><span>3</span> {t("Comment voulez-vous jouer ?")} <small className="mut">{t("plusieurs choix possibles")}</small></h2>
-      <div className="kindcards" role="group" aria-label={t("Formules acceptées (plusieurs choix possibles)")}>
-        {Object.entries(KIND).map(([k, v]) => (
-          <button key={k} className={"kindcard" + (kinds.includes(k) ? " on" : "")} role="checkbox" aria-checked={kinds.includes(k)} style={{ "--c": v.color }} onClick={() => toggleKind(k)}>
-            <span className="ki"><Icon name={v.icon} size={22} /></span>
-            <b>{HOW[k]}</b>
-            <small>{v.short}</small>
-            <span className={"tick" + (kinds.includes(k) ? "" : " off")}>{kinds.includes(k) && <Icon name="check" size={12} strokeWidth={3} />}</span>
-          </button>
-        ))}
-      </div>
-      <div className="dur-choice" aria-label={t("Durée de l'entraînement")}>
-        {["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => (
-          <div key={k} className="dur-row" role="group" aria-label={t("Durée {kind}", { kind: HOW[k].toLowerCase() })}>
-            <span>{HOW[k]}</span>
-            <span className="chips">{[60, 90].map((m) => <button key={m} type="button" className={"chip small" + (durs[k].includes(m) ? " on" : "")} aria-pressed={durs[k].includes(m)} onClick={() => toggleDur(k, m)}>{dur(m)}</button>)}</span>
-          </div>
-        ))}
-      </div>
 
       {!day && <div className="card empty"><Icon name="calendar" size={26} /><b>{t("Choisissez un jour")}</b></div>}
       {day && offers === null && <Loading rows={2} />}
@@ -416,31 +477,19 @@ export function Book({ me, reload, go, coachParam }) {
       {offers && !solo && (offers.requests ?? []).length > 0 && (
         <>
           <h2 className="accent-h"><Icon name="users" size={16} /> {t("Jouer avec un joueur de votre niveau")}</h2>
-          {offers.requests.map((o) => <RequestOffer key={o.booking_id} o={o} me={me} kinds={kinds} durs={durs} onBooked={booked} />)}
+          <More key={"r" + search} items={offers.requests.map((o) => <RequestOffer key={o.booking_id} o={o} me={me} kinds={kinds} durs={durs} onBooked={booked} />)} n={2} />
         </>
       )}
       {offers && !solo && offers.groups.length > 0 && (
         <>
           <h2 className="accent-h"><Icon name="users" size={16} /> {t("Rejoindre une séance")}</h2>
-          {list(offers.groups)}
+          <More key={"g" + search} items={list(offers.groups)} />
         </>
       )}
-      {offers && !solo && (offers.full ?? []).length > 0 && (
+      {slots.length > 0 && (
         <>
-          <h2 className="accent-h"><Icon name="clock" size={16} /> {t("Séances complètes")} <small className="mut">{t("liste d'attente")}</small></h2>
-          {offers.full.map((o) => <FullOffer key={o.session_id} o={o} />)}
-        </>
-      )}
-      {offers && (
-        <>
-          {offers.slots_with_court.length > 0 && <h2 className="accent-h"><Icon name="pin" size={16} /> {t("Créneaux libres")}</h2>}
-          {grouped(offers.slots_with_court)}
-          {offers.slots_other.length > 0 && (
-            <>
-              <h2>{t("Autres créneaux")} <small className="mut">{t("terrain à confirmer")}</small></h2>
-              {grouped(offers.slots_other)}
-            </>
-          )}
+          <h2 className="accent-h"><Icon name="calendar" size={16} /> {t("Créneaux libres")}</h2>
+          <More key={"s" + search} items={slots} />
         </>
       )}
       {/* ce que le joueur a déjà ce jour-là (séances, demandes, kiné…): ces heures ne lui sont pas proposées */}

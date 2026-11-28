@@ -86,6 +86,21 @@ export default {
   "Modifier": "Edit",
   "Prochain tournoi FTT": "Next FTT tournament",
   "Puis :": "Then:",
+  "Prochain match": "Next match",
+  "Inscrit au tournoi": "Registered for the tournament",
+  "Court {n}": "Court {n}",
+  "contre {names}": "against {names}",
+  "horaire pas encore publié": "schedule not published yet",
+  "Rang précédent : {n}": "Previous rank: {n}",
+  "Rang inchangé": "Rank unchanged",
+  "Masquer ce tournoi": "Hide this tournament",
+  // PlayerPlanning (FTT, bilan des matchs)
+  "Gagnés": "Won",
+  "Perdus": "Lost",
+  "{n} joués": "{n} played",
+  "{n} joué": "{n} played",
+  "Tournoi FTT": "FTT tournament",
+  "Lu sur le site de la fédération (fttlp.com) : mis à jour automatiquement.": "Read from the federation website (fttlp.com): updated automatically.",
 
   // PlayerAmericano
   "Date à préciser": "Date to be confirmed",

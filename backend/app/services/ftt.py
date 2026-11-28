@@ -33,6 +33,40 @@ def fetch(path: str, params: dict | None = None) -> str | None:
         return None
 
 
+AJAX = {**HEADERS, "X-Requested-With": "XMLHttpRequest"}  # requêtes de la page elle-même: le site répond en JSON
+
+
+def ajax(path: str) -> str | None:
+    """Réponse JSON (texte) d'une requête GET de la page (équipes d'un tableau), None si le site ne répond pas.
+    Remplacée dans les tests."""
+    import httpx
+    try:
+        r = httpx.get(BASE + path, headers=AJAX, timeout=10, follow_redirects=True)
+        r.raise_for_status()
+        return r.text
+    except Exception as e:
+        log.warning("fttlp.com injoignable (%s): %s", path, e)
+        return None
+
+
+def post(path: str, body: dict) -> str | None:
+    """Requête POST JSON au site (ordre de jeu d'un jour), None si le site ne répond pas. Remplacée dans les tests."""
+    import httpx
+    try:
+        r = httpx.post(BASE + path, json=body, headers=AJAX, timeout=10, follow_redirects=True)
+        r.raise_for_status()
+        return r.text
+    except Exception as e:
+        log.warning("fttlp.com injoignable (POST %s): %s", path, e)
+        return None
+
+
+def now() -> datetime:
+    """Heure de Tunis (remplacée dans les tests)."""
+    from .common import TUNIS
+    return datetime.now(TUNIS)
+
+
 def _text(s: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", s)).split())
 
@@ -55,6 +89,27 @@ def parse_tournaments(page: str) -> list[dict]:
         if not dates or not title:
             continue
         club = re.search(r"</svg>([^<]*)<div class=\"space22\"", card)
+        url = html.unescape(title.group(1)).strip()
+        out.append({"name": _text(title.group(2)), "club": _text(club.group(1)) if club else "",
+                    "start": _day(dates.group(1)), "end": _day(dates.group(2)), "url": url,
+                    "slug": url.rstrip("/").rsplit("/", 1)[-1]})
+    return out
+
+
+def parse_ongoing(page: str) -> list[dict]:
+    """Cartes de la section « Tournois en cours » de /tournois (même forme que parse_tournaments)."""
+    start = page.find("Tournois en cours")
+    if start < 0:
+        return []
+    end = page.find("Tournois Clôturés", start)
+    section = page[start:end if end > 0 else len(page)]
+    out = []
+    for card in section.split("event2-boxarea")[1:]:
+        dates = re.search(r"Du\s+(\d{2}/\d{2}/\d{4})\s+au\s+(\d{2}/\d{2}/\d{4})", card)
+        title = re.search(r'<a href="([^"]+/tournoi/[^"]+)"[^>]*class="head"[^>]*>(.*?)</a>', card, re.S)
+        if not dates or not title:
+            continue
+        club = re.search(r"\|\s*</span>\s*</a>\s*</li>\s*<li>\s*<a[^>]*>(.*?)</a>", re.sub(r"<svg.*?</svg>", "", card, flags=re.S), re.S)
         url = html.unescape(title.group(1)).strip()
         out.append({"name": _text(title.group(2)), "club": _text(club.group(1)) if club else "",
                     "start": _day(dates.group(1)), "end": _day(dates.group(2)), "url": url,
@@ -111,7 +166,7 @@ def tournaments(db: Session, force: bool = False) -> list[dict]:
     page = fetch("/tournois")
     items = parse_tournaments(page) if page else []
     if page and (items or "Tournois à venir" in page):
-        _save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": items})
+        _save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": items, "ongoing": parse_ongoing(page)})
         return items
     return cached["items"] if cached else []  # site indisponible ou page changée: l'ancienne liste
 
@@ -124,7 +179,7 @@ def today() -> str:
 def upcoming(db: Session, limit: int = 3) -> list[dict]:
     day = today()
     items = sorted((t for t in tournaments(db) if t["end"] >= day), key=lambda t: (t["start"], t["name"]))
-    return [{k: t[k] for k in ("name", "club", "start", "end", "url")} for t in items[:limit]]
+    return [{k: t.get(k) for k in ("name", "club", "start", "end", "url", "slug")} for t in items[:limit]]
 
 
 def normalize_licence(code: str | None) -> str | None:
@@ -134,7 +189,7 @@ def normalize_licence(code: str | None) -> str | None:
 
 def ranking(db: Session, licence: str, gender: str) -> dict | None:
     """Rang et points d'une licence dans le classement de son genre (cache de 12 h par licence)."""
-    key = f"ftt_rank_{licence}"[:60]
+    key = (f"ftt_rank_{licence}" if gender != "F" else f"ftt_rank_F_{licence}")[:60]
     cached = _load(db, key)
     if _fresh(cached, RANKING_TTL):
         return cached["item"]
@@ -223,3 +278,287 @@ def run_check() -> int:
 
 def disabled() -> bool:
     return os.getenv("FTT_DISABLED") == "1" or "PYTEST_CURRENT_TEST" in os.environ
+
+
+# --- Prochain match d'un joueur dans un tournoi en cours ou imminent ----
+
+SOON_DAYS = 3  # tournoi suivi à partir de 3 jours avant son début
+SCHEDULE_TTL = timedelta(hours=2)  # ordre de jeu relu au plus toutes les 2 h
+TEAMS_TTL = timedelta(hours=6)  # équipes inscrites et jours du tournoi: toutes les 6 h
+SCHEDULE_DAYS = 3  # ordre de jeu lu pour aujourd'hui et les 2 jours suivants (publié la veille en général)
+PLAYED_AFTER = timedelta(minutes=60)  # un match commencé depuis plus d'1 h n'est plus « le prochain »
+
+
+def pretty(name: str) -> str:
+    """« BEN SALEM Montassar » (site) -> « Montassar Ben Salem »."""
+    words = (name or "").split()
+    last = [w for w in words if w.isupper() and len(w) > 1]
+    first = [w for w in words if w not in last]
+    if not last or not first:
+        return " ".join(w[:1].upper() + w[1:] for w in words)
+    return " ".join([w[:1].upper() + w[1:] for w in first] + [w.title() for w in last])
+
+
+def _ws(name: str) -> frozenset:
+    return frozenset(_words(name))
+
+
+def parse_days(page: str) -> list[str]:
+    """Jours d'un tournoi: attributs data-date des liens .selected_date de /tournoi/<slug>/order-of-play."""
+    return sorted(set(re.findall(r'selected_date"[^>]*data-date="(\d{4}-\d{2}-\d{2})"', page)))
+
+
+def parse_categories(page: str) -> list[tuple[str, str]]:
+    """Onglets des tableaux de /tournoi/<slug>/players: (libellé, adresse de la liste des équipes), actif en premier."""
+    tabs = re.findall(r'<a class="([^"]*\bplayer\b[^"]*)"\s+data-action="([^"]*players-tableau/\d+)"[^>]*>(.*?)</a>', page, re.S)
+    out = sorted(((_text(label), url, "active" in cls.split()) for cls, url, label in tabs), key=lambda x: not x[2])
+    return [(label, url) for label, url, _ in out]
+
+
+def parse_teams(fragment: str, category: str) -> list[dict]:
+    """Équipes d'un tableau (liste #liste-joueurs): deux joueurs par ligne, nom et n° de licence (lien /player/<licence>)."""
+    body = fragment[fragment.find("<tbody"):] if "<tbody" in fragment else fragment
+    body = body[:body.find("</tbody>")] if "</tbody>" in body else body
+    out = []
+    for row in body.split("<tr")[1:]:
+        players = [{"name": pretty(_text(n)), "licence": lic.upper()} for lic, n in re.findall(r'/player/([A-Za-z0-9]+)"[^>]*>(.*?)</a>', row, re.S)]
+        if players:
+            out.append({"category": category, "players": players})
+    return out
+
+
+def parse_schedule(tirage: str, day: str) -> list[dict]:
+    """Ordre de jeu d'un jour, affichage « tableau »: une ligne par horaire (« #n | HH:MM »), une case par court
+    (équipe A, « P100 / Tour 16 », équipe B)."""
+    tirage = re.sub(r"<style.*?</style>", "", tirage, flags=re.S)
+    head = tirage[:tirage.find("<tbody")] if "<tbody" in tirage else ""
+    courts = [_text(c) for c in re.findall(r"<th[^>]*>(.*?)</th>", head, re.S)][1:]
+    body = tirage[tirage.find("<tbody"):] if "<tbody" in tirage else tirage
+    out = []
+    for row in body.split("<tr")[1:]:
+        cells = re.split(r"<td\b", row)[1:]
+        if not cells:
+            continue
+        when = re.search(r"\b(\d{1,2}):(\d{2})\b", _text(re.sub(r"<[^>]+>", " ", "<td" + cells[0])))
+        if not when:
+            continue
+        time = f"{int(when.group(1)):02d}:{when.group(2)}"
+        for i, cell in enumerate(cells[1:]):
+            blocks = re.findall(r'<div class="col-12 text-center ([^"]*)"[^>]*>(.*?)</div>', cell, re.S)
+            teams = [[_text(n) for n in re.split(r"<br\s*/?>", b) if _text(n)] for cls, b in blocks if "text-secondary" in cls]
+            label = next((_text(b) for cls, b in blocks if "text-secondary" not in cls), "")
+            if len(teams) < 2 and not label:
+                continue
+            teams += [[]] * (2 - len(teams))
+            out.append({"date": day, "time": time, "court": courts[i] if i < len(courts) else f"Court {i + 1}",
+                        "label": label, "a": teams[0], "b": teams[1]})
+    return out
+
+
+def _key(prefix: str, slug: str) -> str:
+    if len(prefix + slug) <= 60:
+        return prefix + slug
+    import hashlib
+    return prefix + hashlib.sha1(slug.encode()).hexdigest()[:24]
+
+
+def followed(db: Session) -> list[dict]:
+    """Tournois en cours ou qui commencent dans les 3 jours (sans doublon), par date de début."""
+    tournaments(db)
+    cached = _load(db, "ftt_tournaments") or {}
+    day = today()
+    soon = (datetime.fromisoformat(day) + timedelta(days=SOON_DAYS)).date().isoformat()
+    seen, out = set(), []
+    for t in (cached.get("ongoing") or []) + (cached.get("items") or []):
+        if t.get("slug") and t["slug"] not in seen and t["start"] <= soon and t["end"] >= day:
+            seen.add(t["slug"])
+            out.append(t)
+    return sorted(out, key=lambda t: (t["start"], t["name"]))
+
+
+def tournament_data(db: Session, t: dict) -> dict:
+    """Équipes inscrites (6 h) et ordre de jeu des prochains jours (2 h) d'un tournoi, gardés en base. Site muet:
+    l'ancien contenu reste, nouvel essai après le délai (jamais de lectures en rafale)."""
+    slug, key = t["slug"], _key("ftt_t_", t["slug"])
+    data = _load(db, key) or {}
+    stamp = datetime.now(timezone.utc).isoformat()
+    changed = False
+    if not _fresh({"at": data.get("teams_at")}, TEAMS_TTL):
+        page = fetch(f"/tournoi/{slug}/players")
+        if page is not None:
+            cats = parse_categories(page)
+            teams = parse_teams(page[page.find('id="liste-joueurs"'):] if 'id="liste-joueurs"' in page else "", cats[0][0] if cats else "")
+            for label, url in cats[1:]:
+                raw = ajax(url.replace(BASE, "", 1) if url.startswith(BASE) else url)
+                try:
+                    teams += parse_teams(json.loads(raw).get("players") or "", label) if raw else []
+                except (ValueError, AttributeError):
+                    continue
+            data["teams"] = teams
+        oop = fetch(f"/tournoi/{slug}/order-of-play")
+        if oop is not None:
+            data["days"] = parse_days(oop)
+        data["teams_at"], changed = stamp, True
+    if not _fresh({"at": data.get("at")}, SCHEDULE_TTL):
+        day = today()
+        last = (datetime.fromisoformat(day) + timedelta(days=SCHEDULE_DAYS - 1)).date().isoformat()
+        old = [m for m in data.get("matches") or [] if m["date"] >= day]
+        matches = []
+        for d in [d for d in data.get("days") or [] if day <= d <= last]:
+            raw = post(f"/tournoi/order-of-play-date/{slug}/{d}", {"court": "", "categorie": "", "player_licence": "", "affichage": "tableau"})
+            try:
+                res = json.loads(raw) if raw else None
+            except ValueError:
+                res = None
+            if res is None:
+                matches += [m for m in old if m["date"] == d]  # jour illisible: on garde ce qu'on avait
+            elif not res.get("error") and res.get("tirage"):
+                matches += parse_schedule(res["tirage"], d)
+        data["matches"], data["at"], changed = matches, stamp, True
+    if changed:
+        _save(db, key, data)
+    return data
+
+
+def _me_in(side: list[str], mine: set, partners: set) -> bool:
+    names = [_ws(n) for n in side]
+    if not any(n in mine for n in names):
+        return False
+    others = [n for n in names if n not in mine]
+    return not partners or not others or any(n in partners for n in others)  # partenaire connu: c'est bien son équipe
+
+
+def next_match(db: Session, licence: str | None, names: list[str]) -> dict | None:
+    """Prochain match du joueur (licence et/ou noms; le site écrit « NOM Prénom »: on compare les mots, sans accents
+    ni ordre) dans les tournois en cours ou imminents. Inscrit sans match programmé: date None."""
+    base = {_ws(n) for n in names if len(_ws(n)) >= 2}
+    if not licence and not base:
+        return None
+    cutoff = now() - PLAYED_AFTER
+    from .common import TUNIS
+    best, registered = None, None
+    for t in followed(db):
+        data = tournament_data(db, t)
+        teams = data.get("teams") or []
+        mine = [tm for tm in teams if licence and any(p["licence"] == licence for p in tm["players"])]
+        if not mine:
+            mine = [tm for tm in teams if any(_ws(p["name"]) in base for p in tm["players"])]
+        me_sets = set(base)
+        partners = set()
+        for tm in mine:
+            for p in tm["players"]:
+                if (licence and p["licence"] == licence) or _ws(p["name"]) in base:
+                    me_sets.add(_ws(p["name"]))
+                else:
+                    partners.add(_ws(p["name"]))
+        info = {"tournament": t["name"], "slug": t["slug"], "url": t["url"], "club": t.get("club", "")}
+        for m in data.get("matches") or []:
+            for mine_side, other in ((m["a"], m["b"]), (m["b"], m["a"])):
+                if not _me_in(mine_side, me_sets, partners):
+                    continue
+                start = datetime.fromisoformat(f"{m['date']}T{m['time']}").replace(tzinfo=TUNIS)
+                if start < cutoff:
+                    continue
+                if best is None or (m["date"], m["time"]) < (best["date"], best["time"]):
+                    best = {**info, "date": m["date"], "time": m["time"], "court": m["court"], "label": m["label"],
+                            "partner": next((pretty(n) for n in mine_side if _ws(n) not in me_sets), ""),
+                            "opponents": [pretty(n) for n in other]}
+        if mine and registered is None:
+            tm = mine[0]
+            registered = {**info, "date": None, "time": None, "court": None, "label": tm["category"], "opponents": [],
+                          "partner": next((p["name"] for p in tm["players"] if _ws(p["name"]) not in me_sets), "")}
+    return best or registered
+
+
+def _court_no(court: str) -> str:
+    m = re.search(r"\d+", court or "")
+    return m.group(0) if m else (court or "")
+
+
+def match_text(m: dict) -> str:
+    """« Votre prochain match : <tournoi>, samedi 29 novembre à 17h, court 2, avec X contre Y et Z »."""
+    from .common import TUNIS, quand
+    start = datetime.fromisoformat(f"{m['date']}T{m['time']}").replace(tzinfo=TUNIS)
+    txt = f"Votre prochain match : {m['tournament']}, {quand(start)}, court {_court_no(m['court'])}"
+    if m.get("partner"):
+        txt += f", avec {m['partner']}"
+    if m.get("opponents"):
+        txt += " contre " + " et ".join(m["opponents"])
+    return txt + (f" ({m['label']})" if m.get("label") else "") + "."
+
+
+def notify_match(db: Session, account: Player, m: dict | None) -> bool:
+    """Nouveau prochain match (ou nouvel horaire): le joueur est prévenu une fois (appli, téléphone, e-mail)."""
+    if not m or not m.get("date"):
+        return False
+    key = f"ftt_nm_{account.id}"
+    sig = "|".join(str(m.get(k)) for k in ("slug", "date", "time", "court"))
+    seen = _load(db, key)
+    if seen and seen.get("sig") == sig:
+        return False
+    _save(db, key, {"sig": sig})
+    from ..notify import letter
+    from .booking import notify
+    text = match_text(m)
+    notify(db, [account], f"Prochain match : {m['tournament']}"[:160],
+           lambda x: letter(x.name, text, "Bon match ! Toutes les infos du tournoi sur fttlp.com."), "ftt")
+    db.commit()
+    return True
+
+
+def identity(db: Session, acc: Player, ranking_item: dict | None = None) -> tuple[str | None, list[str]]:
+    """Licence et noms d'un compte pour le retrouver sur le site: son nom dans l'appli, et celui du classement."""
+    names = [acc.name]
+    item = ranking_item
+    if item is None and acc.ftt_licence:
+        cached = _load(db, (f"ftt_rank_{acc.ftt_licence}" if acc.gender != "F" else f"ftt_rank_F_{acc.ftt_licence}")[:60])
+        item = cached.get("item") if cached else None
+    if item and item.get("name"):
+        names.append(item["name"])
+    return acc.ftt_licence, names
+
+
+def check_matches(db: Session) -> int:
+    """Passage de la tâche de fond: prochain match de chaque compte joueur, s'il y a un tournoi en cours ou imminent.
+    Retourne le nombre de joueurs prévenus."""
+    if not followed(db):
+        return 0
+    sent = 0
+    for acc in db.scalars(select(Player).where(Player.password_hash.is_not(None), Player.account_id.is_(None))).all():
+        licence, names = identity(db, acc)
+        try:
+            sent += notify_match(db, acc, next_match(db, licence, names))
+        except Exception:
+            log.exception("Prochain match FTT: échec pour le compte %s", acc.id)
+    return sent
+
+
+def run_matches() -> int:
+    from ..db import SessionLocal
+    with SessionLocal() as db:
+        return check_matches(db)
+
+
+# --- Évolution du classement (comme un cours de bourse) ------------------
+
+def trend(db: Session, item: dict | None) -> dict | None:
+    """Rang précédent d'une licence: gardé à chaque changement de rang. change > 0 = places gagnées."""
+    if not item or not item.get("licence") or item.get("rank") is None:
+        return None
+    key = f"ftt_hist_{item['licence']}"[:60]
+    hist = _load(db, key) or {}
+    if hist.get("rank") != item["rank"]:
+        hist = {"rank": item["rank"], "prev": hist.get("rank")}
+        _save(db, key, hist)
+    prev = hist.get("prev")
+    return {"prev_rank": prev, "change": (prev - item["rank"]) if prev is not None else 0}
+
+
+# --- Coach: sa licence (il joue souvent lui aussi) ------------------------
+
+def coach_licence(db: Session, coach_id: int) -> str | None:
+    return (_load(db, f"ftt_coach_{coach_id}") or {}).get("licence")
+
+
+def set_coach_licence(db: Session, coach_id: int, licence: str | None) -> None:
+    _save(db, f"ftt_coach_{coach_id}", {"licence": licence})

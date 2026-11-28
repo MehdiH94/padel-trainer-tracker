@@ -484,18 +484,28 @@ def _play_time(db: Session, player: Player, rows: list[Player]) -> dict:
     month = datetime.now(TUNIS).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     now = datetime.now(timezone.utc)
     out = {k: {"month": 0.0, "total": 0.0, "count": 0} for k in ("entrainement", "match", "tournoi")}
-    def add(k, start, minutes):
+    for k in ("match", "tournoi"):  # matchs et tournois: joués, gagnés, perdus (ce mois-ci et au total)
+        out[k].update({"won": 0, "lost": 0, "month_count": 0, "month_won": 0, "month_lost": 0})
+
+    def add(k, start, minutes, result=""):
         out[k]["total"] += minutes / 60
         out[k]["count"] += 1
-        if aware(start) >= month:
+        this_month = aware(start) >= month
+        if this_month:
             out[k]["month"] += minutes / 60
+        if k != "entrainement":
+            out[k]["month_count"] += int(this_month)
+            for res, field in (("victoire", "won"), ("defaite", "lost")):
+                if result == res:
+                    out[k][field] += 1
+                    out[k]["month_" + field] += int(this_month)
     ids = {p.id for p in rows}
     for s in db.scalars(select(TrainingSession).join(Attendance).where(Attendance.player_id.in_(ids), TrainingSession.status == "effectuee")):
         add("entrainement", s.start, s.duration_min)
     for e in db.scalars(select(PlayerEvent).where(PlayerEvent.account_id == player.id)):
         if aware(e.start) <= now and e.kind in out:  # « autre » (kiné, physique…) n'est pas du temps de jeu
-            add(e.kind, e.start, e.duration_min)
-    return {k: {kk: round(v, 1) if kk != "count" else v for kk, v in d.items()} for k, d in out.items()}
+            add(e.kind, e.start, e.duration_min, e.result)
+    return {k: {kk: round(v, 1) if isinstance(v, float) else v for kk, v in d.items()} for k, d in out.items()}
 
 
 # --- Prise de rendez-vous tous coachs confondus ------------------------------

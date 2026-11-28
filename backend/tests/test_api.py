@@ -479,7 +479,7 @@ def test_custom_template_and_club_without_phone(client):
     nophone = client.post("/clubs", json={"name": "Sans tel"}).json()
     later = (datetime.now(timezone.utc) + timedelta(days=1, hours=3)).isoformat()  # un seul terrain à la fois: autre heure
     client.post("/sessions", json={"start": later, "club_id": nophone["id"]})
-    cb = next(c for c in client.get("/court-bookings").json() if c["club_name"] == "Sans tel")
+    cb = next(c for c in client.get("/court-bookings").json() if c["club_name"] == "Sans Tel")
     assert cb["status"] == "a_envoyer"
     assert client.post(f"/court-bookings/{cb['id']}/send").status_code == 422
 
@@ -3388,7 +3388,7 @@ def test_coach_edits_full_confirmed_session(client):
                                                          "court_booked": False, "player_ids": [a["id"], c["id"]]})
     assert out.status_code == 200, out.text
     out = out.json()
-    assert out["player_ids"] == [a["id"], c["id"]] and out["club"] == "Gammarth Padel" and out["court"] == "Central"
+    assert out["player_ids"] == [a["id"], c["id"]] and out["club"] == "Club De Gammarth" and out["court"] == "Central"
     assert datetime.fromisoformat(out["start"].replace("Z", "+00:00")) == later
     assert out["court_status"] == "en_attente"  # demande envoyée au nouveau club
     assert FakeSmsProvider.sent[n_sms][0] == "+21671999888" and len(FakeSmsProvider.sent) == n_sms + 1
@@ -3746,3 +3746,172 @@ def test_parent_who_does_not_play_and_deletions(client):
     assert pc.post("/me/account/delete", json={"password": "secret1"}).json() == {"ok": True}
     assert "Sara Kids" not in [x["name"] for x in client.get("/players").json()]
     assert TestClient(app).post("/auth/login", json={"email": "maman@x.tn", "password": "secret1"}).status_code == 401
+
+
+def test_club_names_are_standard_and_duplicates_merged(client):
+    """Noms de clubs standard (majuscule à chaque mot), même club écrit autrement réuni: « gammarth padel » tapé par un
+    coach devient « Club De Gammarth », comme chez les autres; l'administrateur réunit deux noms en renommant."""
+    from app.services import clubs
+    assert clubs.standard("gammarth padel") == "Club De Gammarth" and clubs.standard("club de Gamart") == "Club De Gammarth"
+    assert clubs.title("padel club la marsa") == "Padel Club La Marsa" and clubs.core("Padel Club La Marsa") == "marsa"
+    a = client.post("/clubs", json={"name": "gammarth padel"}).json()
+    other = register("autre@b.tn")
+    b = other.post("/clubs", json={"name": "Club de Gammarth"}).json()
+    assert a["name"] == b["name"] == "Club De Gammarth"
+    # séances, favoris: suivent un renommage; un doublon chez un même coach est réuni
+    x = other.post("/clubs", json={"name": "Lob Legends"}).json()
+    s = other.post("/sessions", json={"start": "2030-06-01T16:00:00Z", "club_id": x["id"], "court_booked": True}).json()[0]
+    assert s["club"] == "Lob Legends"
+    from app.models import Club
+    from sqlalchemy import select
+    with TestSession() as db:
+        rows = list(db.scalars(select(Club).where(Club.name == "Lob Legends")))
+        clubs.rename(db, rows, "Lob Legends Padel")
+        db.commit()
+    assert other.get("/sessions").json()[0]["club"] == "Lob Legends Padel"
+
+
+# --- FTT: prochain match d'un tournoi, évolution du classement, carte du coach --------------
+
+_FTT_TEAMS = """<table id="liste-joueurs"><thead><tr><th>Joueur 1</th></tr></thead><tbody class="t-body">
+<tr><td class="t-col tb-player"><a href="https://fttlp.com/player/BOM1111A">Mehdi  <strong>BOUHOUCH</strong></a></td>
+<td class="t-col tb-player"><a href="https://fttlp.com/player/AYB2222B">Bouaben <strong>AYMEN</strong></a></td></tr>
+<tr><td><a href="https://fttlp.com/player/HOB3333C">Bechir <strong>HOSNI</strong></a></td><td><a href="https://fttlp.com/player/ZOS4444D">Souhail <strong>ZOUARI</strong></a></td></tr>
+</tbody></table>"""
+_FTT_PLAYERS = ("""<ul class="nav nav-tabs tournoi-tabs">
+<li><a class="padding-none single__tab__link  player nav-link  active"  data-action="https://fttlp.com/tournoi/t38/players-tableau/1" href="#">P100</a></li>
+<li><a class="padding-none single__tab__link  player nav-link  "  data-action="https://fttlp.com/tournoi/t38/players-tableau/2" href="#">P50</a></li>
+</ul><div id="players" class="players_content ui">""" + _FTT_TEAMS + "</div>")
+_FTT_OOP = """<a class="selected_date" data-date="2026-11-28" data-action="x">28</a><a class="selected_date" data-date="2026-11-29" data-action="y">29</a>"""
+
+
+def _ftt_cell(a, label, b):
+    team = lambda names: '<div class="col-12 text-center text-secondary">' + " <br/> ".join(n.replace(" ", "&nbsp;", 1) for n in names) + "</div>"
+    return f'<td class="align-middle p-0"><div class="row bg bg-light m-0">{team(a)}<div class="col-12 text-center bg bg-warning bold text-dark"><b>{label}</b></div>{team(b)}</div></td>'
+
+
+def _ftt_tableau(time, court2):
+    return ('<table><thead><tr><th>#Horaire</th><th>Court 1</th><th>Court 2</th></tr></thead><tbody>'
+            f'<tr><td><b>1</b><br/><br/><b>{time}</b></td>'
+            + _ftt_cell(["KTARI Ahmed", "CHEBBI Abdelaziz"], "P500 / Tour 32", ["SAFI Mohamed selim", "DRID Ahmed"])
+            + court2 + '</tr><tr><td><b>2</b><br/><br/><b>23:00</b></td><td class="align-middle p-0"></td></tr></tbody></table>')
+
+
+def _fake_tournament(monkeypatch, schedule):
+    """Tournoi « t38 » en cours (28/11 - 06/12), pages enregistrées: équipes, jours, ordre de jeu (POST)."""
+    import json as _json
+    from app.services import ftt
+    from app.services.common import TUNIS
+    calls = _fake_ftt(monkeypatch, {"/tournoi/t38/players": _FTT_PLAYERS, "/tournoi/t38/order-of-play": _FTT_OOP,
+                                    "/licences/hommes": _fixture("ftt_licences_hommes.html")})
+    monkeypatch.setattr(ftt, "today", lambda: "2026-11-28")
+    monkeypatch.setattr(ftt, "now", lambda: datetime(2026, 11, 28, 10, 0, tzinfo=TUNIS))
+    monkeypatch.setattr(ftt, "ajax", lambda path: calls.append((path, None)) or _json.dumps({"error": False, "players": "<p>La liste des joueurs est indisponible.</p>"}))
+
+    def post(path, body):
+        calls.append((path, body))
+        day = path.rsplit("/", 1)[-1]
+        return _json.dumps({"error": False, "tirage": schedule.get(day, "<div class='alert'>Order Of Play n'est pas disponible pour cette date.</div>")})
+    monkeypatch.setattr(ftt, "post", post)
+    t38 = {"name": "38ème Etape FTT", "club": "Eleven Padel Club", "start": "2026-11-28", "end": "2026-12-06", "url": "https://fttlp.com/tournoi/t38", "slug": "t38"}
+    with TestSession() as db:
+        ftt._save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": [], "ongoing": [t38]})
+    return calls
+
+
+def test_ftt_schedule_parsers():
+    from app.services import ftt
+    ms = ftt.parse_schedule(_ftt_tableau("17:00", _ftt_cell(["AYMEN Bouaben", "BOUHOUCH Mehdi"], "P100 / Tour 16", ["HOSNI Bechir", "ZOUARI Souhail"])), "2026-11-28")
+    assert len(ms) == 2 and ms[1] == {"date": "2026-11-28", "time": "17:00", "court": "Court 2", "label": "P100 / Tour 16",
+                                      "a": ["AYMEN Bouaben", "BOUHOUCH Mehdi"], "b": ["HOSNI Bechir", "ZOUARI Souhail"]}
+    assert ftt.parse_days(_FTT_OOP) == ["2026-11-28", "2026-11-29"]
+    assert [c[0] for c in ftt.parse_categories(_FTT_PLAYERS)] == ["P100", "P50"]
+    teams = ftt.parse_teams(_FTT_TEAMS, "P100")
+    assert teams[0]["players"] == [{"name": "Mehdi Bouhouch", "licence": "BOM1111A"}, {"name": "Bouaben Aymen", "licence": "AYB2222B"}]
+    assert ftt.pretty("BEN SALEM Montassar") == "Montassar Ben Salem"
+    ongoing = ftt.parse_ongoing("""<h5>Tournois en cours</h5><div class="event2-boxarea"><ul><li><a href="#"> Du 28/11/2026 au 06/12/2026 <span> | </span></a></li>
+        <li><a href="#"> Eleven Padel Club</a></li></ul><a href="https://fttlp.com/tournoi/t38" class="head">38ème Etape FTT</a></div><h2>Tournois Clôturés</h2>""")
+    assert ongoing == [{"name": "38ème Etape FTT", "club": "Eleven Padel Club", "start": "2026-11-28", "end": "2026-12-06", "url": "https://fttlp.com/tournoi/t38", "slug": "t38"}]
+
+
+def test_ftt_next_match_found_and_notified_once(client, monkeypatch):
+    import app.notify as notify_mod
+    from app.services import ftt
+    mails = []
+    monkeypatch.setattr(notify_mod, "send_email", lambda to, subject, body: mails.append((subject, body)) or True)
+    mine = _ftt_cell(["AYMEN Bouaben", "BOUHOUCH Mehdi"], "P100 / Tour 16", ["HOSNI Bechir", "ZOUARI Souhail"])
+    schedule = {"2026-11-28": _ftt_tableau("17:00", mine)}
+    calls = _fake_tournament(monkeypatch, schedule)
+    _, pc = player_client(client, name="Mehdi Bouhouch")  # « BOUHOUCH Mehdi » sur le site
+    r = pc.get("/me/ftt").json()
+    assert r["next_match"] == {"tournament": "38ème Etape FTT", "slug": "t38", "url": "https://fttlp.com/tournoi/t38", "club": "Eleven Padel Club",
+                               "date": "2026-11-28", "time": "17:00", "court": "Court 2", "label": "P100 / Tour 16",
+                               "partner": "Bouaben Aymen", "opponents": ["Bechir Hosni", "Souhail Zouari"]}
+    body = "Votre prochain match : 38ème Etape FTT, samedi 28 novembre à 17h, court 2, avec Bouaben Aymen contre Bechir Hosni et Souhail Zouari (P100 / Tour 16)."
+    notes = [n for n in pc.get("/me/notifications").json()["items"] if n["kind"] == "ftt"]
+    assert len(notes) == 1 and body in notes[0]["body"]
+    assert len(mails) == 1 and body in mails[0][1]
+    # ordre de jeu relu au plus toutes les 2 h, une seule notification par match
+    n = len(calls)
+    pc.get("/me/ftt")
+    with TestSession() as db:
+        assert ftt.check_matches(db) == 0
+    assert len(calls) == n and len(mails) == 1
+    assert ("/tournoi/order-of-play-date/t38/2026-11-28", {"court": "", "categorie": "", "player_licence": "", "affichage": "tableau"}) in calls
+    # nouvel horaire: prévenu à nouveau (tâche de fond)
+    schedule["2026-11-28"] = _ftt_tableau("19:30", mine)
+    with TestSession() as db:
+        ftt._save(db, "ftt_t_t38", {**ftt._load(db, "ftt_t_t38"), "at": "2000-01-01T00:00:00+00:00"})
+        assert ftt.check_matches(db) == 1
+    assert len(mails) == 2 and "à 19h30" in mails[1][1]
+    # match commencé depuis plus d'1 h: plus le prochain; inscrit, sans autre match programmé
+    from app.services.common import TUNIS
+    monkeypatch.setattr(ftt, "now", lambda: datetime(2026, 11, 28, 21, 0, tzinfo=TUNIS))
+    r = pc.get("/me/ftt").json()["next_match"]
+    assert r["date"] is None and r["label"] == "P100" and r["partner"] == "Bouaben Aymen"
+
+
+def test_ftt_next_match_by_licence_registered_not_scheduled(client, monkeypatch):
+    _fake_tournament(monkeypatch, {})
+    _, pc = player_client(client, name="Autre Nom")
+    assert pc.get("/me/ftt").json()["next_match"] is None
+    r = pc.put("/me/ftt", json={"licence": "bom1111a"}).json()  # trouvé par sa licence dans les équipes inscrites
+    assert r["next_match"]["date"] is None and r["next_match"]["tournament"] == "38ème Etape FTT" and r["next_match"]["partner"] == "Bouaben Aymen"
+    assert [n for n in pc.get("/me/notifications").json()["items"] if n["kind"] == "ftt"] == []  # pas encore de match: pas de message
+
+
+def test_ftt_ranking_trend(client, monkeypatch):
+    from app.services import ftt
+    _fake_ftt(monkeypatch, {"/tournois": _fixture("ftt_tournois.html"), "/licences/hommes": _fixture("ftt_licences_hommes.html")})
+    _, pc = player_client(client)
+    r = pc.put("/me/ftt", json={"licence": "ELM1132Q"}).json()
+    assert r["trend"] == {"prev_rank": None, "change": 0}
+    with TestSession() as db:
+        assert ftt.trend(db, {"licence": "ELM1132Q", "rank": 13}) == {"prev_rank": 1, "change": -12}  # 12 places perdues
+        assert ftt.trend(db, {"licence": "ELM1132Q", "rank": 13}) == {"prev_rank": 1, "change": -12}  # gardé jusqu'au prochain changement
+        assert ftt.trend(db, {"licence": "ELM1132Q", "rank": 5}) == {"prev_rank": 13, "change": 8}
+        assert ftt.trend(db, None) is None
+
+
+def test_ftt_coach_card(client, monkeypatch):
+    _fake_ftt(monkeypatch, {"/tournois": _fixture("ftt_tournois.html"), "/licences/hommes": _fixture("ftt_licences_hommes.html")})
+    r = client.get("/coach/ftt").json()
+    assert len(r["next_tournaments"]) == 3 and r["next_tournaments"][0]["slug"] and r["licence"] is None and r["ranking"] is None
+    assert r["uid"].startswith("c")
+    assert client.put("/coach/ftt", json={"licence": "x y!"}).status_code == 422
+    r = client.put("/coach/ftt", json={"licence": "elm1132q"}).json()
+    assert r["licence"] == "ELM1132Q" and r["ranking"]["rank"] == 1 and r["trend"]["change"] == 0
+    assert client.get("/coach/ftt").json()["licence"] == "ELM1132Q"
+    assert TestClient(app).get("/coach/ftt").status_code == 401
+
+
+def test_progress_matches_won_lost(client):
+    _, pc = player_client(client)
+    past = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    for kind, result in (("match", "victoire"), ("match", "victoire"), ("match", "defaite"), ("match", ""), ("tournoi", "defaite")):
+        pc.post("/me/events", json={"kind": kind, "start": past, "duration_min": 90, "result": result})
+    play = pc.get("/me/progress").json()["play"]
+    assert (play["match"]["count"], play["match"]["won"], play["match"]["lost"]) == (4, 2, 1)
+    assert (play["match"]["month_count"], play["match"]["month_won"], play["match"]["month_lost"]) == (4, 2, 1)
+    assert (play["tournoi"]["count"], play["tournoi"]["won"], play["tournoi"]["lost"]) == (1, 0, 1)
+    assert "won" not in play["entrainement"] and play["entrainement"]["count"] == 0

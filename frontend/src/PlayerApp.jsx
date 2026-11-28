@@ -258,7 +258,12 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
   // « Quoi de neuf »: seulement ce qui est récent ou à faire
   const news = [];
   const last = progress?.last_session;
-  if (last && recent(last.start, 7)) news.push({ k: "fb", icon: "message", tone: "ok", text: <>{t("Nouveau retour de votre coach sur la séance du {day}", { day: dayLabel(last.start) })}</>, go: "progress" });
+  // retour du coach: affiché jusqu'à ce que le joueur l'ouvre une fois
+  const fbKey = last && `seen-fb:${me.profile_id}:${last.start}`;
+  let fbSeen = false;
+  try { fbSeen = !!fbKey && localStorage.getItem(fbKey) === "1"; } catch { /* stockage indisponible */ }
+  if (last && recent(last.start, 7) && !fbSeen) news.push({ k: "fb", icon: "message", tone: "ok", text: <>{t("Nouveau retour de votre coach sur la séance du {day}", { day: dayLabel(last.start) })}</>, go: "progress",
+    seen: () => { try { localStorage.setItem(fbKey, "1"); } catch { /* stockage indisponible */ } } });
   events.filter((e) => e.coach_feedback && recent(e.feedback_at, 14)).forEach((e) => news.push({ k: "m" + e.id, icon: "swords", tone: "ok", text: <><b>{e.coach_name}</b> {t(e.kind === "tournoi" ? "a commenté votre tournoi du {day}" : "a commenté votre match du {day}", { day: dayLabel(e.start) })}</>, go: "planning" }));
   events.filter((e) => e.kind !== "autre" && toDate(e.start) < new Date() && recent(e.start, 14) && !e.result && e.rating == null).forEach((e) => news.push({ k: "r" + e.id, icon: "edit", tone: "warn", text: <>{t(e.kind === "tournoi" ? "Comment s'est passé votre tournoi du {day} ? Ajoutez le résultat." : "Comment s'est passé votre match du {day} ? Ajoutez le résultat.", { day: dayLabel(e.start) })}</>, go: "planning" }));
   sessions.upcoming.filter((s) => s.status === "invitation" && s.group).forEach((s) => news.push({ k: "g" + s.booking_id, icon: "users", tone: "ok", text: <><b>{s.group.host}</b> {t("vous invite à un entraînement le {day} à {time}", { day: dayLabel(s.start), time: hhmm(s.start) })}</>, go: `groupe/${s.group.token}` }));
@@ -274,13 +279,13 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       </div>
 
       <VerifyBanner me={me} />
-      {debts.map((w) => (
-        <button key={w.coach_id} className="debt-card" onClick={() => go("credits")}>
-          <Icon name="wallet" size={20} />
-          <span><b>{t("Vous devez {amount} à {name}", { amount: tnd(w.due_millimes), name: w.coach_name })}</b><small>{t("À régler directement auprès de votre coach.")}</small></span>
-          <Icon name="chevR" size={16} />
+      {debts.length > 0 && ( /* impayés: une petite ligne, « −75 TND · Coach » */
+        <button className="debt-line" onClick={() => go("credits")} aria-label={t("Impayés")}>
+          <Icon name="wallet" size={14} />
+          {debts.map((w) => <span key={w.coach_id}><b>−{tnd(w.due_millimes)}</b> · {w.coach_name}</span>)}
+          <Icon name="chevR" size={14} />
         </button>
-      ))}
+      )}
       {!me.coach_name && (
         <div className="card" style={{ marginBottom: 10 }}>
           <b><Icon name="users" size={16} /> {t("Choisissez votre coach")}</b>
@@ -330,7 +335,7 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       {news.length > 0 && (
         <div className="news">
           {news.map((n) => (
-            <button key={n.k} className={"news-row " + n.tone} onClick={() => n.go && go(n.go)} disabled={!n.go}>
+            <button key={n.k} className={"news-row " + n.tone} onClick={() => { n.seen?.(); if (n.go) go(n.go); }} disabled={!n.go}>
               <span className="news-ico"><Icon name={n.icon} size={16} /></span>
               <span className="news-txt">{n.text}</span>
               {n.go && <Icon name="chevR" size={15} />}

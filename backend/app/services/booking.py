@@ -609,7 +609,7 @@ def same_time_session(db: Session, coach: Coach, b: Booking) -> TrainingSession 
 def _announce_accepted(db: Session, coach: Coach, b: Booking, s: TrainingSession) -> None:
     """Demande acceptée mais pas encore confirmée (terrain à réserver, ou groupe à compléter): le joueur est prévenu."""
     if b.status == "acceptee":
-        why = "Le terrain est en cours de réservation : vous recevrez un e-mail dès que la séance sera confirmée."
+        why = "Votre coach doit encore confirmer la séance : vous recevrez un e-mail dès qu'elle sera confirmée."
     elif b.status == "attente_joueurs":
         why = f"Elle sera confirmée dès que le groupe sera complet ({len(s.attendances)}/{groups.min_needed(s)} joueurs pour l'instant)."
     else:
@@ -741,7 +741,7 @@ def refresh(db: Session, s: TrainingSession) -> None:
         others = len(s.attendances) - 1
         notify(db, [db.get(Player, b.player_id) for b in newly], "Votre séance de padel est confirmée", lambda p: letter(
             p.name, f"Bonne nouvelle : {others} joueur{'s ont' if others > 1 else ' a'} rejoint votre séance de padel, "
-            f"elle est confirmée{'' if state in (None, 'confirmee') else ' (le terrain est en cours de réservation)'}.", _details(s, coach),
+            f"elle est {'confirmée' if state in (None, 'confirmee') else 'presque prête : votre coach doit encore la confirmer'}.", _details(s, coach),
             sign=coach.name))
 
 

@@ -88,8 +88,12 @@ class SelectionIn(BaseModel):
 @router.put("/clubs/selection")
 def select_clubs(body: SelectionIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     """Le coach choisit ses clubs: ceux qu'il quitte restent en base (historique, terrains) mais ne sont plus proposés."""
+    from ..services import clubs as clubs_svc
     known = {_key(c.name): c for c in db.scalars(select(Club).where(Club.removed.is_(False)))}  # nom et téléphone de référence
+    by_core = {clubs_svc.core(c.name): c.name for c in known.values()}
     wanted = {_key(n): n.strip() for n in body.names if n.strip()}
+    for c in body.new:  # club tapé à la main: celui du catalogue s'il existe déjà (autre orthographe), sinon nom standard
+        c.name = by_core.get(clubs_svc.core(c.name)) or clubs_svc.standard(c.name)
     extra = {_key(c.name): c for c in body.new if c.name.strip()}
     own = {_key(c.name): c for c in db.scalars(select(Club).where(Club.coach_id == coach.id))}
     for k, c in own.items():
@@ -107,6 +111,9 @@ def select_clubs(body: SelectionIn, coach: Coach = Depends(current_coach), db: S
 
 @router.post("/clubs", status_code=201)
 def create_club(body: ClubIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    from ..services import clubs as clubs_svc
+    by_core = {clubs_svc.core(c.name): c.name for c in db.scalars(select(Club).where(Club.removed.is_(False)))}
+    body.name = by_core.get(clubs_svc.core(body.name)) or clubs_svc.standard(body.name)  # même club: même nom partout
     c = Club(coach_id=coach.id, **body.model_dump())
     db.add(c)
     db.commit()

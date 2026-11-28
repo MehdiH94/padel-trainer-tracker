@@ -8,7 +8,7 @@ import { LOCALE, t } from "./i18n.js";
 // Morceaux communs aux écrans du joueur (accueil, planning): carte d'une séance, annulation, remplacement
 export const TZ = "Africa/Tunis";
 export const REASONS = { recharge: t("Recharge"), reservation: t("Réservation"), remboursement: t("Remboursement"), ajustement: t("Ajustement"), seance: t("Séance effectuée"), seance_annulee: t("Séance effectuée") };
-export const STATUS_TXT = { en_formation: t("Réservation en groupe : en formation"), invitation: t("Invitation à un entraînement en groupe"), en_attente: t("En attente du coach"), contre_proposition: t("Le coach propose un autre horaire"), attente_joueurs: t("En attente d'autres joueurs"), acceptee: t("Terrain à confirmer"), confirmee: t("Confirmée") };
+export const STATUS_TXT = { en_formation: t("Réservation en groupe : en formation"), invitation: t("Invitation à un entraînement en groupe"), en_attente: t("En attente du coach"), contre_proposition: t("Le coach propose un autre horaire"), attente_joueurs: t("En attente d'autres joueurs"), acceptee: t("À confirmer par le coach"), confirmee: t("Confirmée") };
 export const statusText = (s) => (s.status === "attente_joueurs" ? t("En attente d'autres joueurs ({n}/{min})", { n: s.players_count, min: s.min_needed })
   : s.status === "en_formation" && s.group ? t("Réservation en groupe : {n}/{min} joueurs", { n: s.group.count, min: s.group.min }) : STATUS_TXT[s.status] ?? t("Confirmée"));
 export const HOW = { individuel: t("Seul"), duo: t("À deux"), groupe: t("En groupe") };

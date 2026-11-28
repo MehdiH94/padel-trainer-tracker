@@ -6,6 +6,7 @@ import { confirmDialog, Modal, toast, toastError } from "./feedback.jsx";
 import { SessionTicket, fmt, TZ } from "./PlayerShared.jsx";
 import { DateSelect, KIND, note10, swipe, TimeSelect } from "./ui.jsx";
 import { isEn, LOCALE, t } from "./i18n.js";
+import { matchStart, NextMatch } from "./PlayerFtt.jsx";
 
 // Planning du joueur: ses entraînements (réservés dans l'appli, automatiques) + ses matchs amicaux et tournois.
 // Après un match: résultat, score, comment il a joué, commentaire, et le coach qui l'a coaché (qui peut y répondre).
@@ -134,11 +135,24 @@ function PastTraining({ h, open, onToggle }) {
   );
 }
 
-// Temps de jeu du mois: entraînement, matchs amicaux, tournois (pour encourager à tout noter)
+// Bilan d'un type de match: joués, gagnés (vert), perdus (rouge), ce mois-ci ou au total
+function Record({ r, month }) {
+  const n = month ? r.month_count : r.count, won = month ? r.month_won : r.won, lost = month ? r.month_lost : r.lost;
+  return (
+    <span className="ftt-record">
+      <span className="win" title={t("Gagnés")}><i />{won ?? 0}</span>
+      <span className="loss" title={t("Perdus")}><i />{lost ?? 0}</span>
+      {!month && <small className="mut">{t(n > 1 ? "{n} joués" : "{n} joué", { n: n ?? 0 })}</small>}
+    </span>
+  );
+}
+
+// Temps de jeu du mois: entraînement (heures); matchs amicaux et tournois: joués, gagnés, perdus (pour encourager à tout noter)
 export function PlayTime({ play, compact, bare }) {
   if (!play) return null;
   const items = [["entrainement", t("Entraînement"), "ball"], ["match", t("Matchs amicaux"), "swords"], ["tournoi", t("Tournois"), "trophy"]];
   const month = items.reduce((a, [k]) => a + play[k].month, 0);
+  const counted = (k) => k !== "entrainement" && play[k].won !== undefined; // ancien serveur: heures seulement
   return (
     <>
       {!bare && <div className="play-month">
@@ -146,7 +160,11 @@ export function PlayTime({ play, compact, bare }) {
         <div><b>{t("{h} de padel ce mois-ci", { h: hours(Math.round(month * 10) / 10) })}</b>{!compact && <div className="mut small-p">{t("Notez aussi vos matchs et tournois : tout votre temps de jeu compte.")}</div>}</div>
       </div>}
       <div className="playtime">
-        {items.map(([k, l, ic]) => (
+        {items.map(([k, l, ic]) => counted(k) ? (
+          <div key={k} className="kpi"><span className="ico"><Icon name={ic} size={16} /></span><div className="big">{play[k].month_count}</div><div className="mut">{l}</div>
+            <Record r={play[k]} month={compact} />
+          </div>
+        ) : (
           <div key={k} className="kpi"><span className="ico"><Icon name={ic} size={16} /></span><div className="big">{hours(play[k].month)}</div><div className="mut">{l}</div>{!compact && <small className="mut">{t("{h} au total", { h: hours(play[k].total) })}</small>}</div>
         ))}
       </div>
@@ -270,7 +288,18 @@ function Week({ items, onOpen, onAdd, absences = [] }) {
     </>
   );
 }
-const TYPES = { entrainement: t("Entraînement"), match: t("Match amical"), tournoi: t("Tournoi"), autre: t("Autre") };
+const TYPES = { entrainement: t("Entraînement"), match: t("Match amical"), tournoi: t("Tournoi"), autre: t("Autre"), ftt: t("Tournoi FTT") };
+
+// Prochain match FTT dans la liste « À venir » (lu sur fttlp.com: pas modifiable)
+function FttEventCard({ m, onOpen }) {
+  return (
+    <button className="card past plain-card" style={{ width: "100%", textAlign: "left", display: "block" }} onClick={onOpen}>
+      <div className="row"><span className="ev-kind ftt"><Icon name="trophy" size={13} /> {t("Tournoi FTT")}</span>{m.label && <span className="mut small-p">{m.label}</span>}</div>
+      <div style={{ marginTop: 4 }}><b className="cap1">{fmt(matchStart(m), { weekday: "long", day: "numeric", month: "long" })}</b> <span className="mut">· {hhmm(matchStart(m))}</span></div>
+      <div className="mut">{m.tournament}{m.court && ` · ${m.court}`}</div>
+    </button>
+  );
+}
 
 export function Planning({ me, sessions, events, progress, reload, go }) {
   const [mode, setMode] = useState("semaine"); // agenda de la semaine, ou liste
@@ -282,10 +311,15 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
   const [more, setMore] = useState(false);
   const [absences, setAbsences] = useState(() => peek("/me/coach-absences") ?? []); // absences de ses coachs
   useEffect(() => { api("/me/coach-absences").then(setAbsences).catch(() => {}); }, []);
+  const [ftt, setFtt] = useState(() => peek("/me/ftt") ?? null); // prochain match d'un tournoi FTT (fttlp.com)
+  const [fttOpen, setFttOpen] = useState(null);
+  useEffect(() => { api("/me/ftt").then(setFtt).catch(() => {}); }, []);
+  const nm = ftt?.next_match?.date ? ftt.next_match : null;
   const now = new Date();
   const upcoming = [
     ...sessions.upcoming.map((s) => ({ t: "s", start: s.start, s })),
     ...events.filter((e) => toDate(e.start) > now).map((e) => ({ t: "e", start: e.start, e })),
+    ...(nm ? [{ t: "f", start: matchStart(nm), f: nm }] : []),
   ].sort((a, b) => toDate(a.start) - toDate(b.start));
   const past = [
     ...sessions.history.filter((h) => h.session_status === "effectuee").map((h) => ({ t: "s", start: h.start, s: h })),
@@ -315,6 +349,7 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
     ...[...sessions.upcoming, ...sessions.history.filter((h) => h.session_status === "effectuee")].map((x, i) => ({
       id: "s" + (x.session_id ?? "b" + x.booking_id ?? i), type: "entrainement", start: x.start, duration_min: x.duration_min, label: x.coach_name, s: x })),
     ...events.map((e) => ({ id: "e" + e.id, type: e.kind, start: e.start, duration_min: e.duration_min, label: e.kind === "autre" ? e.title : e.title || e.place, e })),
+    ...(nm ? [{ id: "ftt", type: "ftt", start: matchStart(nm), duration_min: 90, label: nm.tournament, ftt: nm }] : []),
   ];
   return (
     <>
@@ -324,7 +359,7 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
         <button role="tab" aria-selected={mode === "semaine"} className={mode === "semaine" ? "on" : ""} onClick={() => setMode("semaine")}><Icon name="calendar" size={14} /> {t("Semaine")}</button>
         <button role="tab" aria-selected={mode === "liste"} className={mode === "liste" ? "on" : ""} onClick={() => setMode("liste")}><Icon name="list" size={14} /> {t("Liste")}{todo > 0 && <b className="navbadge inline">{todo}</b>}</button>
       </div>
-      {mode === "semaine" && <Week items={items} absences={absences} onAdd={setAdding} onOpen={(x) => (x.e ? setEdit(x.e) : setTraining(x.s))} />}
+      {mode === "semaine" && <Week items={items} absences={absences} onAdd={setAdding} onOpen={(x) => (x.ftt ? setFttOpen(x.ftt) : x.e ? setEdit(x.e) : setTraining(x.s))} />}
       {mode === "liste" && <div className="seg" style={{ marginBottom: 12 }}>
         <button className={view === "up" ? "on" : ""} onClick={() => setView("up")}>{t("À venir")}</button>
         <button className={view === "past" ? "on" : ""} onClick={() => setView("past")}>{t("Passé")}{todo > 0 && <b className="navbadge inline">{todo}</b>}</button>
@@ -334,6 +369,7 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
           {upcoming.length === 0 && <div className="card empty"><Icon name="calendar" size={30} /><b>{t("Rien de prévu")}</b><div className="mut">{t("Réservez un entraînement ou ajoutez un match.")}</div></div>}
           {upcoming.map((x, i) => x.t === "s"
             ? <SessionTicket key={"s" + (x.s.session_id ?? "b") + "-" + (x.s.booking_id ?? i)} s={x.s} reload={reload} />
+            : x.t === "f" ? <FttEventCard key="ftt" m={x.f} onOpen={() => setFttOpen(x.f)} />
             : <EventCard key={"e" + x.e.id} e={x.e} onOpen={() => setEdit(x.e)} />)}
         </>
       )}
@@ -352,6 +388,13 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
         </>
       )}
       {edit && <EventForm ev={edit} me={me} onClose={() => setEdit(null)} onSaved={saved} />}
+      {fttOpen && (
+        <Modal onClose={() => setFttOpen(null)} label={t("Tournoi FTT")}>
+          <div className="row"><b className="sheet-title">{t("Tournoi FTT")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={() => setFttOpen(null)}><Icon name="x" size={15} /></button></div>
+          <NextMatch m={fttOpen} />
+          <p className="mut small-p">{t("Lu sur le site de la fédération (fttlp.com) : mis à jour automatiquement.")}</p>
+        </Modal>
+      )}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onBook={() => book(adding)} onPick={(ev) => { setAdding(null); setEdit(ev); }} />}
       {training && (
         <Modal onClose={() => setTraining(null)} label={t("Entraînement")}>

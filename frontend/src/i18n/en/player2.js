@@ -291,4 +291,6 @@ export default {
   "Vous ajoutez vos enfants juste après : un seul compte, vous réservez et suivez tout pour eux.": "You add your children right after: one account, you book and follow everything for them.",
   "Revenir à un compte joueur": "Back to a player account",
   "Vous inscrivez vos enfants ? Compte parent": "Signing up your children? Parent account",
+  "À confirmer par le coach": "To be confirmed by the coach",
+  "Impayés": "Unpaid",
 };

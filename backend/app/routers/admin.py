@@ -12,6 +12,7 @@ from ..auth import create_token, current_coach, hash_password
 from ..constants import CATEGORIES
 from ..db import get_db
 from ..models import Attendance, Club, Coach, CourtBooking, Player, Promotion, TrainingSession
+from ..services import clubs as clubs_svc
 from ..services.common import aware
 from ..schemas import PlayerIn
 from ..errors import check_fields
@@ -240,10 +241,16 @@ def all_clubs(admin: Coach = Depends(current_admin), db: Session = Depends(get_d
     out: dict[str, dict] = {}
     coaches = {c.id: c.name for c in db.scalars(select(Coach))}
     for c in db.scalars(select(Club).where(Club.removed.is_(False)).order_by(Club.name)):
-        x = out.setdefault(_key(c.name), {"key": _key(c.name), "name": c.name.strip(), "phone": c.phone, "coaches": []})
+        x = out.setdefault(_key(c.name), {"key": _key(c.name), "name": c.name.strip(), "phone": c.phone, "coaches": [], "core": clubs_svc.core(c.name)})
         x["phone"] = x["phone"] or c.phone
         if c.active:  # coachs qui y entraînent
             x["coaches"].append(coaches.get(c.coach_id, "?"))
+    # doublons possibles: même club écrit autrement (« Gammarth Padel » et « Club De Gammarth »)
+    by_core: dict[str, list[str]] = {}
+    for x in out.values():
+        by_core.setdefault(x["core"], []).append(x["name"])
+    for x in out.values():
+        x["same_as"] = [n for n in by_core[x["core"]] if n != x["name"]]
     return sorted(out.values(), key=lambda x: x["key"])
 
 
@@ -256,10 +263,10 @@ class ClubIn(BaseModel):
 def add_club(body: ClubIn, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
     """Ajoute un club au catalogue: les coachs pourront le choisir dans Réglages › Mes clubs.
     Il est rangé chez l'administrateur, inactif (il n'apparaît pas dans ses propres clubs)."""
-    name = body.name.strip()
+    name = clubs_svc.standard(body.name)
     if not name:
         raise HTTPException(422, "Nom du club requis")
-    if db.scalar(select(Club).where(func.lower(Club.name) == name.lower(), Club.removed.is_(False))):
+    if any(clubs_svc.core(c.name) == clubs_svc.core(name) for c in db.scalars(select(Club).where(Club.removed.is_(False)))):
         raise HTTPException(409, "Ce club existe déjà")
     phone = re.sub(r"[\s.\-()]", "", body.phone)
     if phone:
@@ -399,19 +406,17 @@ def edit_club(key: str, body: ClubIn, admin: Coach = Depends(current_admin), db:
     rows = [c for c in db.scalars(select(Club).where(Club.removed.is_(False))) if _key(c.name) == _key(key)]
     if not rows:
         raise HTTPException(404, "Club introuvable")
-    name = body.name.strip()
+    name = clubs_svc.title(body.name)
     if not name:
         raise HTTPException(422, "Nom du club requis")
-    if _key(name) != _key(key) and any(_key(c.name) == _key(name) for c in db.scalars(select(Club).where(Club.removed.is_(False)))):
-        raise HTTPException(409, "Un autre club porte déjà ce nom")
     try:
         phone = normalize_tn_phone(body.phone) if body.phone.strip() else ""
     except ValueError as e:
         raise HTTPException(422, str(e))
+    # nom d'un autre club = les deux sont réunis sous ce nom (doublon), chez tous les coachs
+    existing = next((c.name for c in db.scalars(select(Club).where(Club.removed.is_(False))) if _key(c.name) == _key(name)), None)
+    clubs_svc.rename(db, rows, existing or name)
     for c in rows:
-        old = c.name
-        c.name, c.phone = name, phone
-        for s in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == c.coach_id, TrainingSession.club == old)):
-            s.club = name
+        c.phone = phone or c.phone
     db.commit()
     return {"ok": True}
