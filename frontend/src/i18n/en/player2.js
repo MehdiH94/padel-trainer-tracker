@@ -285,4 +285,10 @@ export default {
   "Supprimer mon compte et les profils de mes enfants": "Delete my account and my children's profiles",
   "Bienvenue !": "Welcome!",
   "Ajoutez le profil de votre enfant : vous réserverez et suivrez ses séances avec ce compte.": "Add your child's profile: you'll book and follow their sessions with this account.",
+  "Compte parent": "Parent account",
+  "Pour mes enfants": "For my children",
+  "Pour moi et mes enfants": "For me and my children",
+  "Vous ajoutez vos enfants juste après : un seul compte, vous réservez et suivez tout pour eux.": "You add your children right after: one account, you book and follow everything for them.",
+  "Revenir à un compte joueur": "Back to a player account",
+  "Vous inscrivez vos enfants ? Compte parent": "Signing up your children? Parent account",
 };

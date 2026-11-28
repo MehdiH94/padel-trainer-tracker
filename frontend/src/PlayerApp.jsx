@@ -9,7 +9,7 @@ import { Credits, Progression } from "./PlayerProgress.jsx";
 import { DateBlock, KindPill, statusText, TZ } from "./PlayerShared.jsx";
 import { VerifyBanner } from "./VerifyEmail.jsx";
 import { FttCard } from "./PlayerFtt.jsx";
-import { ProfileCard } from "./PlayerSetup.jsx";
+import { PARENT_KEY, ProfileCard } from "./PlayerSetup.jsx";
 import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
 import { t, LOCALE } from "./i18n.js";
@@ -375,14 +375,17 @@ export default function PlayerApp() {
   useLive(load); // la validation du coach apparaît sans se reconnecter
   if (!data) return <main><Loading hero rows={3} /></main>;
   const fam = data.me.family ?? [];
-  if (fam[0] && fam[0].plays === false && data.me.profile_id === fam[0].id) { // parent qui ne joue pas
+  let askKid = false; // compte parent tout juste créé: son premier enfant
+  try { askKid = localStorage.getItem(PARENT_KEY) === "1" && !fam.some((m) => m.kid); } catch { /* stockage indisponible */ }
+  if (askKid || (fam[0] && fam[0].plays === false && data.me.profile_id === fam[0].id)) { // parent qui ne joue pas
     const kid = fam.find((m) => m.kid);
-    if (kid) { setProfile(kid.id); location.reload(); return <main><Loading hero rows={3} /></main>; }
+    if (kid) { setProfile(fam[0].plays === false ? kid.id : null); location.reload(); return <main><Loading hero rows={3} /></main>; }
     return (
       <main id="main">
         <h1>{t("Bienvenue !")}</h1>
         <p className="mut">{t("Ajoutez le profil de votre enfant : vous réserverez et suivrez ses séances avec ce compte.")}</p>
-        <KidForm onCancel={() => { setToken(null); location.href = "/"; }} onDone={() => location.reload()} />
+        <KidForm onCancel={fam[0]?.plays === false ? () => { setToken(null); location.href = "/"; } : () => { try { localStorage.removeItem(PARENT_KEY); } catch { /* */ } location.reload(); }}
+          onDone={() => { try { localStorage.removeItem(PARENT_KEY); } catch { /* stockage indisponible */ } location.reload(); }} />
       </main>
     );
   }

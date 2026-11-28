@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, emailProblem, forgetCoach, getRole, getToken, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
-import { QuickFields, WhoFor } from "./PlayerSetup.jsx";
+import { PARENT_KEY, ParentLink, QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
 import { t } from "./i18n.js";
@@ -31,6 +31,8 @@ export default function Signup({ coachToken: fromPath }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
+  const [parent, setParent] = useState(false); // « Compte parent » (option discrète)
+  const toggleParent = () => { setParent(!parent); setF((x) => ({ ...x, plays: parent ? true : false })); };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const badEmail = emailProblem(f.email);
   async function submit(e) {
@@ -38,15 +40,16 @@ export default function Signup({ coachToken: fromPath }) {
     setBusy(true);
     setError("");
     try {
-      setSession(await api("/auth/signup", { method: "POST", body: { ...f, base: location.origin, coach_token: coachToken || null } }), true);
+      setSession(await api("/auth/signup", { method: "POST", body: { ...f, plays: parent ? f.plays : true, base: location.origin, coach_token: coachToken || null } }), true);
       forgetCoach();
+      if (parent) try { localStorage.setItem(PARENT_KEY, "1"); } catch { /* stockage indisponible */ }
       location.href = "/";
     } catch (x) {
       setError(x.message);
       setBusy(false);
     }
   }
-  if (google) return <GoogleProfile data={google} onCancel={() => setGoogle(null)} />;
+  if (google) return <GoogleProfile data={{ ...google, parent }} onCancel={() => setGoogle(null)} />;
   if (logged && fromPath) return <div className="login-wrap"><div className="login card">{error ? <div className="err" role="alert">{error}</div> : <div className="skel" style={{ height: 60 }} />}</div></div>;
   return (
     <div className="login-wrap">
@@ -58,8 +61,8 @@ export default function Signup({ coachToken: fromPath }) {
         <OrLine />
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-        <WhoFor f={f} setF={setF} />
-        {f.plays && <QuickFields f={f} setF={setF} />}
+        {parent && <WhoFor f={f} setF={setF} />}
+        {(!parent || f.plays) && <QuickFields f={f} setF={setF} />}
         <label className="field"><span className="mut">{t("Votre e-mail")}</span><input type="email" autoComplete="email" value={f.email} onChange={set("email")} required aria-invalid={!!badEmail} /></label>
         {badEmail && <div className="err" role="alert">{badEmail}</div>}
         <label className="field"><span className="mut">{t("Mot de passe (6 caractères minimum)")}</span><input type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required minLength={6} /></label>
@@ -67,6 +70,7 @@ export default function Signup({ coachToken: fromPath }) {
         {error && <div className="err" role="alert">{error}</div>}
         <button style={{ width: "100%", marginTop: 8 }} disabled={busy || !!badEmail || !!tnPhoneProblem(f.phone) || !f.accept_terms}>{t(busy ? "Création…" : "Créer mon compte")}</button>
         <a className="link center" href="/connexion" onClick={() => coachToken && setNext(`/inscription/${coachToken}`)} style={{ display: "block", marginTop: 10 }}>{t("J'ai déjà un compte")}</a>
+        <ParentLink on={parent} onToggle={toggleParent} />
         <PageLinks />
       </form>
     </div>

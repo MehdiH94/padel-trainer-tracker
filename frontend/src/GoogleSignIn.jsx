@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, forgetCoach, isIos, isStandalone, setSession, viaCoach } from "./api.js";
 import { lang, t } from "./i18n.js";
-import { QuickFields, WhoFor } from "./PlayerSetup.jsx";
+import { PARENT_KEY, QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
 
@@ -70,7 +70,7 @@ export function OrLine() {
 // Premier passage avec Google: les informations que Google ne donne pas
 export function GoogleProfile({ data, onCancel }) {
   const [f, setF] = useState({ name: data.name || "", phone: data.phone || "", gender: data.gender || "M", category: data.category || "P100-",
-    dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "", plays: true });
+    dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "", plays: !data.parent });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -81,6 +81,7 @@ export function GoogleProfile({ data, onCancel }) {
     try {
       setSession(await api("/auth/google/signup", { method: "POST", body: { ...f, signup: data.signup, coach_token: data.coach_token, base: location.origin } }), true);
       forgetCoach();
+      if (data.parent) try { localStorage.setItem(PARENT_KEY, "1"); } catch { /* stockage indisponible */ }
       location.href = "/";
     } catch (x) {
       setError(x.message);
@@ -95,8 +96,8 @@ export function GoogleProfile({ data, onCancel }) {
         <p className="mut">{t("Connecté avec Google ({email}). Plus que votre téléphone et votre niveau :", { email: data.email })}</p>
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
         <PhoneTN value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-        <WhoFor f={f} setF={setF} />
-        {f.plays && <QuickFields f={f} setF={setF} />}
+        {data.parent && <WhoFor f={f} setF={setF} />}
+        {(!data.parent || f.plays) && <QuickFields f={f} setF={setF} />}
         <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />
         {error && <div className="err" role="alert">{error}</div>}
         <button style={{ width: "100%", marginTop: 8 }} disabled={busy || !!tnPhoneProblem(f.phone) || !f.accept_terms}>{t(busy ? "Création…" : "Créer mon compte")}</button>

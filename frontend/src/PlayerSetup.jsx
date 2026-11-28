@@ -68,19 +68,26 @@ export function ProfileQuestions({ f, setF }) {
 }
 
 // Inscription rapide: Homme / Dame (pour les groupes mixtes) et niveau
-// Inscription: le compte est-il aussi pour un joueur, ou seulement pour gérer des enfants ?
+// Compte parent (option discrète de l'inscription): pour ses enfants seulement, ou pour lui et ses enfants.
+// Les enfants s'ajoutent juste après l'inscription (prénom, année de naissance, niveau).
+export const PARENT_KEY = "parent_signup"; // après l'inscription: proposer d'ajouter le premier enfant
 export function WhoFor({ f, setF }) {
   const plays = f.plays !== false;
   return (
-    <div className="field" role="group" aria-label={t("Ce compte est pour")}>
-      <span className="mut">{t("Ce compte est pour")}</span>
+    <div className="field parent-mode" role="group" aria-label={t("Compte parent")}>
+      <span className="mut"><Icon name="users" size={14} /> {t("Compte parent")}</span>
       <div className="seg mini">
-        <button type="button" className={plays ? "on" : ""} aria-pressed={plays} onClick={() => setF((x) => ({ ...x, plays: true }))}>{t("Moi, je joue")}</button>
-        <button type="button" className={!plays ? "on" : ""} aria-pressed={!plays} onClick={() => setF((x) => ({ ...x, plays: false }))}>{t("Mes enfants seulement")}</button>
+        <button type="button" className={!plays ? "on" : ""} aria-pressed={!plays} onClick={() => setF((x) => ({ ...x, plays: false }))}>{t("Pour mes enfants")}</button>
+        <button type="button" className={plays ? "on" : ""} aria-pressed={plays} onClick={() => setF((x) => ({ ...x, plays: true }))}>{t("Pour moi et mes enfants")}</button>
       </div>
-      <small className="mut">{plays ? t("Vous pourrez aussi ajouter vos enfants ensuite, avec le même compte.") : t("Vous ajoutez vos enfants juste après : vous réservez et suivez tout pour eux, avec ce seul compte.")}</small>
+      <small className="mut">{t("Vous ajoutez vos enfants juste après : un seul compte, vous réservez et suivez tout pour eux.")}</small>
     </div>
   );
+}
+
+export function ParentLink({ on, onToggle }) {
+  return <button type="button" className="link center small-p" style={{ display: "block", width: "100%", marginTop: 8 }} onClick={onToggle}>
+    {on ? t("Revenir à un compte joueur") : t("Vous inscrivez vos enfants ? Compte parent")}</button>;
 }
 
 export function QuickFields({ f, setF }) {
