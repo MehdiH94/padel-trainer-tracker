@@ -1331,3 +1331,4 @@ button.bk-row:active { transform: none; }
 .ftt-record small { flex-basis: 100%; font-weight: 500; }
 .ev-kind.ftt { background: var(--info-l); color: var(--info-txt); }
 .cal-block.p-ftt, .cal-dot.p-ftt { background: var(--info); color: var(--card); }
+.dur-note { margin: 2px 0 10px; text-align: center; }

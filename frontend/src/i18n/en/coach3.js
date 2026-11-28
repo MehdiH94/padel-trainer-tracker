@@ -317,4 +317,5 @@ export default {
   "Mois précédent": "Previous month",
   "Mois suivant": "Next month",
   "Voir {n} de plus": "Show {n} more",
+  "Seul : 1 h · À deux : 1 h ou 1 h 30 · En groupe : 1 h 30": "Solo: 1 h · Duo: 1 h or 1 h 30 · Group: 1 h 30",
 };

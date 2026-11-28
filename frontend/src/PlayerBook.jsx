@@ -52,6 +52,9 @@ function CourtTag({ court }) {
 }
 
 // Une proposition (groupe à rejoindre ou créneau à créer), avec confirmation sur place
+// Durée de chaque formule, la même pour tous (le joueur ne la choisit plus)
+const FIXED_DURS = { individuel: [60], duo: [60, 90], groupe: [90] };
+
 function Offer({ o, me, kinds, durs, onBooked, openCoach, startOpen, compact }) {
   const [open, setOpen] = useState(!!startOpen);
   const [busy, setBusy] = useState(false);
@@ -312,8 +315,7 @@ export function Book({ me, reload, go, coachParam }) {
   const [hour, setHour] = useState(k0.hour ?? "");
   const [kinds, setKinds] = useState(k0.kinds ?? me.pref_kinds);
   // durées acceptées: seul et à deux 1 h par défaut, en groupe 1 h 30 (1 h, 1 h 30 ou les deux; chaque coach propose les siennes)
-  const [durs, setDurs] = useState({ individuel: [60], duo: [60], groupe: [90], ...k0.durs });
-  const toggleDur = (k, m) => setDurs({ ...durs, [k]: durs[k].includes(m) ? (durs[k].length > 1 ? durs[k].filter((x) => x !== m) : durs[k]) : [...durs[k], m].sort() });
+  const durs = FIXED_DURS; // durées fixées, plus de choix: seul 1 h, à deux 1 h ou 1 h 30, en groupe 1 h 30
   const toggleKind = (k) => setKinds(kinds.includes(k) ? (kinds.length > 1 ? kinds.filter((x) => x !== k) : kinds) : ["individuel", "duo", "groupe"].filter((x) => x === k || kinds.includes(x)));
   const solo = kinds.length === 1 && kinds[0] === "individuel";
   useEffect(() => {
@@ -421,7 +423,7 @@ export function Book({ me, reload, go, coachParam }) {
         </label>
       </div>
 
-      {/* Formules: les cartes de couleur (seul, à deux, en groupe), puis la durée de chacune */}
+      {/* Formules: les cartes de couleur (seul, à deux, en groupe); durées fixées, rappelées dessous */}
       <div className="kindcards" role="group" aria-label={t("Formules acceptées (plusieurs choix possibles)")}>
         {Object.entries(KIND).map(([k, v]) => (
           <button key={k} className={"kindcard" + (kinds.includes(k) ? " on" : "")} role="checkbox" aria-checked={kinds.includes(k)} style={{ "--c": v.color }} onClick={() => toggleKind(k)}>
@@ -432,14 +434,7 @@ export function Book({ me, reload, go, coachParam }) {
           </button>
         ))}
       </div>
-      <div className="dur-choice" aria-label={t("Durée de l'entraînement")}>
-        {["individuel", "duo", "groupe"].filter((k) => kinds.includes(k)).map((k) => (
-          <div key={k} className="dur-row" role="group" aria-label={t("Durée {kind}", { kind: HOW[k].toLowerCase() })}>
-            <span>{HOW[k]}</span>
-            <span className="chips">{[60, 90].map((m) => <button key={m} type="button" className={"chip small" + (durs[k].includes(m) ? " on" : "")} aria-pressed={durs[k].includes(m)} onClick={() => toggleDur(k, m)}>{dur(m)}</button>)}</span>
-          </div>
-        ))}
-      </div>
+      <p className="mut small-p dur-note">{t("Seul : 1 h · À deux : 1 h ou 1 h 30 · En groupe : 1 h 30")}</p>
 
       {sheet === "coachs" && (
         <PickSheet title={t("Coachs")} allLabel={t("Tous les coachs")} items={coachItems} sel={coachIds} onChange={setCoachIds} onClose={() => setSheet(null)}>
