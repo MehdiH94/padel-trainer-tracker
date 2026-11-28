@@ -266,7 +266,7 @@ export default {
   "Garçon": "Boy",
   "Fille": "Girl",
   "Mes enfants": "My children",
-  "Un profil par enfant de moins de 16 ans, avec votre compte : vous réservez et suivez sa progression pour lui. Passez d'un profil à l'autre en haut de l'écran.": "One profile per child under 16, with your account: you book and follow their progress for them. Switch profiles at the top of the screen.",
+  "Un profil par enfant de moins de 16 ans, avec votre compte : vous réservez et suivez sa progression pour lui. Changez de profil depuis l'accueil (votre prénom, en haut du bandeau).": "One profile per child under 16, with your account: you book and follow their progress for them. Switch profiles from the home screen (your name, at the top of the banner).",
   "Ouvrir": "Open",
   "Ajouter un enfant": "Add a child",
   "Cagnotte de la famille": "Family credits",
@@ -293,4 +293,7 @@ export default {
   "Vous inscrivez vos enfants ? Compte parent": "Signing up your children? Parent account",
   "À confirmer par le coach": "To be confirmed by the coach",
   "Impayés": "Unpaid",
+  "Changer de profil": "Switch profile",
+  "Pour qui ?": "For whom?",
+  "Enfant · {name}": "Child · {name}",
 };

@@ -59,18 +59,34 @@ const NOTIF_ICON = { promo: "sparkles", place: "pin", invitation: "users", invit
 // Mon compte: notifications du téléphone, aide, suppression du compte (données effacées, historique anonyme chez les coachs)
 // Famille: passer d'un profil à l'autre (le parent, ses enfants) avec le même compte
 const switchTo = (id, headId) => { setProfile(id === headId ? null : id); location.href = "/"; };
-function ProfileBar({ me }) {
+// Sélecteur de profil: un bouton discret (avatar, prénom, ▾) qui ouvre la liste des profils de la famille.
+// Dans le bandeau de l'accueil (dark) ou, sur les autres pages, en petite ligne quand un enfant est choisi.
+function ProfileSwitch({ me, onDark }) {
+  const [open, setOpen] = useState(false);
   const head = me.family?.[0]?.id;
   const shown = (me.family ?? []).filter((m) => m.kid || m.plays); // parent qui ne joue pas: seulement ses enfants
   if (shown.length < 2) return null;
+  const cur = shown.find((m) => m.id === me.profile_id) ?? shown[0];
+  const label = (m) => (m.id === head ? t("Moi") : m.name.split(" ")[0]);
   return (
-    <div className="profile-bar" role="tablist" aria-label={t("Profil")}>
-      {shown.map((m) => (
-        <button key={m.id} role="tab" aria-selected={m.id === me.profile_id} className={"profile-chip" + (m.id === me.profile_id ? " on" : "")} onClick={() => m.id !== me.profile_id && switchTo(m.id, head)}>
-          <Avatar name={m.name} size={24} /><span>{m.id === head ? t("Moi") : m.name.split(" ")[0]}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <button className={"profile-switch" + (onDark ? " dark" : "")} onClick={() => setOpen(true)} aria-label={t("Changer de profil")}>
+        <Avatar name={cur.name} size={22} /><span>{label(cur)}</span><Icon name="chevD" size={14} />
+      </button>
+      {open && (
+        <Modal onClose={() => setOpen(false)} label={t("Changer de profil")}>
+          <b className="sheet-title">{t("Pour qui ?")}</b>
+          <div className="profile-list">
+            {shown.map((m) => (
+              <button key={m.id} className={"profile-item" + (m.id === cur.id ? " on" : "")} onClick={() => (m.id === cur.id ? setOpen(false) : switchTo(m.id, head))}>
+                <Avatar name={m.name} size={34} /><span><b>{label(m)}</b><small className="mut">{m.id === head ? m.name : t("Enfant · {name}", { name: m.name })}</small></span>
+                {m.id === cur.id && <Icon name="check" size={16} />}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -128,7 +144,7 @@ function Kids({ me }) {
   return (
     <div className="card">
       <b><Icon name="users" size={16} /> {t("Mes enfants")}</b>
-      <p className="mut small-p">{t("Un profil par enfant de moins de 16 ans, avec votre compte : vous réservez et suivez sa progression pour lui. Passez d'un profil à l'autre en haut de l'écran.")}</p>
+      <p className="mut small-p">{t("Un profil par enfant de moins de 16 ans, avec votre compte : vous réservez et suivez sa progression pour lui. Changez de profil depuis l'accueil (votre prénom, en haut du bandeau).")}</p>
       {kids.map((k) => edit?.id === k.id ? <KidForm key={k.id} kid={k} onCancel={() => setEdit(null)} onDone={() => location.reload()} /> : (
         <div key={k.id} className="row kid-row">
           <span className="row g10"><Avatar name={k.name} size={28} /><span><b>{k.name}</b><small className="mut"> · {k.birth_year}</small></span></span>
@@ -273,7 +289,7 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
   return (
     <>
       <div className="hero home-hero">
-        <div className="hero-top">{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</div>
+        <div className="hero-top row"><span>{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</span><ProfileSwitch me={me} onDark /></div>
         <div className="row"><h1>{t("Salut {name}", { name: me.name.split(" ")[0] })}</h1><CategoryBadge category={me.category} /></div>
         <NextSession s={sessions.upcoming[0]} go={go} />
       </div>
@@ -402,7 +418,7 @@ export default function PlayerApp() {
     <>
       <OfflineBar />
       <main id="main">
-        <ProfileBar me={data.me} />
+        {tab !== "home" && data.me.kid && <div className="profile-line"><ProfileSwitch me={data.me} /></div>}
         {tab === "home" && <Home {...props} />}
         {tab === "progress" && <Progression {...props} />}
         {tab === "book" && <Book {...props} key={sub ?? ""} coachParam={sub} />}
