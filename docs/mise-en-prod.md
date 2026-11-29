@@ -1,3 +1,13 @@
+## Mise en prod du 2026-11-29 : americano, coachs qui jouent
+Ce qui change pour les utilisateurs :
+- Coach connecté qui ouvre le lien d'un americano : « Passer en mode joueur et rejoindre » (même compte ; genre et niveau la première fois), retour sur l'americano pour s'inscrire (avant : bloqué, « ouvrez ce lien depuis un compte joueur »).
+- Coach qui organise : « Ajouter des joueurs » propose aussi « Autres coachs (ils jouent aussi) » (coachs ayant un profil joueur) ; inscrit, le coach-joueur est prévenu et devient l'un de ses joueurs.
+Tickets inclus : aucun (12a63b1..)
+Migrations de données : aucune
+Risques et retour arrière : faible. Nouvelle route /americanos/coach-players (coach connecté ; nom, niveau et genre des coachs qui jouent, même monde test/réel). Sauvegarde de la base et retour à 12a63b1 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (216 tests backend) ; sandbox : coach qui ouvre un lien d'americano, passage en mode joueur et retour sur l'americano vérifiés sur téléphone.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-11-28 (2) : correctif, profil joueur des coachs
 Ce qui change pour les utilisateurs :
 - Coach en mode joueur : son profil joueur n'est plus une fiche chez lui-même (il n'apparaît plus dans ses propres joueurs) ; ses americanos restent visibles en mode joueur et il s'y inscrit directement (organisateur).
