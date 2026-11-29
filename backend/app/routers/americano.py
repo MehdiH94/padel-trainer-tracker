@@ -222,7 +222,10 @@ def _apply(a: Americano, body: AmericanoIn) -> None:
 def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int], guests: list) -> None:
     for pid in dict.fromkeys(player_ids):
         p = db.get(Player, pid)
-        if not p or p.coach_id != coach.id:
+        other = db.scalar(select(Coach).where(Coach.player_id == pid, Coach.id != coach.id)) if p else None
+        if other and isolation.same_world(db, coach, p):  # un autre coach, en mode joueur: il devient l'un de ses joueurs
+            p = row_for_coach(db, p, coach)
+        elif not p or p.coach_id != coach.id:
             raise HTTPException(404, "Joueur introuvable")
         e = db.scalar(select(AmericanoEntry).where(AmericanoEntry.americano_id == a.id, AmericanoEntry.player_id == p.id))
         if e and e.status == "confirme":
@@ -242,6 +245,17 @@ def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int],
             _check_gender(db, a, gender)
             db.add(AmericanoEntry(americano_id=a.id, guest_name=name, guest_gender=gender, via="coach", status="confirme"))
             db.flush()
+
+
+@router.get("/americanos/coach-players")
+def coach_players(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Les autres coachs qui jouent aussi (mode joueur): le coach peut les inscrire à son americano."""
+    out = []
+    for c in db.scalars(select(Coach).where(Coach.player_id.is_not(None), Coach.id != coach.id).order_by(Coach.name)):
+        p = db.get(Player, c.player_id)
+        if p and p.password_hash and isolation.same_world(db, coach, p):
+            out.append({"id": p.id, "name": p.name, "category": p.category, "gender": p.gender, "coach": True})
+    return out
 
 
 @router.get("/americanos")

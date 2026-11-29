@@ -306,7 +306,11 @@ function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true,
   const [roster, setRoster] = useState(() => peek("/players") ?? null);
   const [q, setQ] = useState("");
   const [guest, setGuest] = useState("");
-  useEffect(() => { api("/players").then(setRoster).catch(() => setRoster((r) => r ?? [])); }, []);
+  const [coaches, setCoaches] = useState([]); // autres coachs qui jouent aussi (mode joueur)
+  useEffect(() => {
+    api("/players").then(setRoster).catch(() => setRoster((r) => r ?? []));
+    api("/americanos/coach-players").then(setCoaches).catch(() => {});
+  }, []);
   const on = (p) => picked.some((x) => x.id === p.id);
   const toggle = (p) => setPicked(on(p) ? picked.filter((x) => x.id !== p.id) : [...picked, p]);
   const addGuests = (raw) => {
@@ -346,6 +350,12 @@ function PlayerPicker({ picked, setPicked, guests, setGuests, fits = () => true,
           {good.map((p) => <Pick key={p.id} p={p} />)}
           {!list.length && <p className="mut small-p">{tr("Pas de joueur ici : ajoutez des invités ou partagez le lien.")}</p>}
         </div>
+      )}
+      {coaches.filter((p) => !exclude.has(p.id) && genderFits(format, p.gender) && norm(p.name).includes(norm(q))).length > 0 && (
+        <>
+          <span className="mut small-p" style={{ display: "block", marginTop: 8 }}>{tr("Autres coachs (ils jouent aussi)")}</span>
+          <div className="am-roster">{coaches.filter((p) => !exclude.has(p.id) && genderFits(format, p.gender) && norm(p.name).includes(norm(q))).map((p) => <Pick key={"c" + p.id} p={p} />)}</div>
+        </>
       )}
       {other.length > 0 && <details className="am-other"><summary className="mut small-p">{plural(other.length, "{n} autre joueur hors du niveau visé", "{n} autres joueurs hors du niveau visé")}</summary><div className="am-roster">{other.map((p) => <Pick key={p.id} p={p} />)}</div></details>}
       <label className="field" style={{ marginTop: 10 }}><span className="mut">{tr("Invité sans compte (nom seul)")}</span>

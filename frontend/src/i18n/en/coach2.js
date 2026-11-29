@@ -288,4 +288,7 @@ export default {
   "Ajouter une équipe": "Add a team",
   "Organisé par {name}. Équipes fixes : vous jouez avec le même partenaire tout le tournoi, classement par équipe.": "Organised by {name}. Fixed teams: you play with the same partner for the whole tournament, ranking by team.",
   "Format mixte : chaque équipe est un homme et une femme.": "Mixed format: every team is a man and a woman.",
+  "Autres coachs (ils jouent aussi)": "Other coaches (they play too)",
+  "Vous êtes connecté en mode coach. Pour jouer cet americano, passez en mode joueur (même compte) : vous revenez ici pour vous inscrire.": "You're logged in as a coach. To play this americano, switch to player mode (same account): you come back here to sign up.",
+  "Passer en mode joueur et rejoindre": "Switch to player mode and join",
 };

@@ -2,7 +2,8 @@
 // et la page du lien partagé par un coach (/americano/<jeton>: rejoindre directement, compte créé d'abord au besoin).
 import { useEffect, useState } from "react";
 import { Matches, Ranking } from "./Americano.jsx";
-import { api, getRole, getToken, setNext, toDate } from "./api.js";
+import { api, enterPlayerMode, getRole, getToken, setNext, toDate } from "./api.js";
+import { QuickFields } from "./PlayerSetup.jsx";
 import Icon from "./Icon.jsx";
 import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
 import { t, tErr, LOCALE } from "./i18n.js";
@@ -182,7 +183,7 @@ export function AmericanoLink({ token }) {
                 : player ? (
                   <button className="am-cta" disabled={busy} onClick={join}><Icon name="userPlus" size={18} /> {t("Rejoindre l'americano")}</button>
                 ) : logged ? (
-                  <p className="mut">{t("Vous êtes connecté avec un compte coach : ouvrez ce lien depuis un compte joueur pour vous inscrire.")}</p>
+                  <CoachJoin />
                 ) : (
                   <div className="land-cta">
                     <button className="am-cta" onClick={() => away(a.signup_path)}><Icon name="userPlus" size={18} /> {t("Créer mon compte et rejoindre")}</button>
@@ -193,6 +194,29 @@ export function AmericanoLink({ token }) {
         )}
       </div>
       <FeedbackHost />
+    </div>
+  );
+}
+
+// Coach connecté qui ouvre le lien d'un americano: il passe en mode joueur (même compte) et revient ici pour s'inscrire
+function CoachJoin() {
+  const [info, setInfo] = useState(null);
+  const [f, setF] = useState({ gender: "M", category: "P100-" });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api("/auth/player-mode").then(setInfo).catch(() => setInfo({ exists: false })); }, []);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await api("/auth/player-mode", { method: "POST", body: info?.exists ? {} : f });
+      setNext(location.pathname); // retour sur ce lien, en mode joueur
+      enterPlayerMode(r);
+    } catch (x) { toastError(x); setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <p className="small-p">{t("Vous êtes connecté en mode coach. Pour jouer cet americano, passez en mode joueur (même compte) : vous revenez ici pour vous inscrire.")}</p>
+      {info && !info.exists && <QuickFields f={f} setF={setF} />}
+      <button className="am-cta" disabled={!info || busy} onClick={go}><Icon name="user" size={18} /> {t("Passer en mode joueur et rejoindre")}</button>
     </div>
   );
 }

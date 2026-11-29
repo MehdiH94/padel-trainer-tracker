@@ -4011,3 +4011,26 @@ def test_old_coach_self_record_is_removed(client):
         db.commit()
         assert [e.player_id for e in db.scalars(select(AmericanoEntry))] == [c.player_id]
         assert remove_coach_self_rows(db) == 0
+
+
+def test_coach_invites_another_coach_playing(client):
+    """Un coach inscrit à son americano un autre coach qui joue (mode joueur): il apparaît dans la liste proposée,
+    est inscrit et prévenu dans son profil joueur, et voit l'americano dans « Quoi de neuf »."""
+    from app.models import Coach
+    from sqlalchemy import select
+    omar = register("omar@b.tn")
+    with TestSession() as db:
+        for c in db.scalars(select(Coach)):
+            c.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    op = login_as(TestClient(app), omar.post("/auth/player-mode", json={"gender": "M", "category": "P250-"}).json()["token"])
+    [cp] = client.get("/americanos/coach-players").json()
+    assert cp["coach"] is True and cp["category"] == "P250-"
+    a = client.post("/americanos", json={"name": "Avec Omar", "start": "2030-06-01T16:00:00Z", "courts": 1}).json()
+    out = client.post(f"/americanos/{a['id']}/entries", json={"player_ids": [cp["id"]]}).json()
+    assert out["count"] == 1
+    assert any(n["title"].startswith("Vous êtes inscrit à l'americano") for n in op.get("/me/notifications").json()["items"])
+    [mine] = op.get("/me/americanos").json()
+    assert mine["id"] == a["id"] and mine["my_status"] == "confirme"
+    assert client.get("/americanos/coach-players").json()[0]["id"] == cp["id"]
+    assert register("x@b.tn").post(f"/americanos/{a['id']}/entries", json={"player_ids": [cp["id"]]}).status_code == 404
