@@ -31,6 +31,8 @@ Base.metadata.create_all(engine)
 # Petites migrations pour une base déjà en service: create_all n'ajoute pas les colonnes aux tables existantes.
 NEW_COLUMNS = [
     ("players", "calendar_token", "VARCHAR(40)"), ("coaches", "calendar_token", "VARCHAR(40)"),
+    *[(t, c, d) for t in ("players", "coaches") for c, d in (("gcal_refresh", "TEXT"), ("gcal_calendar", "VARCHAR(255)"),
+                                                            ("gcal_email", "VARCHAR(255)"), ("gcal_synced_at", "DATETIME"))],
     ("bookings", "cancelled_at", "DATETIME"), ("bookings", "group_id", "INTEGER"), ("bookings", "group_token", "VARCHAR(24)"),
     ("coaches", "avoid_gaps", "BOOLEAN DEFAULT 1"), ("coaches", "price_grid", "TEXT"), ("coaches", "booking_horizon_days", "INTEGER DEFAULT 14"),
     ("players", "contact_channel", "VARCHAR(10)"), ("sessions", "plan", "TEXT"), ("players", "account_id", "INTEGER"),
@@ -196,6 +198,21 @@ async def _session_reminders():
             logging.getLogger("rappels").exception("Échec de l'envoi des rappels")
 
 
+async def _gcal_watch():
+    """Toutes les 5 minutes, les agendas Google connectés sont mis au niveau du planning (ajouts, changements, annulations)."""
+    from .services import gcal
+    await asyncio.sleep(60)
+    while True:
+        try:
+            def run():
+                with SessionLocal() as db:
+                    gcal.sync_all(db)
+            await asyncio.to_thread(run)
+        except Exception:
+            logging.getLogger("gcal").exception("Échec de la mise à jour des agendas Google")
+        await asyncio.sleep(300)
+
+
 async def _ftt_watch():
     """Fédération (fttlp.com): toutes les 6 h, prochains tournois (un nouveau tournoi = notification aux joueurs);
     toutes les 30 min, prochain match de chaque joueur pendant un tournoi en cours ou imminent (ordre de jeu relu
@@ -218,7 +235,7 @@ async def _ftt_watch():
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(_court_sender()), asyncio.create_task(_session_reminders())]
+    tasks = [asyncio.create_task(_court_sender()), asyncio.create_task(_session_reminders()), asyncio.create_task(_gcal_watch())]
     if not ftt_svc.disabled():
         tasks.append(asyncio.create_task(_ftt_watch()))
     yield

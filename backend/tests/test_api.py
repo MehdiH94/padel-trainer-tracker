@@ -4128,3 +4128,115 @@ def test_coach_player_merged_planning_and_calendar_feed(client):
     assert new != path and TestClient(app).get(path.removeprefix("/api")).status_code == 404
     coach_ics = TestClient(app).get(client.get("/calendar-link").json()["path"].removeprefix("/api")).text
     assert "Coaching · Sami" in coach_ics and "Match amical" in coach_ics
+
+
+class _FakeGoogle:
+    """Faux Google (jetons, agendas, événements) pour la connexion Google Agenda."""
+
+    def __init__(self):
+        self.calendars, self.revoked, self.granted = {}, False, "openid email https://www.googleapis.com/auth/calendar.app.created"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def _r(self, code, data=None):
+        import httpx
+        return httpx.Response(code, json=data if data is not None else {}, request=httpx.Request("GET", "https://x"))
+
+    def post(self, url, data=None):
+        if url.endswith("/revoke"):
+            return self._r(200)
+        if self.revoked:
+            import httpx
+            return httpx.Response(400, text='{"error": "invalid_grant"}', request=httpx.Request("POST", url))
+        import jwt as pyjwt
+        idt = pyjwt.encode({"email": "mehdi@gmail.com"}, "x", algorithm="HS256")
+        return self._r(200, {"access_token": "at", "expires_in": 3600, "refresh_token": "rt", "scope": self.granted, "id_token": idt})
+
+    def request(self, method, url, headers=None, json=None, params=None):
+        path = url.split("/calendar/v3")[1]
+        parts = path.strip("/").split("/")
+        if method == "POST" and path == "/calendars":
+            cid = f"cal{len(self.calendars) + 1}"
+            self.calendars[cid] = {}
+            return self._r(200, {"id": cid, **json})
+        cal = self.calendars.get(parts[1])
+        if cal is None:
+            return self._r(404)
+        if len(parts) == 2 and method == "DELETE":
+            del self.calendars[parts[1]]
+            return self._r(204)
+        if len(parts) == 3:
+            if method == "GET":
+                return self._r(200, {"items": list(cal.values())})
+            if json["id"] in cal:
+                return self._r(409)
+            cal[json["id"]] = dict(json)
+            return self._r(200, json)
+        eid = parts[3]
+        if method == "PUT":
+            cal[eid] = {"id": eid, **json}
+            return self._r(200, cal[eid])
+        if method == "DELETE":
+            cal.pop(eid, None)
+            return self._r(204)
+        return self._r(400)
+
+
+def test_google_calendar_connected_from_the_app(client, monkeypatch):
+    """Connecter Google Agenda depuis l'appli: écran Google, agenda « Padel Boost » créé et rempli (gris = à
+    confirmer), mis à jour ensuite (annulation retirée), oublié si la personne retire l'accès chez Google."""
+    from app.services import gcal
+    from app.models import Booking, Player
+    from sqlalchemy import select
+    p, pc = player_client(client)
+    assert pc.get("/me/google-calendar").json()["available"] is False
+    assert pc.post("/me/google-calendar/start").status_code == 503
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "s3cret")
+    fake = _FakeGoogle()
+    monkeypatch.setattr(gcal, "_http", lambda: fake)
+    gcal._tokens.clear()
+    s = client.post("/sessions", json={"start": "2030-06-03T09:00:00Z", "kind": "individuel", "player_ids": [p["id"]], "club": "Gamart"}).json()[0]
+    with TestSession() as db:
+        acc = db.get(Player, p["id"])
+        db.add(Booking(coach_id=acc.coach_id, player_id=acc.id, start=datetime(2030, 6, 5, 8, tzinfo=timezone.utc), duration_min=60, status="en_attente"))
+        db.commit()
+    url = pc.post("/me/google-calendar/start").json()["url"]
+    assert "calendar.app.created" in url and "access_type=offline" in url
+    from urllib.parse import parse_qs, urlparse
+    state = parse_qs(urlparse(url).query)["state"][0]
+    r = TestClient(app).get(f"/google-calendar/callback?state={state}&code=abc", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/?gcal=ok#/planning"
+    st = pc.get("/me/google-calendar").json()
+    assert st["connected"] and st["email"] == "mehdi@gmail.com" and st["synced_at"]
+    [cal] = fake.calendars.values()
+    by_title = {e["summary"]: e for e in cal.values()}
+    assert by_title["Entraînement · Coach Test"]["location"] == "Gamart" and "colorId" not in by_title["Entraînement · Coach Test"]
+    assert by_title["À confirmer · Entraînement · Coach Test"]["colorId"] == gcal.GREY
+    # la séance est annulée: retirée de Google à la mise à jour suivante
+    client.patch(f"/sessions/{s['id']}", json={"status": "annulee"})
+    with TestSession() as db:
+        assert gcal.sync_all(db) == 1
+    assert [e["summary"] for e in cal.values()] == ["À confirmer · Entraînement · Coach Test"]
+    # refus du droit d'agenda sur l'écran Google, état falsifié, annulation
+    fake.granted = "openid email"
+    assert TestClient(app).get(f"/google-calendar/callback?state={state}&code=abc", follow_redirects=False).headers["location"] == "/?gcal=droit#/planning"
+    assert TestClient(app).get("/google-calendar/callback?state=faux&code=abc", follow_redirects=False).headers["location"] == "/?gcal=erreur#/planning"
+    # accès retiré chez Google: la connexion est oubliée
+    fake.granted = gcal.SCOPE
+    assert TestClient(app).get(f"/google-calendar/callback?state={state}&code=abc", follow_redirects=False).headers["location"] == "/?gcal=ok#/planning"
+    fake.revoked = True
+    gcal._tokens.clear()
+    with TestSession() as db:
+        assert gcal.sync_all(db) == 0
+    assert pc.get("/me/google-calendar").json()["connected"] is False
+    # le coach aussi; déconnexion: agenda supprimé chez Google
+    fake.revoked = False
+    cstate = parse_qs(urlparse(client.post("/google-calendar/start").json()["url"]).query)["state"][0]
+    TestClient(app).get(f"/google-calendar/callback?state={cstate}&code=abc", follow_redirects=False)
+    n = len(fake.calendars)
+    assert client.get("/google-calendar").json()["connected"] and client.delete("/google-calendar").json()["connected"] is False
+    assert len(fake.calendars) == n - 1

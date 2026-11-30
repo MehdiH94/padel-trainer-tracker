@@ -381,7 +381,7 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
         <button role="tab" aria-selected={mode === "semaine"} className={mode === "semaine" ? "on" : ""} onClick={() => setMode("semaine")}><Icon name="calendar" size={14} /> {t("Semaine")}</button>
         <button role="tab" aria-selected={mode === "liste"} className={mode === "liste" ? "on" : ""} onClick={() => setMode("liste")}><Icon name="list" size={14} /> {t("Liste")}{todo > 0 && <b className="navbadge inline">{todo}</b>}</button>
       </div>
-      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport endpoint="/me/calendar-link" /></div>
+      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport /></div>
       {mode === "semaine" && <Week items={items} absences={absences} onAdd={setAdding} onOpen={(x) => (x.c ? setCoachItem(x.c) : x.ftt ? setFttOpen(x.ftt) : x.e ? setEdit(x.e) : setTraining(x.s))} />}
       {mode === "liste" && <div className="seg" style={{ marginBottom: 12 }}>
         <button className={view === "up" ? "on" : ""} onClick={() => setView("up")}>{t("À venir")}</button>

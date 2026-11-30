@@ -213,7 +213,7 @@ export default function Planning({ go, summary }) {
         <button role="tab" aria-selected={view === "liste"} className={view === "liste" ? "on" : ""} onClick={() => setView("liste")}><Icon name="list" size={14} /> {t("Jour par jour")}</button>
       </div>
 
-      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport endpoint="/calendar-link" /></div>
+      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport coach /></div>
 
       {/* Semaine affichée: flèches de part et d'autre, ou glisser le doigt sur le planning */}
       <div className="weekbar">
