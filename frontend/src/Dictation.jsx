@@ -44,7 +44,12 @@ export default function MicField({ value, onChange, children }) {
   if (!supported()) return <div className="mic-field">{children}</div>;
 
   // morceaux réunis: un point entre deux morceaux quand le premier n'en a pas et que le suivant commence une phrase
-  const joined = () => r.current.texts.reduce((acc, x) => (!acc ? x : /[.!?…]$/.test(acc) || !/^[A-ZÀ-Ý]/.test(x) ? `${acc} ${x}` : `${acc}. ${x}`), "");
+  // et pas de point quand la phrase continue dans le morceau suivant (il commence par une minuscule)
+  const joined = () => r.current.texts.reduce((acc, x) => {
+    if (!acc) return x;
+    if (/^[a-zà-ÿ]/.test(x)) return `${acc.replace(/\.$/, "")} ${x}`;
+    return /[.!?…]$/.test(acc) ? `${acc} ${x}` : `${acc}. ${x}`;
+  }, "");
   const show = () => onChange(addText(r.current.base, joined()));
   const send = (blob) => { // morceaux transcrits dans l'ordre, chacun avec la fin du texte déjà dicté comme contexte
     setPending((n) => n + 1);
