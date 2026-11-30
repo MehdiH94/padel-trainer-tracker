@@ -1,5 +1,8 @@
-// Dictée pour les notes du coach: enregistrement au micro du téléphone, transcrit par le service de transcription
-// partagé de l'usine (voir backend routers/voice.py), puis le texte est ajouté au champ.
+// Dictée pour les notes du coach. Le micro est un petit bouton rond dans le champ; pendant l'enregistrement, une
+// barre remplace le bas du champ (point rouge, durée, niveau de la voix, Annuler, Terminé) et le texte apparaît au
+// fur et à mesure: l'audio est découpé à chaque pause et chaque morceau est transcrit pendant que le coach continue
+// de parler (service de transcription partagé de l'usine, voir backend routers/voice.py). À la fin, il ne reste que
+// la dernière phrase à attendre.
 import { useEffect, useRef, useState } from "react";
 import { getToken } from "./api.js";
 import Icon from "./Icon.jsx";
@@ -7,59 +10,119 @@ import { toast } from "./feedback.jsx";
 import { isEn, t, tErr } from "./i18n.js";
 
 const MAX_S = 180; // 3 minutes au plus
-const supported = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof window.MediaRecorder !== "undefined";
-const pickType = () => ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((m) => window.MediaRecorder.isTypeSupported?.(m)) ?? "";
+const RATE = 16000; // ce qu'attend le moteur de transcription
+const SILENCE = 0.012; // niveau en dessous duquel on considère que le coach fait une pause
+const supported = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && !!(window.AudioContext || window.webkitAudioContext);
 
-export default function Dictation({ onText, label }) {
-  const [state, setState] = useState("idle"); // idle / rec / busy
-  const [secs, setSecs] = useState(0);
-  const rec = useRef(null);
-  const timer = useRef(null);
-  useEffect(() => () => { clearInterval(timer.current); rec.current?.stream?.getTracks().forEach((x) => x.stop()); }, []);
-  if (!supported()) return null;
+// Texte dicté ajouté au texte déjà écrit
+export const addText = (prev, text) => (!text ? prev : prev && prev.trim() ? `${prev.trimEnd()}${/[.!?]$/.test(prev.trimEnd()) ? " " : ". "}${text}` : text);
 
-  const send = async (blob, type) => {
-    setState("busy");
-    const fd = new FormData();
-    fd.append("file", blob, type.includes("mp4") ? "dictee.m4a" : type.includes("ogg") ? "dictee.ogg" : "dictee.webm");
-    fd.append("language", isEn ? "en" : "fr");
-    try {
-      const r = await fetch("/api/voice/transcribe", { method: "POST", body: fd, headers: { Authorization: `Bearer ${getToken()}` } });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(tErr(j.detail || t("La dictée n'est pas disponible pour le moment.")));
-      if (j.text) onText(j.text);
-      else toast(t("Rien n'a été compris : réessayez, plus près du téléphone."), { kind: "ko" });
-    } catch (x) {
-      toast(x.message, { kind: "ko" });
-    }
-    setState("idle");
-  };
-  const start = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = pickType();
-      const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-      const chunks = [];
-      mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      mr.onstop = () => { stream.getTracks().forEach((x) => x.stop()); clearInterval(timer.current); send(new Blob(chunks, { type: mr.mimeType || type }), mr.mimeType || type); };
-      rec.current = mr;
-      mr.start();
-      setSecs(0);
-      setState("rec");
-      timer.current = setInterval(() => setSecs((n) => { if (n + 1 >= MAX_S) mr.state === "recording" && mr.stop(); return n + 1; }), 1000);
-    } catch {
-      toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" });
-    }
-  };
-  const stop = () => rec.current?.state === "recording" && rec.current.stop();
-  const mmss = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-  return (
-    <button type="button" className={"dictate" + (state === "rec" ? " rec" : "")} disabled={state === "busy"} onClick={state === "rec" ? stop : start}
-      aria-label={state === "rec" ? t("Arrêter la dictée") : label ?? t("Dicter")}>
-      {state === "rec" ? <><Icon name="square" size={13} /> {mmss}</> : state === "busy" ? <><span className="spin" /> {t("Transcription…")}</> : <><Icon name="mic" size={14} /> {t("Dicter")}</>}
-    </button>
-  );
+function toWav(samples, from) {
+  const ratio = from / RATE, n = Math.floor(samples.length / ratio);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { // moyenne des échantillons regroupés (rééchantillonnage simple)
+    const a = Math.floor(i * ratio), b = Math.min(samples.length, Math.floor((i + 1) * ratio));
+    let s = 0; for (let j = a; j < b; j++) s += samples[j];
+    const x = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
 }
 
-// Texte dicté ajouté au texte déjà écrit (avec un espace ou un retour à la ligne)
-export const addText = (prev, text) => (prev && prev.trim() ? `${prev.trimEnd()}${prev.trimEnd().endsWith(".") ? " " : ". "}${text}` : text);
+// Le champ (input ou textarea) avec son micro. value / onChange: le texte du champ.
+export default function MicField({ value, onChange, children }) {
+  const [state, setState] = useState("idle"); // idle / rec / finishing
+  const [secs, setSecs] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [pending, setPending] = useState(0);
+  const r = useRef({});
+  useEffect(() => () => r.current.teardown?.(), []);
+  if (!supported()) return <div className="mic-field">{children}</div>;
+
+  const show = () => onChange(addText(r.current.base, r.current.texts.join(" ").trim()));
+  const send = (blob) => { // morceaux transcrits dans l'ordre, chacun avec la fin du texte déjà dicté comme contexte
+    setPending((n) => n + 1);
+    r.current.queue = r.current.queue.then(async () => {
+      const fd = new FormData();
+      fd.append("file", blob, "dictee.wav");
+      fd.append("language", isEn ? "en" : "fr");
+      fd.append("context", r.current.texts.join(" ").slice(-300));
+      try {
+        const res = await fetch("/api/voice/transcribe", { method: "POST", body: fd, headers: { Authorization: `Bearer ${getToken()}` } });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(tErr(j.detail || t("La dictée n'est pas disponible pour le moment.")));
+        if (j.text && !r.current.cancelled) { r.current.texts.push(j.text.trim()); show(); }
+      } catch (x) {
+        if (!r.current.warned) { r.current.warned = true; toast(x.message, { kind: "ko" }); }
+      } finally { setPending((n) => n - 1); }
+    });
+  };
+  const cut = (final) => {
+    const c = r.current, chunk = c.buf;
+    c.buf = []; c.chunkMs = 0; c.heard = false;
+    if (!chunk.length) return;
+    const all = new Float32Array(chunk.reduce((n, x) => n + x.length, 0));
+    let o = 0; chunk.forEach((x) => { all.set(x, o); o += x.length; });
+    if (all.length / c.rate > 0.3 && (c.voiced || !final)) send(toWav(all, c.rate));
+    c.voiced = false;
+  };
+  const start = async () => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch { toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" }); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const c = r.current = { base: value || "", texts: [], buf: [], chunkMs: 0, silentMs: 0, voiced: false, rate: ctx.sampleRate, queue: Promise.resolve(), cancelled: false, warned: false };
+    let t0 = Date.now(), lastLevel = 0;
+    proc.onaudioprocess = (e) => {
+      const d = e.inputBuffer.getChannelData(0);
+      c.buf.push(new Float32Array(d));
+      let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * d[i];
+      const rms = Math.sqrt(s / (d.length / 4)), ms = (d.length / c.rate) * 1000;
+      c.chunkMs += ms;
+      if (rms < SILENCE) c.silentMs += ms; else { c.silentMs = 0; c.voiced = true; }
+      if ((c.chunkMs > 3000 && c.silentMs > 450 && c.voiced) || c.chunkMs > 15000) cut(false); // une pause: ce morceau part
+      if (Date.now() - lastLevel > 90) { lastLevel = Date.now(); setLevel(Math.min(1, rms * 12)); }
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    c.timer = setInterval(() => { const n = Math.floor((Date.now() - t0) / 1000); setSecs(n); if (n >= MAX_S) finish(); }, 250);
+    c.teardown = () => { clearInterval(c.timer); try { proc.disconnect(); src.disconnect(); } catch { /* déjà arrêté */ } stream.getTracks().forEach((x) => x.stop()); ctx.close?.(); c.teardown = null; };
+    setSecs(0); setState("rec");
+  };
+  const finish = () => {
+    const c = r.current;
+    if (!c.teardown) return;
+    cut(true); c.teardown(); setState("finishing");
+    c.queue.then(() => setState("idle"));
+  };
+  const cancel = () => {
+    const c = r.current;
+    c.cancelled = true; c.teardown?.(); onChange(c.base); setState("idle");
+  };
+  const mmss = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const bars = [0.5, 0.8, 1, 0.7, 0.4];
+  return (
+    <div className={"mic-field" + (state !== "idle" ? " on" : "")}>
+      {children}
+      {state === "idle" && (
+        <button type="button" className="mic-btn" onClick={start} aria-label={t("Dicter")} title={t("Dicter")}><Icon name="mic" size={17} /></button>
+      )}
+      {state !== "idle" && (
+        <div className="mic-bar" role="status">
+          {state === "rec" ? <span className="mic-dot" /> : <span className="mic-spin" />}
+          <span className="mic-time">{state === "rec" ? mmss : t("Transcription…")}</span>
+          {state === "rec" && <span className="mic-level" aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ transform: `scaleY(${0.15 + level * b})` }} />)}</span>}
+          {state === "rec" && pending > 0 && <span className="mic-live">{t("en direct")}</span>}
+          <button type="button" className="mic-cancel" onClick={cancel} aria-label={t("Annuler la dictée")}><Icon name="x" size={16} /></button>
+          {state === "rec" && <button type="button" className="mic-done" onClick={finish} aria-label={t("Terminer la dictée")}><Icon name="check" size={17} /></button>}
+        </div>
+      )}
+    </div>
+  );
+}

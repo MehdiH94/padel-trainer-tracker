@@ -332,4 +332,7 @@ export default {
   "Arrêter la dictée": "Stop dictation",
   "Dicter": "Dictate",
   "Transcription…": "Transcribing…",
+  "Annuler la dictée": "Cancel dictation",
+  "Terminer la dictée": "Finish dictation",
+  "en direct": "live",
 };

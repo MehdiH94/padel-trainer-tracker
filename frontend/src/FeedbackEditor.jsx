@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Icon from "./Icon.jsx";
 import { t } from "./i18n.js";
-import Dictation, { addText } from "./Dictation.jsx";
+import MicField from "./Dictation.jsx";
 import { toast, toastError } from "./feedback.jsx";
 import { SkillSliders } from "./ui.jsx";
 
@@ -41,10 +41,10 @@ export default function FeedbackEditor({ h, playerId, name, strokes, onSaved, ra
       <div className="chips">
         {all.map((tag) => <button type="button" key={tag} className={"chip small" + (tags.includes(tag) ? " on" : "")} onClick={() => toggle(tag)}>{t(tag)}</button>)}
       </div>
-      <div className="field"><span className="field-head"><span className="mut">{t("Note du coach")}</span><Dictation onText={(x) => touch(setNote)(addText(note, x))} /></span>
-        <input aria-label={t("Note du coach")} value={note} onChange={(e) => touch(setNote)(e.target.value)} placeholder={t("Comment s'est passée la séance ?")} /></div>
-      <div className="field"><span className="field-head"><span className="mut">{t("À améliorer")}</span><Dictation onText={(x) => touch(setImp)(addText(imp, x))} /></span>
-        <input aria-label={t("À améliorer")} value={imp} onChange={(e) => touch(setImp)(e.target.value)} placeholder={t("Point à retravailler")} /></div>
+      <label className="field"><span className="mut">{t("Note du coach")}</span>
+        <MicField value={note} onChange={touch(setNote)}><textarea rows={2} className="msg" value={note} onChange={(e) => touch(setNote)(e.target.value)} placeholder={t("Comment s'est passée la séance ?")} /></MicField></label>
+      <label className="field"><span className="mut">{t("À améliorer")}</span>
+        <MicField value={imp} onChange={touch(setImp)}><textarea rows={2} className="msg" value={imp} onChange={(e) => touch(setImp)(e.target.value)} placeholder={t("Point à retravailler")} /></MicField></label>
       {rate && skills && (
         <div className="rate-box">
           <button type="button" className="row plain rate-toggle" aria-expanded={showRate} onClick={() => setShowRate(!showRate)}>

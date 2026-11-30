@@ -6,7 +6,7 @@ import Icon from "./Icon.jsx";
 import InviteLink from "./InviteLink.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
 import { t } from "./i18n.js";
-import Dictation, { addText } from "./Dictation.jsx";
+import MicField from "./Dictation.jsx";
 import { Avatar, CATEGORIES, catOption, CategoryBadge, ContactLinks, KIND, Loading, METHOD, MoneyInput, note10, RadarChart, SkillSliders, STATUS } from "./ui.jsx";
 
 
@@ -97,11 +97,12 @@ function NotesTab({ player, onSaved }) {
     .then(() => { setState("saved"); toast(t("Notes enregistrées")); onSaved?.(); }).catch(toastError);
   return (
     <div className="card">
-      <div className="row"><b><Icon name="edit" size={15} /> {t("Notes sur {name}", { name: player.name.split(" ")[0] })}</b><Dictation onText={(x) => { setTxt(addText(txt, x)); setState("dirty"); }} /></div>
-      <div className="mut small-p">{t("visibles aussi par {name}", { name: player.name.split(" ")[0] })}</div>
+      <div className="row"><b><Icon name="edit" size={15} /> {t("Notes sur {name}", { name: player.name.split(" ")[0] })}</b><span className="mut small-p">{t("visibles aussi par {name}", { name: player.name.split(" ")[0] })}</span></div>
+      <MicField value={txt} onChange={(v) => { setTxt(v); setState("dirty"); }}>
       <textarea className="msg notes-area" rows={10} value={txt} placeholder={t("Objectifs, conseils, points à travailler… (le joueur les lit dans « Ma progression »)")}
         onChange={(e) => { setTxt(e.target.value); setState("dirty"); }}
-        onBlur={(e) => state === "dirty" && !e.relatedTarget?.dataset.save && save()} />{/* le bouton enregistre lui-même: pas deux fois */}
+        onBlur={(e) => state === "dirty" && !e.relatedTarget?.closest?.(".mic-field, [data-save]") && save()} />
+      </MicField>{/* le bouton enregistre lui-même: pas deux fois */}
       <button data-save="1" style={{ width: "100%" }} className={state === "saved" ? "saved" : ""} disabled={state === "saved"} onClick={save}>
         {state === "saved" ? <><Icon name="checkCircle" size={16} /> {t("Enregistré")}</> : t("Enregistrer les notes")}
       </button>
@@ -125,8 +126,7 @@ function MatchFeedback({ m, onSaved }) {
       {(m.title || m.place) && <div className="mut">{[m.title, m.place].filter(Boolean).join(" · ")}</div>}
       {m.rating != null && <div className="small-p">{t("Sa note :")} <b>{note10(m.rating)} / 10</b></div>}
       {m.comment && <div className="small-p" style={{ whiteSpace: "pre-line" }}>« {m.comment} »</div>}
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}><Dictation onText={(x) => { setTxt(addText(txt, x)); setState("dirty"); }} /></div>
-      <textarea className="msg" rows={3} value={txt} placeholder={t("Votre retour sur ce match")} aria-label={t("Votre retour sur ce match")} onChange={(e) => { setTxt(e.target.value); setState("dirty"); }} style={{ marginTop: 8 }} />
+      <MicField value={txt} onChange={(v) => { setTxt(v); setState("dirty"); }}><textarea className="msg" rows={3} value={txt} placeholder={t("Votre retour sur ce match")} aria-label={t("Votre retour sur ce match")} onChange={(e) => { setTxt(e.target.value); setState("dirty"); }} /></MicField>
       <button style={{ width: "100%" }} className={state === "saved" ? "saved" : ""} disabled={state !== "dirty"} onClick={save}>
         {state === "saved" ? <><Icon name="checkCircle" size={16} /> {t("Retour enregistré")}</> : t("Enregistrer mon retour")}
       </button>

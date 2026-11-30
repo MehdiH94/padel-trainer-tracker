@@ -1368,9 +1368,23 @@ button.bk-row:active { transform: none; }
 .topbtns .coach-mode-btn { width: auto; padding: 0 12px; border-radius: 99px; gap: 6px; font-weight: 700; font-size: .8rem; background: var(--brand); color: #fff; }
 .coach-video.file { aspect-ratio: auto; background: #000; border-radius: 14px; overflow: hidden; }
 .coach-video.file video { display: block; width: 100%; max-height: 75dvh; background: #000; }
-/* Dictée (notes du coach) */
-.dictate { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 99px; font-size: .78rem; font-weight: 700; background: var(--soft); color: var(--brand-d); border: 0; }
-.dictate.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
-.dictate .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: dict-spin .8s linear infinite; }
-@keyframes dict-spin { to { transform: rotate(360deg); } }
-.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Dictée (notes du coach): micro rond dans le champ, barre d'enregistrement en bas du champ */
+.mic-field { position: relative; }
+.mic-field > input, .mic-field > textarea { width: 100%; padding-right: 48px; }
+.mic-field.on > input, .mic-field.on > textarea { padding-bottom: 52px; border-color: var(--red); box-shadow: 0 0 0 3px #dc26261a; }
+.mic-btn { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: var(--brand-xl); color: var(--brand-d); border: 0; box-shadow: none; }
+.mic-btn:active { transform: scale(.94); }
+.mic-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px;
+  border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.mic-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: mic-blink 1s ease-in-out infinite; flex: none; }
+@keyframes mic-blink { 50% { opacity: .25; } }
+.mic-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand); border-right-color: transparent; animation: mic-turn .8s linear infinite; flex: none; }
+@keyframes mic-turn { to { transform: rotate(360deg); } }
+.mic-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .85rem; }
+.mic-level { display: inline-flex; align-items: center; gap: 3px; height: 20px; }
+.mic-level i { width: 3px; height: 20px; border-radius: 2px; background: var(--red); transform-origin: center; transition: transform .09s linear; }
+.mic-live { font-size: .7rem; font-weight: 700; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+.mic-cancel, .mic-done { margin-left: auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 0; box-shadow: none; }
+.mic-cancel { background: var(--soft); color: var(--mut); }
+.mic-done { margin-left: 0; background: var(--brand); color: #fff; }

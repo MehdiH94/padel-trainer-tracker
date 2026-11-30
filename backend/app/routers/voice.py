@@ -35,16 +35,17 @@ def vocabulary(db: Session, coach: Coach) -> str:
 
 
 @router.post("/transcribe")
-async def transcribe(request: Request, file: UploadFile = File(...), language: str = Form("fr"),
+async def transcribe(request: Request, file: UploadFile = File(...), language: str = Form("fr"), context: str = Form(""),
                      coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
-    antibot.limit(request, f"dictee-{coach.id}", 30, 600)  # 30 dictées par 10 min au plus
+    antibot.limit(request, f"dictee-{coach.id}", 200, 600)  # morceaux de dictée: 200 par 10 min au plus
     data = await file.read(MAX_BYTES + 1)
     if not data:
         raise HTTPException(422, "Rien n'a été enregistré : réessayez.")
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Dictée trop longue : 3 minutes au plus.")
     files = {"file": (file.filename or "dictee.webm", data, file.content_type or "application/octet-stream")}
-    form = {"language": "en" if language == "en" else "fr", "vocabulary": vocabulary(db, coach)}
+    # context: fin du texte déjà dicté (dictée envoyée morceau par morceau, à chaque pause)
+    form = {"language": "en" if language == "en" else "fr", "vocabulary": vocabulary(db, coach), "context": context[-300:]}
     headers = {"X-Token": os.getenv("WHISPER_TOKEN", "")} if os.getenv("WHISPER_TOKEN") else {}
     try:
         async with httpx.AsyncClient(timeout=180) as client:
