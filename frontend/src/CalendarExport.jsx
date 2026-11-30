@@ -12,7 +12,11 @@ export default function CalendarExport({ endpoint }) {
   const show = () => { setOpen(true); api(endpoint).then((r) => setPath(r.path)).catch(toastError); };
   const url = path ? `${location.origin}${path}` : "";
   const webcal = url.replace(/^https?:/, "webcal:");
-  const google = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
+  const google = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}`;
+  const addByUrl = "https://calendar.google.com/calendar/u/0/r/settings/addbyurl";
+  // Google ne sait s'abonner à un agenda par lien que sur ordinateur (ni l'appli, ni le site sur téléphone)
+  const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const ios = /iPhone|iPad/i.test(navigator.userAgent);
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast(t("Lien copié")); } catch { toast(t("Copiez le lien affiché")); }
   };
@@ -29,10 +33,25 @@ export default function CalendarExport({ endpoint }) {
           <p className="mut small-p">{t("Votre planning apparaît dans votre agenda et se met à jour tout seul (Google le relit toutes les quelques heures). Les séances pas encore confirmées y sont marquées « À confirmer ».")}</p>
           {!path ? <div className="skel" style={{ height: 90 }} /> : (
             <div className="actions" style={{ flexDirection: "column" }}>
-              <a className="btnlink" href={google} target="_blank" rel="noreferrer"><Icon name="calendar" size={16} /> {t("Ajouter à Google Agenda")}</a>
-              <a className="btnlink" href={webcal}><Icon name="calendar" size={16} /> {t("iPhone, Mac ou Outlook")}</a>
+              {phone ? (
+                <>
+                  <b>{t("Google Agenda")}</b>
+                  <ol className="small-p steps">
+                    <li>{t("Copiez le lien ci-dessous (envoyez-le-vous par WhatsApp ou e-mail).")}</li>
+                    <li>{t("Sur un ordinateur, ouvrez Google Agenda › « Autres agendas » › + › « À partir de l'URL », collez le lien et validez.")}</li>
+                    <li>{t("Sur le téléphone, dans l'appli Google Agenda : Paramètres › « Padel Boost » › activez « Synchroniser ».")}</li>
+                  </ol>
+                  <p className="mut small-p">{t("L'appli Google Agenda ne sait pas ajouter un agenda par lien : cette étape se fait une seule fois, sur ordinateur.")}</p>
+                </>
+              ) : (
+                <>
+                  <a className="btnlink" href={google} target="_blank" rel="noreferrer"><Icon name="calendar" size={16} /> {t("Ajouter à Google Agenda")}</a>
+                  <p className="mut small-p">{t("Si Google n'affiche pas « Ajouter l'agenda » : copiez le lien, puis « Autres agendas » › + › « À partir de l'URL ».")} <a href={addByUrl} target="_blank" rel="noreferrer">{t("Ouvrir")}</a></p>
+                </>
+              )}
               <div className="linkbox"><input readOnly value={url} aria-label={t("Lien de l'agenda")} onFocus={(e) => e.target.select()} /><button className="small" onClick={copy}><Icon name="copy" size={15} /> {t("Copier")}</button></div>
-              <p className="mut small-p">{t("Ce lien est personnel : ne le partagez pas. Sur ordinateur, Google Agenda peut aussi l'ajouter avec « Autres agendas › À partir de l'URL ».")}</p>
+              {(!phone || ios) && <a className="btnlink" href={webcal}><Icon name="calendar" size={16} /> {t(ios ? "Ajouter au Calendrier de l'iPhone" : "Apple Calendrier ou Outlook")}</a>}
+              <p className="mut small-p">{t("Ce lien est personnel : ne le partagez pas.")}</p>
               <button className="link small-p" onClick={reset}>{t("Changer le lien")}</button>
             </div>
           )}
