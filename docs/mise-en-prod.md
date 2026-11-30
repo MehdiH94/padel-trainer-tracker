@@ -1,9 +1,10 @@
-## Mise en prod du 2026-11-30 : vidéo de présentation de Hatem Zarrouk
+## Mise en prod du 2026-11-30 : vidéo et photo de Hatem Zarrouk
 Ce qui change pour les utilisateurs :
 - Page de Hatem Zarrouk (/coachs/<id>) : sa vidéo de présentation (24 s, verticale), hébergée sur le site, dans un lecteur dans la page.
+- Photo de profil de Hatem Zarrouk : image de sa vidéo (bouche fermée, face caméra), recadrée en carré 512 px, à la place de ses initiales (page coach, liste des coachs, accueil).
 - Coachs : le champ « vidéo de présentation » accepte aussi une vidéo hébergée sur le site (/videos/<nom>.mp4), en plus de YouTube, Instagram, etc.
 Tickets inclus : aucun (e3e103e..)
-Migrations de données : une fois au démarrage (réglage interne video_hatem_v1) : le coach nommé Hatem Zarrouk reçoit /videos/hatem-zarrouk.mp4 comme vidéo, seulement s'il n'en avait pas déjà une.
+Migrations de données : une fois au démarrage (réglage interne video_hatem_v1) : le coach nommé Hatem Zarrouk reçoit /videos/hatem-zarrouk.mp4 comme vidéo, seulement s'il n'en avait pas déjà une ; de même (photo_hatem_v1) sa photo, seulement s'il n'en avait pas.
 Risques et retour arrière : faible. Fichier vidéo de 5,3 Mo (compressé depuis l'original du Drive, 720p, lecture par morceaux vérifiée). Sauvegarde de la base et retour à e3e103e gérés par le déployeur. Réglages de prod inchangés.
 Vérifications : usine tester OK (217 tests backend) ; sandbox : lecteur affiché et vidéo lue sur la page d'un coach (téléphone).
 Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
