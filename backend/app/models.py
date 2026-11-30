@@ -17,6 +17,7 @@ class Coach(Base):
     link_slug: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # lien lisible: /inscription/<nom-du-coach>
     # Mode joueur: le profil joueur du coach (même compte), pour réserver chez d'autres coachs et jouer les americanos
     player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id", use_alter=True), nullable=True)
+    calendar_token: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)  # flux iCal (Google Agenda…)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
@@ -78,6 +79,7 @@ class Player(Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # None = pas de compte
     invite_token: Mapped[str | None] = mapped_column(String(40), nullable=True, unique=True)
+    calendar_token: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)  # flux iCal (Google Agenda…)
     gender: Mapped[str] = mapped_column(String(1), default="M")  # M / F
     category: Mapped[str] = mapped_column(String(6), default="P100-")  # P25- .. P1000+ (constants.CATEGORIES)
     pref_kinds: Mapped[str] = mapped_column(String(40), default="individuel,duo,groupe")  # types de séance souhaités

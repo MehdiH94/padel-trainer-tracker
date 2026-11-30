@@ -31,6 +31,8 @@ export const STATES = {
   evenement: { label: t("Autre chose (rendez-vous, tournoi…) : aucune séance à ce moment-là"), short: t("Autre") },
   americano: { label: t("Americano confirmé : aucune séance à ce moment-là"), short: t("Americano") },
   americano_attente: { label: t("Americano en préparation (pas encore assez d'inscrits)"), short: t("Americano") },
+  joueur: { label: t("Vous jouez (entraînement, match, americano) : aucune séance à ce moment-là"), short: t("Je joue") },
+  joueur_attente: { label: t("Vous jouez, pas encore confirmé"), short: t("Je joue · à confirmer") },
 };
 
 // Côte à côte quand plusieurs blocs se chevauchent le même jour
@@ -104,13 +106,25 @@ function EventDetails({ ev, onClose, onRemove }) {
   );
 }
 
+// Coach joueur: un entraînement, un match ou un americano où il joue (géré dans son mode joueur)
+function PlayingDetails({ p, onClose }) {
+  return (
+    <Modal onClose={onClose} label={t("Je joue")}>
+      <div className="row"><span className={"cal-pill " + (p.confirmed ? "joueur" : "joueur_attente")}>{t(p.confirmed ? "Je joue" : "Je joue · à confirmer")}</span><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={onClose}><Icon name="x" size={15} /></button></div>
+      <b className="sheet-title" style={{ marginTop: 8 }}>{p.title}</b>
+      <div className="mut"><span className="cap1">{dayLabel(p.start)}</span> · {h24(p.start)} – {h24(endIso(p))}{p.place && ` · ${p.place}`}</div>
+      <p className="mut small-p">{t("Votre planning de joueur : modifiez-le en mode joueur. Aucun joueur ne peut réserver chez vous à ce moment-là.")}</p>
+    </Modal>
+  );
+}
+
 // Absence du coach ce jour-là ? (dates de Tunis « AAAA-MM-JJ », bornes incluses)
 export const offOn = (offs, key) => offs.find((o) => o.start_date <= key && key <= o.end_date);
 
 // Calendrier: semaine (par défaut) ou un seul jour (toucher l'en-tête d'un jour). Terrains (couleur selon leur état),
 // séances qui n'ont pas encore de terrain, et absences du coach (vacances…).
 // sessions / cardProps (facultatifs): séances du coach, pour ouvrir leur carte complète depuis le calendrier.
-export default function CourtCalendar({ list, promos = [], sessions = [], offs = [], events = [], americanos = [], onOpenAmericano, onRemoveEvent, cardProps, monday: weekStart, onWeek, onRemove, onStopPromo, onChanged, onCreateAt, onRemoveOff, maxMonday, onAddAt }) {
+export default function CourtCalendar({ list, promos = [], sessions = [], offs = [], events = [], americanos = [], playing = [], onOpenAmericano, onRemoveEvent, cardProps, monday: weekStart, onWeek, onRemove, onStopPromo, onChanged, onCreateAt, onRemoveOff, maxMonday, onAddAt }) {
   const [adding, setAdding] = useState(null); // case vide touchée: { date, time }
   const [own, setOwn] = useState(mondayOf(new Date()));
   const monday = weekStart ?? own;
@@ -134,7 +148,9 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
   // americanos du coach (pas annulés, avec une date)
   const ams = americanos.filter((a) => a.start && !a.cancelled).map((a) => ({ id: "a" + a.id, americano_id: a.id, start: a.start, duration_min: a.minutes || 120,
     state: a.confirmed ? "americano" : "americano_attente", title: a.name, club_name: a.club, players_count: a.count, max_players: a.max_players }));
-  const shown = [...list.filter((cb) => cb.start && STATES[cb.state] && cb.session_status !== "annulee"), ...noCourt, ...evs, ...ams];
+  // coach joueur: ce qu'il fait comme joueur (entraînements chez d'autres coachs, matchs, americanos), en lecture seule
+  const mine = playing.map((p) => ({ id: "j" + p.uid, start: p.start, duration_min: p.duration_min, state: p.confirmed ? "joueur" : "joueur_attente", title: p.title, club_name: p.place, playing: p }));
+  const shown = [...list.filter((cb) => cb.start && STATES[cb.state] && cb.session_status !== "annulee"), ...noCourt, ...evs, ...ams, ...mine];
   const byDay = Object.fromEntries(days.map((d) => [ymd(d), lanes(shown.filter((cb) => ymd(toDate(cb.start)) === ymd(d)).sort((a, b) => toDate(a.start) - toDate(b.start)))]));
   const all = Object.values(byDay).flat();
   const minH = Math.min(8, ...all.map((x) => Math.floor(x.s)));
@@ -227,8 +243,8 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
                   <button key={cb.id} className={"cal-block " + cb.state + (toDate(endIso(cb)) < new Date() ? " past" : "")} onClick={() => (cb.americano_id ? onOpenAmericano?.(cb.americano_id) : setSel(cb))}
                     style={{ top: (s - minH) * PX, height: Math.max((e - s) * PX - 2, 18), left: `${(lane / count) * 100}%`, width: `${100 / count}%` }}
                     aria-label={`${STATES[cb.state].short}, ${h24(cb.start)}${cb.club_name ? ", " + cb.club_name : ""}`}>
-                    {(cb.state === "evenement" || cb.americano_id) && <small className="ev-title">{cb.title}</small>}
-                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && !cb.americano_id && ` · ${STATES[cb.state].short}`}</b>
+                    {(cb.state === "evenement" || cb.americano_id || cb.playing) && <small className="ev-title">{cb.title}</small>}
+                    <b>{byId[cb.session_id]?.feedback_missing && byId[cb.session_id]?.status === "effectuee" && <i className="todo-dot mini" title={t("À noter")} />}{short(cb.start)}–{short(endIso(cb))}{day && cb.state !== "evenement" && !cb.americano_id && !cb.playing && ` · ${STATES[cb.state].short}`}</b>
                     {day && cb.club_name && <small>{cb.club_name}{cb.court_label && ` · ${t(cb.court_label)}`}</small>}
                     {!day && multi && cb.club_name && <small className="club-code">{codes[cb.club_name]}</small>}
                     {day && cb.players?.length > 0 && <small>{cb.players.join(", ")}{cb.state === "completable" ? ` · ${t(cb.max_players - cb.players_count > 1 ? "encore {n} places" : "encore {n} place", { n: cb.max_players - cb.players_count })}` : cb.min_needed > 1 ? ` (${cb.players_count}/${cb.min_needed})` : ""}</small>}
@@ -245,7 +261,8 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
       )}
       {all.length === 0 && <p className="mut center small-p">{day ? t("Rien ce jour-là.") : t("Rien cette semaine.")} {t("Ajoutez un terrain réservé ou une séance.")}</p>}
       {sel?.state === "evenement" && <EventDetails ev={sel} onClose={() => setSel(null)} onRemove={onRemoveEvent && ((x) => onRemoveEvent({ ...x, id: x.event_id }))} />}
-      {sel && sel.state !== "evenement" && <Details cb={sel} session={byId[sel.session_id]} cardProps={cardProps} promo={promos.find((p) => p.court_booking_id === sel.id && p.active)}
+      {sel?.playing && <PlayingDetails p={sel.playing} onClose={() => setSel(null)} />}
+      {sel && sel.state !== "evenement" && !sel.playing && <Details cb={sel} session={byId[sel.session_id]} cardProps={cardProps} promo={promos.find((p) => p.court_booking_id === sel.id && p.active)}
         onClose={() => setSel(null)} onRemove={onRemove} onStopPromo={onStopPromo} onChanged={onChanged} onCreateAt={onCreateAt} />}
       {adding && (
         <Modal onClose={() => setAdding(null)} label={t("Ajouter")}>

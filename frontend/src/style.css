@@ -1396,3 +1396,15 @@ button.bk-row:active { transform: none; }
 .plan-add > button { width: 100%; justify-content: center; white-space: nowrap; }
 /* Sécurité: rien ne doit élargir la page (sinon Chrome sur Android dézoome tout l'écran) */
 html, body { max-width: 100%; overflow-x: clip; }
+
+/* Planning: entraînement pas encore confirmé (hachuré, bord en pointillés) ≠ entraînement confirmé (plein).
+   Coach joueur: l'autre casquette (séances de coach côté joueur, entraînements de joueur côté coach) en rose. */
+:root { --pend-a: #fff7ed; --pend-b: #fde6cf; --pend-line: #c2410c; --pend-txt: #9a3412; --other: #db2777; --other-l: #fce7f3; --other-txt: #9d174d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pend-a: #2a1709; --pend-b: #43200c; --pend-line: #fb923c; --pend-txt: #fdba74; --other: #ec4899; --other-l: #4a1230; --other-txt: #f9a8d4; } }
+.cal-block.p-attente, .cal-dot.p-attente, .cal-pill.p-attente { background: repeating-linear-gradient(135deg, var(--pend-a) 0 6px, var(--pend-b) 6px 12px); color: var(--pend-txt); border: 1.5px dashed var(--pend-line); box-shadow: none; }
+.cal-block.p-coaching, .cal-dot.p-coaching, .cal-pill.p-coaching, .cal-block.joueur, .cal-dot.joueur, .cal-pill.joueur { background: var(--other); color: #fff; }
+.cal-block.joueur_attente, .cal-dot.joueur_attente, .cal-pill.joueur_attente { background: repeating-linear-gradient(135deg, var(--other-l) 0 6px, var(--card) 6px 12px); color: var(--other-txt); border: 1.5px dashed var(--other); box-shadow: none; }
+.ticket.attente { border-left: 4px dashed var(--pend-line); background: linear-gradient(90deg, var(--pend-a), var(--card) 40%); }
+.ev-kind.coaching { background: var(--other-l); color: var(--other-txt); }
+.cal-pill.p-coaching { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: .78rem; font-weight: 700; }
+.playing-card { border-left: 4px solid var(--other); }

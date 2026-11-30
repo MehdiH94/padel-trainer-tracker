@@ -3591,11 +3591,19 @@ def test_absent_player_is_not_asked_for_feedback(client):
     assert fb[b["id"]]["absent"] is True and fb[a["id"]]["absent"] is False
 
 
+def _recent_past(hours):
+    """Il y a `hours` heures, mais dans le mois en cours à Tunis (sinon le 1er du mois, au tout début)."""
+    from zoneinfo import ZoneInfo
+    now = datetime.now(timezone.utc)
+    first = now.astimezone(ZoneInfo("Africa/Tunis")).replace(day=1, hour=0, minute=1, second=0, microsecond=0).astimezone(timezone.utc)
+    return max(now - timedelta(hours=hours), first)
+
+
 def test_coach_forgives_a_debt_as_a_commercial_gesture(client):
     """Effacement de dette: le joueur ne doit plus rien, mais ce n'est pas un paiement (rien d'encaissé) et le montant
     ne compte pas dans ce que le coach a gagné."""
     p = mkplayer(client)
-    start = datetime.now(timezone.utc).replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    start = _recent_past(26)
     for i in range(2):
         s = client.post("/sessions", json={"start": (start + timedelta(hours=2 * i)).isoformat(), "player_ids": [p["id"]], "price_millimes": 60000}).json()[0]
         client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
@@ -3907,7 +3915,7 @@ def test_ftt_coach_card(client, monkeypatch):
 
 def test_progress_matches_won_lost(client):
     _, pc = player_client(client)
-    past = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    past = _recent_past(3).isoformat()
     for kind, result in (("match", "victoire"), ("match", "victoire"), ("match", "defaite"), ("match", ""), ("tournoi", "defaite")):
         pc.post("/me/events", json={"kind": kind, "start": past, "duration_min": 90, "result": result})
     play = pc.get("/me/progress").json()["play"]
@@ -4073,3 +4081,50 @@ def test_coach_dictation_goes_to_the_shared_transcription_service(client, monkey
     assert r.status_code == 503 and "pas disponible" in r.json()["detail"]
     _, pc = player_client(client, name="Joueur")
     assert pc.post("/voice/transcribe", files={"file": ("n.webm", b"abc", "audio/webm")}).status_code in (401, 403)
+
+
+def test_coach_player_merged_planning_and_calendar_feed(client):
+    """Coach joueur: un seul planning (ses séances de coach côté joueur, ses entraînements et matchs côté coach), les
+    chevauchements comptent des deux côtés, et un flux iCal (Google Agenda) marque ce qui n'est pas confirmé."""
+    from app.models import Booking, Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        db.scalars(select(Coach)).first().email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    pc = login_as(TestClient(app), client.post("/auth/player-mode", json={"gender": "M", "category": "P500-"}).json()["token"])
+    p = mkplayer(client)
+    assert client.post("/sessions", json={"start": "2030-06-03T09:00:00Z", "kind": "individuel", "player_ids": [p["id"]], "club": "Gamart"}).status_code == 201
+    assert pc.post("/me/events", json={"kind": "match", "title": "avec Karim", "start": "2030-06-04T17:00:00Z", "duration_min": 90}).status_code in (200, 201)
+    other = register("autre@b.tn")
+    with TestSession() as db:  # demande chez un autre coach, pas encore acceptée
+        oc = db.scalar(select(Coach).where(Coach.email == "autre@b.tn"))
+        me_id = db.scalar(select(Coach).where(Coach.email == "a@b.tn")).player_id
+        db.add(Booking(coach_id=oc.id, player_id=me_id, start=datetime(2030, 6, 5, 8, tzinfo=timezone.utc), duration_min=60, status="en_attente"))
+        db.commit()
+    # côté joueur: ses séances de coach; côté coach: ce qu'il fait comme joueur
+    [coaching] = pc.get("/me/coach-agenda").json()
+    assert coaching["kind"] == "coaching" and "Sami" in coaching["title"]
+    side = client.get("/player-agenda").json()
+    assert [(x["kind"], x["confirmed"]) for x in side] == [("match", True), ("entrainement", False)]
+    assert other.get("/player-agenda").json() == []  # pas de profil joueur
+    # chevauchement: pas de réservation joueur pendant sa séance de coach, pas de créneau coach pendant son match
+    from app.services.booking import _busy, player_busy
+    with TestSession() as db:
+        c = db.scalar(select(Coach).where(Coach.email == "a@b.tn"))
+        from app.models import Player
+        labels = [lab for _, _, lab in player_busy(db, db.get(Player, c.player_id))]
+        assert "une séance de coaching" in labels
+        assert any(a.hour == 17 and a.day == 4 for a, _ in _busy(db, c))
+    # flux iCal: même adresse tant qu'on ne la change pas, lisible sans connexion
+    path = pc.get("/me/calendar-link").json()["path"]
+    assert path == pc.get("/me/calendar-link").json()["path"] and path.startswith("/api/ical/")
+    ics = TestClient(app).get(path.removeprefix("/api"))
+    assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
+    body = ics.text
+    assert "BEGIN:VCALENDAR" in body and "DTSTART:20300603T090000Z" in body and "LOCATION:Gamart" in body
+    assert "SUMMARY:À confirmer · Entraînement · Coach Test" in body and "STATUS:TENTATIVE" in body
+    assert "Match amical · avec Karim" in body
+    new = pc.post("/me/calendar-link/reset").json()["path"]
+    assert new != path and TestClient(app).get(path.removeprefix("/api")).status_code == 404
+    coach_ics = TestClient(app).get(client.get("/calendar-link").json()["path"].removeprefix("/api")).text
+    assert "Coaching · Sami" in coach_ics and "Match amical" in coach_ics

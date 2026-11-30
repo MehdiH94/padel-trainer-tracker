@@ -44,9 +44,9 @@ def vip(db: Session, coach: Coach, player) -> bool:
     return is_vip(db, coach, player if isinstance(player, Player) or player is None else db.get(Player, player))
 
 
-def player_busy(db: Session, player: Player) -> list[tuple[datetime, datetime, str]]:
+def player_busy(db: Session, player: Player, with_coaching: bool = True) -> list[tuple[datetime, datetime, str]]:
     """Ce qui occupe déjà le joueur, chez tous ses coachs: séances où il est inscrit, demandes en cours, et son propre
-    planning (match, tournoi, kiné…). (début, fin, libellé)."""
+    planning (match, tournoi, kiné…). Coach joueur: aussi son planning de coach. (début, fin, libellé)."""
     from ..models import PlayerEvent
     from .accounts import account_of, linked
     ids = {p.id for p in linked(db, player)}
@@ -61,6 +61,10 @@ def player_busy(db: Session, player: Player) -> list[tuple[datetime, datetime, s
     EV = {"match": "un match", "tournoi": "un tournoi"}
     for e in db.scalars(select(PlayerEvent).where(PlayerEvent.account_id == account_of(db, player).id)):
         out.append((aware(e.start), aware(e.start) + timedelta(minutes=e.duration_min), f"« {e.title} »" if e.title else EV.get(e.kind, "autre chose")))
+    if with_coaching:
+        own = db.scalar(select(Coach).where(Coach.player_id == account_of(db, player).id))
+        if own:  # coach joueur: ses séances de coach, ses événements et ses americanos
+            out += [(a, b, "une séance de coaching") for a, b in _busy(db, own, with_playing=False)]
     return out
 
 
@@ -134,8 +138,9 @@ def americano_spans(db: Session, coach_id: int) -> list[tuple[datetime, datetime
                                                          Americano.start.is_not(None)))]
 
 
-def _busy(db: Session, coach: Coach) -> list[tuple[datetime, datetime]]:
-    """Périodes déjà prises chez ce coach: ses séances (durée la plus longue encore possible) et ses autres événements."""
+def _busy(db: Session, coach: Coach, with_playing: bool = True) -> list[tuple[datetime, datetime]]:
+    """Périodes déjà prises chez ce coach: ses séances (durée la plus longue encore possible), ses autres événements,
+    et (coach joueur) ce qu'il fait comme joueur: entraînements chez d'autres coachs, matchs, tournois."""
     from ..models import CoachEvent
     busy = [(aware(s.start), aware(s.start) + timedelta(minutes=s.duration_min))
             for s in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == coach.id, TrainingSession.status != "annulee"))]
@@ -143,6 +148,9 @@ def _busy(db: Session, coach: Coach) -> list[tuple[datetime, datetime]]:
     busy += [(aware(e.start), aware(e.start) + timedelta(minutes=e.duration_min))
              for e in db.scalars(select(CoachEvent).where(CoachEvent.coach_id == coach.id))]
     busy += [(a, b) for a, b, _ in americano_spans(db, coach.id)]  # ses americanos aussi
+    me = db.get(Player, coach.player_id) if with_playing and coach.player_id else None
+    if me is not None and me.password_hash:
+        busy += [(a, b) for a, b, _ in player_busy(db, me, with_coaching=False)]
     return busy  # les demandes pas encore traitées ne bloquent pas: le coach voit ensemble celles d'un même créneau
 
 

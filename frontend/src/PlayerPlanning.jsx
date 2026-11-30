@@ -7,6 +7,7 @@ import { SessionTicket, fmt, TZ } from "./PlayerShared.jsx";
 import { DateSelect, KIND, note10, swipe, TimeSelect } from "./ui.jsx";
 import { isEn, LOCALE, t } from "./i18n.js";
 import { matchStart, NextMatch } from "./PlayerFtt.jsx";
+import CalendarExport from "./CalendarExport.jsx";
 
 // Planning du joueur: ses entraînements (réservés dans l'appli, automatiques) + ses matchs amicaux et tournois.
 // Après un match: résultat, score, comment il a joué, commentaire, et le coach qui l'a coaché (qui peut y répondre).
@@ -288,7 +289,23 @@ function Week({ items, onOpen, onAdd, absences = [] }) {
     </>
   );
 }
-const TYPES = { entrainement: t("Entraînement"), match: t("Match amical"), tournoi: t("Tournoi"), autre: t("Autre"), ftt: t("Tournoi FTT") };
+const TYPES = { entrainement: t("Entraînement"), attente: t("Entraînement à confirmer"), coaching: t("Mes séances de coach"), match: t("Match amical"), tournoi: t("Tournoi"), autre: t("Autre"), ftt: t("Tournoi FTT") };
+
+// Entraînement pas encore confirmé (demande, groupe en formation, en attente du coach…): couleur à part
+export const unconfirmed = (x) => x.session_status !== "effectuee" && (x.status ?? "confirmee") !== "confirmee";
+
+// Coach joueur: une séance (ou un événement, un americano) de son planning de coach, en lecture seule
+const COACH_KIND = { coaching: t("Séance de coach"), evenement: t("Planning coach"), americano_coach: t("Americano organisé") };
+function CoachingCard({ c, onOpen }) {
+  const body = (
+    <>
+      <div className="row"><span className="ev-kind coaching"><Icon name="users" size={13} /> {COACH_KIND[c.kind] ?? t("Coach")}</span>{!c.confirmed && <span className="mut small-p">{t("en préparation")}</span>}</div>
+      <div style={{ marginTop: 4 }}><b className="cap1">{fmt(c.start, { weekday: "long", day: "numeric", month: "long" })}</b> <span className="mut">· {hhmm(c.start)} · {c.duration_min} min</span></div>
+      <div className="mut">{c.title}{c.place && ` · ${c.place}`}</div>
+    </>
+  );
+  return onOpen ? <button className="card past plain-card" style={{ width: "100%", textAlign: "left", display: "block" }} onClick={onOpen}>{body}</button> : <div className="card plain-card">{body}</div>;
+}
 
 // Prochain match FTT dans la liste « À venir » (lu sur fttlp.com: pas modifiable)
 function FttEventCard({ m, onOpen }) {
@@ -314,12 +331,16 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
   const [ftt, setFtt] = useState(() => peek("/me/ftt") ?? null); // prochain match d'un tournoi FTT (fttlp.com)
   const [fttOpen, setFttOpen] = useState(null);
   useEffect(() => { api("/me/ftt").then(setFtt).catch(() => {}); }, []);
+  const [coaching, setCoaching] = useState(() => peek("/me/coach-agenda") ?? []); // coach joueur: ses séances de coach aussi
+  useEffect(() => { api("/me/coach-agenda").then(setCoaching).catch(() => {}); }, []);
+  const [coachItem, setCoachItem] = useState(null);
   const nm = ftt?.next_match?.date ? ftt.next_match : null;
   const now = new Date();
   const upcoming = [
     ...sessions.upcoming.map((s) => ({ t: "s", start: s.start, s })),
     ...events.filter((e) => toDate(e.start) > now).map((e) => ({ t: "e", start: e.start, e })),
     ...(nm ? [{ t: "f", start: matchStart(nm), f: nm }] : []),
+    ...coaching.filter((c) => toDate(c.start) > now).map((c) => ({ t: "c", start: c.start, c })),
   ].sort((a, b) => toDate(a.start) - toDate(b.start));
   const past = [
     ...sessions.history.filter((h) => h.session_status === "effectuee").map((h) => ({ t: "s", start: h.start, s: h })),
@@ -347,9 +368,10 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
   // blocs de l'agenda: entraînements (réservés, à venir ou effectués) et événements du joueur
   const items = [
     ...[...sessions.upcoming, ...sessions.history.filter((h) => h.session_status === "effectuee")].map((x, i) => ({
-      id: "s" + (x.session_id ?? "b" + x.booking_id ?? i), type: "entrainement", start: x.start, duration_min: x.duration_min, label: x.coach_name, s: x })),
+      id: "s" + (x.session_id ?? "b" + x.booking_id ?? i), type: unconfirmed(x) ? "attente" : "entrainement", start: x.start, duration_min: x.duration_min, label: x.coach_name, s: x })),
     ...events.map((e) => ({ id: "e" + e.id, type: e.kind, start: e.start, duration_min: e.duration_min, label: e.kind === "autre" ? e.title : e.title || e.place, e })),
     ...(nm ? [{ id: "ftt", type: "ftt", start: matchStart(nm), duration_min: 90, label: nm.tournament, ftt: nm }] : []),
+    ...coaching.map((c) => ({ id: "c" + c.uid, type: "coaching", start: c.start, duration_min: c.duration_min, label: c.title.replace(/^Coaching · /, ""), c })),
   ];
   return (
     <>
@@ -359,7 +381,8 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
         <button role="tab" aria-selected={mode === "semaine"} className={mode === "semaine" ? "on" : ""} onClick={() => setMode("semaine")}><Icon name="calendar" size={14} /> {t("Semaine")}</button>
         <button role="tab" aria-selected={mode === "liste"} className={mode === "liste" ? "on" : ""} onClick={() => setMode("liste")}><Icon name="list" size={14} /> {t("Liste")}{todo > 0 && <b className="navbadge inline">{todo}</b>}</button>
       </div>
-      {mode === "semaine" && <Week items={items} absences={absences} onAdd={setAdding} onOpen={(x) => (x.ftt ? setFttOpen(x.ftt) : x.e ? setEdit(x.e) : setTraining(x.s))} />}
+      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport endpoint="/me/calendar-link" /></div>
+      {mode === "semaine" && <Week items={items} absences={absences} onAdd={setAdding} onOpen={(x) => (x.c ? setCoachItem(x.c) : x.ftt ? setFttOpen(x.ftt) : x.e ? setEdit(x.e) : setTraining(x.s))} />}
       {mode === "liste" && <div className="seg" style={{ marginBottom: 12 }}>
         <button className={view === "up" ? "on" : ""} onClick={() => setView("up")}>{t("À venir")}</button>
         <button className={view === "past" ? "on" : ""} onClick={() => setView("past")}>{t("Passé")}{todo > 0 && <b className="navbadge inline">{todo}</b>}</button>
@@ -370,6 +393,7 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
           {upcoming.map((x, i) => x.t === "s"
             ? <SessionTicket key={"s" + (x.s.session_id ?? "b") + "-" + (x.s.booking_id ?? i)} s={x.s} reload={reload} />
             : x.t === "f" ? <FttEventCard key="ftt" m={x.f} onOpen={() => setFttOpen(x.f)} />
+            : x.t === "c" ? <CoachingCard key={"c" + x.c.uid} c={x.c} onOpen={() => setCoachItem(x.c)} />
             : <EventCard key={"e" + x.e.id} e={x.e} onOpen={() => setEdit(x.e)} />)}
         </>
       )}
@@ -393,6 +417,13 @@ export function Planning({ me, sessions, events, progress, reload, go }) {
           <div className="row"><b className="sheet-title">{t("Tournoi FTT")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={() => setFttOpen(null)}><Icon name="x" size={15} /></button></div>
           <NextMatch m={fttOpen} />
           <p className="mut small-p">{t("Lu sur le site de la fédération (fttlp.com) : mis à jour automatiquement.")}</p>
+        </Modal>
+      )}
+      {coachItem && (
+        <Modal onClose={() => setCoachItem(null)} label={t("Mes séances de coach")}>
+          <div className="row"><span className="cal-pill p-coaching">{t("Coach")}</span><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={() => setCoachItem(null)}><Icon name="x" size={15} /></button></div>
+          <CoachingCard c={coachItem} />
+          <p className="mut small-p">{t("Votre planning de coach : modifiez-le depuis votre espace coach. Pendant ce temps, vous ne pouvez pas réserver comme joueur.")}</p>
         </Modal>
       )}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onBook={() => book(adding)} onPick={(ev) => { setAdding(null); setEdit(ev); }} />}

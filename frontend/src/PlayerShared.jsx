@@ -122,7 +122,7 @@ export function CancelBox({ s, reload }) {
 // Carte d'une séance à venir (date, formule, coach, statut, annulation)
 export function SessionTicket({ s, reload }) {
   return (
-    <div className="card ticket">
+    <div className={"card ticket" + (s.status && s.status !== "confirmee" ? " attente" : "")}>
       <DateBlock iso={s.start} />
       <div style={{ flex: 1 }}>
         <div className="time">{hhmm(s.start)} <span className="mut">· {s.duration_min} min</span></div>

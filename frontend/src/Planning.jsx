@@ -3,6 +3,7 @@ import { api, dayKey, hhmm, peek, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
 import { t, LOCALE } from "./i18n.js";
 import CourtCalendar, { offOn } from "./CourtCalendar.jsx";
+import CalendarExport from "./CalendarExport.jsx";
 import { ManualForm } from "./Courts.jsx";
 import InvitePlayers from "./InvitePlayers.jsx";
 import { confirmDialog, toast, toastError } from "./feedback.jsx";
@@ -107,6 +108,7 @@ export default function Planning({ go, summary }) {
   const [addingOff, setAddingOff] = useState(false);
   const [events, setEvents] = useState(() => peek("/coach-events") ?? []); // autres choses sur le planning
   const [americanos, setAmericanos] = useState(() => peek("/americanos") ?? []); // ses americanos, dans le planning aussi
+  const [playing, setPlaying] = useState(() => peek("/player-agenda") ?? []); // coach joueur: ce qu'il fait comme joueur
   const [addingEvent, setAddingEvent] = useState(null); // null, ou { date, time } (formulaire ouvert)
   const [inviteFor, setInviteFor] = useState(null); // séance qui vient d'être créée: inviter des joueurs
   const [addingCourt, setAddingCourt] = useState(false);
@@ -121,6 +123,7 @@ export default function Planning({ go, summary }) {
     api("/time-off").then(setOffs).catch(() => {});
     api("/coach-events").then(setEvents).catch(() => {});
     api("/americanos").then(setAmericanos).catch(() => {});
+    api("/player-agenda").then(setPlaying).catch(() => {});
   };
   // Organiser un americano depuis le planning: jour et heure déjà remplis dans le formulaire
   const newAmericano = (at) => {
@@ -210,6 +213,8 @@ export default function Planning({ go, summary }) {
         <button role="tab" aria-selected={view === "liste"} className={view === "liste" ? "on" : ""} onClick={() => setView("liste")}><Icon name="list" size={14} /> {t("Jour par jour")}</button>
       </div>
 
+      <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}><CalendarExport endpoint="/calendar-link" /></div>
+
       {/* Semaine affichée: flèches de part et d'autre, ou glisser le doigt sur le planning */}
       <div className="weekbar">
         <button className="small sec iconbtn" aria-label={t("Semaine précédente")} onClick={() => shift(-1)}><Icon name="chevL" size={18} /></button>
@@ -233,7 +238,7 @@ export default function Planning({ go, summary }) {
           {addingOff && <TimeOffForm onCancel={() => setAddingOff(false)} onDone={() => { setAddingOff(false); load(); }} />}
           {adding && <SessionForm key={JSON.stringify(prefill)} initial={prefill} players={players} onDone={created} />}
           {sessions === null ? <Loading rows={2} /> : (
-            <CourtCalendar list={courts} promos={promos} sessions={sessions} offs={offs} events={events} americanos={americanos} onOpenAmericano={(id) => go(`americano/${id}`)} onRemoveEvent={removeEvent} monday={monday} onWeek={setMonday} maxMonday={maxMonday}
+            <CourtCalendar list={courts} promos={promos} sessions={sessions} offs={offs} events={events} americanos={americanos} playing={playing} onOpenAmericano={(id) => go(`americano/${id}`)} onRemoveEvent={removeEvent} monday={monday} onWeek={setMonday} maxMonday={maxMonday}
               cardProps={{ byId, name, onStatus: setStatus, onDuplicate: duplicate, onPrepare: (x) => go(`session/${x.id}`), onChanged: load,
                 // séance effectuée: noter, encaisser, rembourser un absent, annuler (même panneau que l'accueil)
                 renderDone: (s, close) => (
@@ -285,6 +290,13 @@ export default function Planning({ go, summary }) {
             <div><div className="time">{hhmm(e.start)} <span className="mut">→ {hhmm(new Date(new Date(e.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(e.start) ? e.start : e.start + "Z").getTime() + e.duration_min * 60000).toISOString())}</span></div><b>{e.title}</b>{e.note && <div className="mut small-p">{e.note}</div>}</div>
             <button className="small sec iconbtn" aria-label={t("Supprimer {title}", { title: e.title })} onClick={() => removeEvent(e)}><Icon name="trash" size={15} /></button>
           </div>
+        </div>
+      ))}
+      {playing.filter((p) => dayKey(p.start) === sel).map((p) => (
+        <div key={"j" + p.uid} className="card sess ev-card playing-card">
+          <div className="time">{hhmm(p.start)} <span className="mut">· {p.duration_min} min</span></div>
+          <b>{p.title}</b>
+          <div className="mut small-p">{t(p.confirmed ? "Je joue" : "Je joue · à confirmer")}{p.place && ` · ${p.place}`}</div>
         </div>
       ))}
       {amOf(sel).map((a) => (
