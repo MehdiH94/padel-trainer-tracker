@@ -222,7 +222,7 @@ export default function Planning({ go, summary }) {
 
       {view === "calendrier" && (
         <>
-          <div className="row" style={{ gap: 6, justifyContent: "flex-start", marginBottom: 8 }}>
+          <div className="plan-add">{/* ajouter au planning: 2 par ligne sur un téléphone, jamais plus large que l'écran */}
             <button className="small sec" onClick={() => { setAddingCourt(!addingCourt); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Terrain")}</button>
             <button className="small sec" onClick={() => { setAddingOff(!addingOff); setAddingCourt(false); setAddingEvent(null); }}><Icon name="sun" size={15} /> {t("Absence")}</button>
             <button className="small sec" onClick={() => { setAddingEvent(addingEvent ? null : {}); setAddingCourt(false); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Autre")}</button>

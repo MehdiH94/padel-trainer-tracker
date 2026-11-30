@@ -1390,3 +1390,9 @@ button.bk-row:active { transform: none; }
 .mic-cancel, .mic-done { margin-left: auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 0; border: 0; box-shadow: none; flex: none; }
 .mic-cancel { background: var(--soft); color: var(--mut); }
 .mic-done { margin-left: 0; background: var(--brand); color: #fff; }
+
+/* Planning: boutons d'ajout (terrain, absence, autre, americano) en grille, jamais plus larges que l'écran */
+.plan-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.plan-add > button { width: 100%; justify-content: center; white-space: nowrap; }
+/* Sécurité: rien ne doit élargir la page (sinon Chrome sur Android dézoome tout l'écran) */
+html, body { max-width: 100%; overflow-x: clip; }
