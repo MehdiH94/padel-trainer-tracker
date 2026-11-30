@@ -326,4 +326,10 @@ export default {
   "Avec le même compte, passez côté joueur : réservez des entraînements chez d'autres coachs, inscrivez-vous à vos americanos et à ceux des autres. Vous revenez en mode coach d'un toucher.": "With the same account, switch to the player side: book training with other coaches, sign up for your americanos and other coaches'. Switch back to coach mode in one tap.",
   "Revenir en mode coach": "Back to coach mode",
   "Coach": "Coach",
+  "La dictée n'est pas disponible pour le moment.": "Dictation isn't available right now.",
+  "Rien n'a été compris : réessayez, plus près du téléphone.": "Nothing was understood: try again, closer to the phone.",
+  "Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone.": "Microphone blocked: allow it for Padel Boost in your phone settings.",
+  "Arrêter la dictée": "Stop dictation",
+  "Dicter": "Dictate",
+  "Transcription…": "Transcribing…",
 };

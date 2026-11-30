@@ -4043,3 +4043,33 @@ def test_coach_video_hosted_on_the_site(client):
     assert client.get("/booking/settings").json()["video_url"] == "/videos/hatem-zarrouk.mp4"
     assert client.put("/booking/settings", json={**st, "video_url": "/videos/../secret.mp4"}).status_code == 422
     assert client.put("/booking/settings", json={**st, "video_url": "http://exemple.com/v.mp4"}).status_code == 422
+
+
+def test_coach_dictation_goes_to_the_shared_transcription_service(client, monkeypatch):
+    """Dictée du coach: l'audio part au service de transcription de l'usine avec le vocabulaire du padel et les noms
+    de ses joueurs; le texte revient. Service absent: message clair. Réservé aux coachs."""
+    import httpx
+    from app.routers import voice
+    mkplayer(client, name="Sami Ben Ali")
+    seen = {}
+
+    class Fake:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, files=None, data=None, headers=None):
+            seen.update(url=url, data=data, size=len(files["file"][1]))
+            return httpx.Response(200, json={"text": "Bonne bandeja de Sami, travailler la víbora."})
+    monkeypatch.setattr(voice.httpx, "AsyncClient", Fake)
+    r = client.post("/voice/transcribe", files={"file": ("note.webm", b"\x1aE\xdf\xa3audio", "audio/webm")}, data={"language": "fr"})
+    assert r.json() == {"text": "Bonne bandeja de Sami, travailler la víbora."}
+    assert seen["url"].endswith("/transcribe") and "Sami Ben Ali" in seen["data"]["vocabulary"] and "bandeja" in seen["data"]["vocabulary"]
+    assert client.post("/voice/transcribe", files={"file": ("note.webm", b"", "audio/webm")}).status_code == 422
+
+    class Down(Fake):
+        async def post(self, *a, **k): raise httpx.ConnectError("non")
+    monkeypatch.setattr(voice.httpx, "AsyncClient", Down)
+    r = client.post("/voice/transcribe", files={"file": ("note.webm", b"abc", "audio/webm")})
+    assert r.status_code == 503 and "pas disponible" in r.json()["detail"]
+    _, pc = player_client(client, name="Joueur")
+    assert pc.post("/voice/transcribe", files={"file": ("n.webm", b"abc", "audio/webm")}).status_code in (401, 403)

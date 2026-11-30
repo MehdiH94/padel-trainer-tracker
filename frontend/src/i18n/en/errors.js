@@ -25,6 +25,9 @@ const T = {
   "Seul le parent peut ajouter un enfant.": "Only the parent can add a child.",
   "Indiquez votre genre et votre niveau de joueur.": "Enter your gender and player level.",
   "Vérifiez d'abord l'e-mail de votre compte coach (lien reçu par e-mail).": "Verify your coach account's email first (link sent by email).",
+  "Rien n'a été enregistré : réessayez.": "Nothing was recorded: try again.",
+  "Dictée trop longue : 3 minutes au plus.": "Dictation too long: 3 minutes at most.",
+  "Dictée incompréhensible : réessayez, plus près du téléphone.": "Dictation not understood: try again, closer to the phone.",
   "Seule une séance à venir peut être modifiée.": "Only an upcoming session can be edited.",
   "Choisissez une heure à venir.": "Choose a time in the future.",
 

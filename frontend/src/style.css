@@ -1368,3 +1368,9 @@ button.bk-row:active { transform: none; }
 .topbtns .coach-mode-btn { width: auto; padding: 0 12px; border-radius: 99px; gap: 6px; font-weight: 700; font-size: .8rem; background: var(--brand); color: #fff; }
 .coach-video.file { aspect-ratio: auto; background: #000; border-radius: 14px; overflow: hidden; }
 .coach-video.file video { display: block; width: 100%; max-height: 75dvh; background: #000; }
+/* Dictée (notes du coach) */
+.dictate { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 99px; font-size: .78rem; font-weight: 700; background: var(--soft); color: var(--brand-d); border: 0; }
+.dictate.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
+.dictate .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: dict-spin .8s linear infinite; }
+@keyframes dict-spin { to { transform: rotate(360deg); } }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

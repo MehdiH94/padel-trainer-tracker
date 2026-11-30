@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import Icon from "./Icon.jsx";
 import { t } from "./i18n.js";
+import Dictation, { addText } from "./Dictation.jsx";
 import { toast, toastError } from "./feedback.jsx";
 import { SkillSliders } from "./ui.jsx";
 
@@ -40,8 +41,10 @@ export default function FeedbackEditor({ h, playerId, name, strokes, onSaved, ra
       <div className="chips">
         {all.map((tag) => <button type="button" key={tag} className={"chip small" + (tags.includes(tag) ? " on" : "")} onClick={() => toggle(tag)}>{t(tag)}</button>)}
       </div>
-      <label className="field"><span className="mut">{t("Note du coach")}</span><input value={note} onChange={(e) => touch(setNote)(e.target.value)} placeholder={t("Comment s'est passée la séance ?")} /></label>
-      <label className="field"><span className="mut">{t("À améliorer")}</span><input value={imp} onChange={(e) => touch(setImp)(e.target.value)} placeholder={t("Point à retravailler")} /></label>
+      <div className="field"><span className="field-head"><span className="mut">{t("Note du coach")}</span><Dictation onText={(x) => touch(setNote)(addText(note, x))} /></span>
+        <input aria-label={t("Note du coach")} value={note} onChange={(e) => touch(setNote)(e.target.value)} placeholder={t("Comment s'est passée la séance ?")} /></div>
+      <div className="field"><span className="field-head"><span className="mut">{t("À améliorer")}</span><Dictation onText={(x) => touch(setImp)(addText(imp, x))} /></span>
+        <input aria-label={t("À améliorer")} value={imp} onChange={(e) => touch(setImp)(e.target.value)} placeholder={t("Point à retravailler")} /></div>
       {rate && skills && (
         <div className="rate-box">
           <button type="button" className="row plain rate-toggle" aria-expanded={showRate} onClick={() => setShowRate(!showRate)}>
