@@ -43,14 +43,16 @@ export default function MicField({ value, onChange, children }) {
   useEffect(() => () => r.current.teardown?.(), []);
   if (!supported()) return <div className="mic-field">{children}</div>;
 
-  const show = () => onChange(addText(r.current.base, r.current.texts.join(" ").trim()));
+  // morceaux réunis: un point entre deux morceaux quand le premier n'en a pas et que le suivant commence une phrase
+  const joined = () => r.current.texts.reduce((acc, x) => (!acc ? x : /[.!?…]$/.test(acc) || !/^[A-ZÀ-Ý]/.test(x) ? `${acc} ${x}` : `${acc}. ${x}`), "");
+  const show = () => onChange(addText(r.current.base, joined()));
   const send = (blob) => { // morceaux transcrits dans l'ordre, chacun avec la fin du texte déjà dicté comme contexte
     setPending((n) => n + 1);
     r.current.queue = r.current.queue.then(async () => {
       const fd = new FormData();
       fd.append("file", blob, "dictee.wav");
       fd.append("language", isEn ? "en" : "fr");
-      fd.append("context", r.current.texts.join(" ").slice(-300));
+      fd.append("context", joined().slice(-300));
       try {
         const res = await fetch("/api/voice/transcribe", { method: "POST", body: fd, headers: { Authorization: `Bearer ${getToken()}` } });
         const j = await res.json().catch(() => ({}));
@@ -69,15 +71,18 @@ export default function MicField({ value, onChange, children }) {
     if (!chunk.length) return;
     const all = new Float32Array(chunk.reduce((n, x) => n + x.length, 0));
     let o = 0; chunk.forEach((x) => { all.set(x, o); o += x.length; });
-    if (all.length / c.rate > 0.3 && (c.voiced || !final)) send(toWav(all, c.rate));
+    if (all.length / c.rate > (final ? 0.8 : 0.3) && c.voiced) send(toWav(all, c.rate)); // dernier bout trop court ou muet: ignoré
     c.voiced = false;
   };
   const start = async () => {
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch { toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" }); return; }
+    // la barre s'affiche tout de suite; l'audio est préparé dans le même geste (exigé par l'iPhone)
+    setSecs(0); setState("starting");
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
+    ctx.resume?.();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch { ctx.close?.(); setState("idle"); toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" }); return; }
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const c = r.current = { base: value || "", texts: [], buf: [], levels: [], chunkMs: 0, silentMs: 0, voiced: false, rate: ctx.sampleRate,
@@ -101,7 +106,7 @@ export default function MicField({ value, onChange, children }) {
         let best = from; for (let i = from; i < c.levels.length; i++) if (c.levels[i] < c.levels[best]) best = i;
         cut(false, best + 1);
       }
-      if (Date.now() - lastLevel > 90) { lastLevel = Date.now(); setLevel(Math.min(1, rms * 12)); }
+      if (Date.now() - lastLevel > 90) { lastLevel = Date.now(); setLevel(Math.min(1, rms * 25)); }
     };
     src.connect(proc); proc.connect(ctx.destination);
     c.timer = setInterval(() => { const n = Math.floor((Date.now() - t0) / 1000); setSecs(n); if (n >= MAX_S) finish(); }, 250);
@@ -129,10 +134,10 @@ export default function MicField({ value, onChange, children }) {
       {state !== "idle" && (
         <div className="mic-bar" role="status">
           {state === "rec" ? <span className="mic-dot" /> : <span className="mic-spin" />}
-          <span className="mic-time">{state === "rec" ? mmss : t("Transcription…")}</span>
+          <span className="mic-time">{state === "rec" ? mmss : state === "starting" ? t("Micro…") : t("Transcription…")}</span>
           {state === "rec" && <span className="mic-level" aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ transform: `scaleY(${0.15 + level * b})` }} />)}</span>}
           {state === "rec" && pending > 0 && <span className="mic-live">{t("en direct")}</span>}
-          <button type="button" className="mic-cancel" onClick={cancel} aria-label={t("Annuler la dictée")}><Icon name="x" size={16} /></button>
+          {state !== "starting" && <button type="button" className="mic-cancel" onClick={cancel} aria-label={t("Annuler la dictée")}><Icon name="x" size={16} /></button>}
           {state === "rec" && <button type="button" className="mic-done" onClick={finish} aria-label={t("Terminer la dictée")}><Icon name="check" size={17} /></button>}
         </div>
       )}

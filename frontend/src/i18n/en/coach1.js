@@ -335,4 +335,5 @@ export default {
   "Annuler la dictée": "Cancel dictation",
   "Terminer la dictée": "Finish dictation",
   "en direct": "live",
+  "Micro…": "Mic…",
 };

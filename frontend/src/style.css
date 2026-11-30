@@ -1370,12 +1370,14 @@ button.bk-row:active { transform: none; }
 .coach-video.file video { display: block; width: 100%; max-height: 75dvh; background: #000; }
 /* Dictée (notes du coach): micro rond dans le champ, barre d'enregistrement en bas du champ */
 .mic-field { position: relative; }
-.mic-field > input, .mic-field > textarea { width: 100%; padding-right: 48px; }
+.mic-field > input, .mic-field > textarea { width: 100%; padding-right: 52px; }
 .mic-field.on > input, .mic-field.on > textarea { padding-bottom: 52px; border-color: var(--red); box-shadow: 0 0 0 3px #dc26261a; }
-.mic-btn { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
-  background: var(--brand-xl); color: var(--brand-d); border: 0; box-shadow: none; }
+/* micro: en haut à droite, aligné sur la première ligne du champ, icône bien centrée */
+.mic-btn { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; min-height: 0; padding: 0; margin: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; line-height: 0; background: var(--brand-xl); color: var(--brand-d); border: 0; box-shadow: none; }
+.mic-btn .icon { display: block; margin: 0; }
 .mic-btn:active { transform: scale(.94); }
-.mic-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px;
+.mic-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px;
   border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
 .mic-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: mic-blink 1s ease-in-out infinite; flex: none; }
 @keyframes mic-blink { 50% { opacity: .25; } }
@@ -1385,6 +1387,6 @@ button.bk-row:active { transform: none; }
 .mic-level { display: inline-flex; align-items: center; gap: 3px; height: 20px; }
 .mic-level i { width: 3px; height: 20px; border-radius: 2px; background: var(--red); transform-origin: center; transition: transform .09s linear; }
 .mic-live { font-size: .7rem; font-weight: 700; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
-.mic-cancel, .mic-done { margin-left: auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 0; box-shadow: none; }
+.mic-cancel, .mic-done { margin-left: auto; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 0; border: 0; box-shadow: none; flex: none; }
 .mic-cancel { background: var(--soft); color: var(--mut); }
 .mic-done { margin-left: 0; background: var(--brand); color: #fff; }
