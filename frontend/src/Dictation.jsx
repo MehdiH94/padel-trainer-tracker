@@ -11,7 +11,7 @@ import { isEn, t, tErr } from "./i18n.js";
 
 const MAX_S = 180; // 3 minutes au plus
 const RATE = 16000; // ce qu'attend le moteur de transcription
-const SILENCE = 0.012; // niveau en dessous duquel on considère que le coach fait une pause
+const MIN_MS = 1800, MAX_MS = 8000, PAUSE_MS = 300; // un morceau: dès une pause après 1,8 s, au plus 8 s
 const supported = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && !!(window.AudioContext || window.webkitAudioContext);
 
 // Texte dicté ajouté au texte déjà écrit
@@ -61,9 +61,11 @@ export default function MicField({ value, onChange, children }) {
       } finally { setPending((n) => n - 1); }
     });
   };
-  const cut = (final) => {
-    const c = r.current, chunk = c.buf;
-    c.buf = []; c.chunkMs = 0; c.heard = false;
+  // at: nombre de blocs envoyés (le reste reste pour le morceau suivant); par défaut tout
+  const cut = (final, at) => {
+    const c = r.current, n = at ?? c.buf.length, chunk = c.buf.slice(0, n);
+    c.buf = c.buf.slice(n); c.levels = c.levels.slice(n);
+    c.chunkMs = c.buf.reduce((m, x) => m + (x.length / c.rate) * 1000, 0);
     if (!chunk.length) return;
     const all = new Float32Array(chunk.reduce((n, x) => n + x.length, 0));
     let o = 0; chunk.forEach((x) => { all.set(x, o); o += x.length; });
@@ -78,7 +80,8 @@ export default function MicField({ value, onChange, children }) {
     const ctx = new Ctx();
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const c = r.current = { base: value || "", texts: [], buf: [], chunkMs: 0, silentMs: 0, voiced: false, rate: ctx.sampleRate, queue: Promise.resolve(), cancelled: false, warned: false };
+    const c = r.current = { base: value || "", texts: [], buf: [], levels: [], chunkMs: 0, silentMs: 0, voiced: false, rate: ctx.sampleRate,
+      queue: Promise.resolve(), cancelled: false, warned: false, recent: [] };
     let t0 = Date.now(), lastLevel = 0;
     proc.onaudioprocess = (e) => {
       const d = e.inputBuffer.getChannelData(0);
@@ -86,8 +89,18 @@ export default function MicField({ value, onChange, children }) {
       let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * d[i];
       const rms = Math.sqrt(s / (d.length / 4)), ms = (d.length / c.rate) * 1000;
       c.chunkMs += ms;
-      if (rms < SILENCE) c.silentMs += ms; else { c.silentMs = 0; c.voiced = true; }
-      if ((c.chunkMs > 3000 && c.silentMs > 450 && c.voiced) || c.chunkMs > 15000) cut(false); // une pause: ce morceau part
+      c.levels.push(rms);
+      // seuil de pause qui suit le bruit ambiant: un peu au-dessus du niveau le plus bas des 3 dernières secondes
+      c.recent.push(rms); if (c.recent.length > Math.ceil(3000 / ms)) c.recent.shift();
+      const floor = [...c.recent].sort((a, b) => a - b)[Math.floor(c.recent.length * 0.1)] ?? 0;
+      const quiet = rms < Math.max(0.006, floor * 1.8 + 0.002);
+      if (quiet) c.silentMs += ms; else { c.silentMs = 0; c.voiced = true; }
+      if (c.chunkMs > MIN_MS && c.silentMs >= PAUSE_MS && c.voiced) cut(false); // une pause: ce morceau part
+      else if (c.chunkMs > MAX_MS) { // pas de pause: on coupe au moment le plus calme des 2 dernières secondes
+        const from = Math.max(1, c.levels.length - Math.ceil(2000 / ms));
+        let best = from; for (let i = from; i < c.levels.length; i++) if (c.levels[i] < c.levels[best]) best = i;
+        cut(false, best + 1);
+      }
       if (Date.now() - lastLevel > 90) { lastLevel = Date.now(); setLevel(Math.min(1, rms * 12)); }
     };
     src.connect(proc); proc.connect(ctx.destination);
