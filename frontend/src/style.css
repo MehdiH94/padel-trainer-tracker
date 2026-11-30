@@ -1366,3 +1366,5 @@ button.bk-row:active { transform: none; }
 .profile-item.on { background: var(--brand-xl); }
 /* Coach en mode joueur: bouton pour revenir côté coach */
 .topbtns .coach-mode-btn { width: auto; padding: 0 12px; border-radius: 99px; gap: 6px; font-weight: 700; font-size: .8rem; background: var(--brand); color: #fff; }
+.coach-video.file { aspect-ratio: auto; background: #000; border-radius: 14px; overflow: hidden; }
+.coach-video.file video { display: block; width: 100%; max-height: 75dvh; background: #000; }

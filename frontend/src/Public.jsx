@@ -90,6 +90,13 @@ export function CoachPhoto({ c, size = 64 }) {
 // Petite vidéo de présentation: YouTube dans la page, les autres sites en lien
 export function CoachVideo({ c }) {
   if (!c.video_url) return null;
+  if (/^\/videos\/[a-z0-9-]+\.mp4$/.test(c.video_url)) { // vidéo hébergée sur le site: lecteur dans la page
+    return (
+      <div className="coach-video file">
+        <video src={c.video_url} controls playsInline preload="metadata" aria-label={t("Présentation de {name}", { name: c.name })} />
+      </div>
+    );
+  }
   if (c.youtube_id) {
     return (
       <div className="coach-video">

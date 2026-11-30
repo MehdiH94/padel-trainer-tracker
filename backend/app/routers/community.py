@@ -95,9 +95,15 @@ def _public(c: Coach) -> bool:
 VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com", "fb.watch", "vimeo.com")
 
 
+LOCAL_VIDEO = r"^/videos/[a-z0-9-]+\.mp4$"  # vidéo hébergée sur le site (frontend/public/videos)
+
+
 def video_ok(url: str) -> bool:
-    """Lien de vidéo accepté: https, chez un des grands sites de vidéo."""
+    """Lien de vidéo accepté: https, chez un des grands sites de vidéo, ou une vidéo hébergée sur le site (/videos/…)."""
+    import re
     from urllib.parse import urlparse
+    if re.match(LOCAL_VIDEO, url or ""):
+        return True
     try:
         u = urlparse(url)
     except ValueError:

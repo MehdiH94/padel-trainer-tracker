@@ -4034,3 +4034,12 @@ def test_coach_invites_another_coach_playing(client):
     assert mine["id"] == a["id"] and mine["my_status"] == "confirme"
     assert client.get("/americanos/coach-players").json()[0]["id"] == cp["id"]
     assert register("x@b.tn").post(f"/americanos/{a['id']}/entries", json={"player_ids": [cp["id"]]}).status_code == 404
+
+
+def test_coach_video_hosted_on_the_site(client):
+    """Vidéo de présentation hébergée sur le site (/videos/…mp4) acceptée, comme YouTube; autre chemin refusé."""
+    st = client.get("/booking/settings").json()
+    assert client.put("/booking/settings", json={**st, "video_url": "/videos/hatem-zarrouk.mp4"}).status_code == 200
+    assert client.get("/booking/settings").json()["video_url"] == "/videos/hatem-zarrouk.mp4"
+    assert client.put("/booking/settings", json={**st, "video_url": "/videos/../secret.mp4"}).status_code == 422
+    assert client.put("/booking/settings", json={**st, "video_url": "http://exemple.com/v.mp4"}).status_code == 422

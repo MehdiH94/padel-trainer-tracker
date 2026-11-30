@@ -131,6 +131,17 @@ with SessionLocal() as _db:
     planner.ensure_builtin(_db)  # exercices proposés par l'application
     from .services import clubs as _clubs
     _clubs.standardize(_db)  # noms de clubs standard, doublons réunis (une fois)
+    # Vidéo de présentation de Hatem Zarrouk, hébergée sur le site (une fois; sans remplacer une vidéo déjà choisie)
+    try:
+        from .models import AppSetting as _AS
+        if not _db.get(_AS, "video_hatem_v1"):
+            for _c in _db.scalars(select(Coach)):
+                if {"hatem", "zarrouk"} <= set((_c.name or "").lower().split()) and not _c.video_url:
+                    _c.video_url = "/videos/hatem-zarrouk.mp4"
+            _db.add(_AS(key="video_hatem_v1", value="1"))
+            _db.commit()
+    except Exception:
+        _db.rollback()
     # Mode joueur d'un coach: plus de fiche chez lui-même (une erreur ici n'empêche jamais le démarrage)
     try:
         from .services.admin_ops import remove_coach_self_rows
