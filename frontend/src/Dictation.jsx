@@ -14,6 +14,31 @@ const RATE = 16000; // ce qu'attend le moteur de transcription
 const MIN_MS = 1800, MAX_MS = 8000, PAUSE_MS = 300; // un morceau: dès une pause après 1,8 s, au plus 8 s
 const supported = () => typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && !!(window.AudioContext || window.webkitAudioContext);
 
+// Micro « chaud »: après une dictée, le micro et l'audio restent prêts 2 minutes, la dictée suivante démarre tout de
+// suite (sans rallumer le micro ni redemander l'autorisation sur iPhone). Puis tout est éteint.
+const WARM_MS = 120000;
+const warm = { stream: null, ctx: null, timer: null };
+function warmOff() {
+  clearTimeout(warm.timer);
+  warm.stream?.getTracks().forEach((x) => x.stop());
+  warm.ctx?.close?.();
+  warm.stream = warm.ctx = null;
+}
+function audioCtx() { // créé dans le geste de l'utilisateur (exigé par l'iPhone), réutilisé ensuite
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!warm.ctx || warm.ctx.state === "closed") warm.ctx = new Ctx();
+  warm.ctx.resume?.();
+  return warm.ctx;
+}
+async function micStream() {
+  clearTimeout(warm.timer);
+  if (warm.stream?.getAudioTracks().some((x) => x.readyState === "live")) return warm.stream;
+  warm.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return warm.stream;
+}
+function release() { clearTimeout(warm.timer); warm.timer = setTimeout(warmOff, WARM_MS); }
+if (typeof window !== "undefined") window.addEventListener("pagehide", warmOff);
+
 // Texte dicté ajouté au texte déjà écrit
 export const addText = (prev, text) => (!text ? prev : prev && prev.trim() ? `${prev.trimEnd()}${/[.!?]$/.test(prev.trimEnd()) ? " " : ". "}${text}` : text);
 
@@ -82,12 +107,10 @@ export default function MicField({ value, onChange, children }) {
   const start = async () => {
     // la barre s'affiche tout de suite; l'audio est préparé dans le même geste (exigé par l'iPhone)
     setSecs(0); setState("starting");
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx();
-    ctx.resume?.();
+    const ctx = audioCtx();
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch { ctx.close?.(); setState("idle"); toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" }); return; }
+    try { stream = await micStream(); }
+    catch { warmOff(); setState("idle"); toast(t("Micro refusé : autorisez-le pour Padel Boost dans les réglages du téléphone."), { kind: "ko" }); return; }
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     const c = r.current = { base: value || "", texts: [], buf: [], levels: [], chunkMs: 0, silentMs: 0, voiced: false, rate: ctx.sampleRate,
@@ -115,7 +138,7 @@ export default function MicField({ value, onChange, children }) {
     };
     src.connect(proc); proc.connect(ctx.destination);
     c.timer = setInterval(() => { const n = Math.floor((Date.now() - t0) / 1000); setSecs(n); if (n >= MAX_S) finish(); }, 250);
-    c.teardown = () => { clearInterval(c.timer); try { proc.disconnect(); src.disconnect(); } catch { /* déjà arrêté */ } stream.getTracks().forEach((x) => x.stop()); ctx.close?.(); c.teardown = null; };
+    c.teardown = () => { clearInterval(c.timer); try { proc.disconnect(); src.disconnect(); } catch { /* déjà arrêté */ } release(); c.teardown = null; }; // micro gardé prêt un moment
     setSecs(0); setState("rec");
   };
   const finish = () => {
