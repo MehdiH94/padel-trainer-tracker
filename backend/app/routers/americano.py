@@ -256,6 +256,9 @@ def _apply(a: Americano, body: AmericanoIn) -> None:
     a.gender_format, a.team_mode = body.gender_format, body.team_mode
     a.min_players = max(4, min(64, body.min_players))
     a.max_players = max(a.min_players, min(64, body.max_players or 4 * a.courts))
+    if kind == "match":  # match organisé: toujours 4 joueurs, 1 h 30, un terrain
+        a.min_players = a.max_players = 4
+        a.minutes, a.courts, a.team_mode = 90, 1, "tournant"
 
 
 def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int], guests: list) -> None:

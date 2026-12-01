@@ -193,6 +193,7 @@ function AmericanoForm({ go, a, match: asMatch }) {
     e.preventDefault();
     if (levelErr) return toast(levelErr, { kind: "ko" });
     if (f.gender_format === "mixte" && guests.some((g) => !g.gender)) return toast(tr("Format mixte : indiquez H ou F pour chaque invité."), { kind: "ko" });
+    if (match && picked.length + guests.length > 4) return toast(tr("Un match, c'est 4 joueurs : retirez-en {n}.", { n: picked.length + guests.length - 4 }), { kind: "ko" });
     setBusy(true);
     const body = {
       name: f.name, start: `${f.date}T${f.time}:00+01:00`, club: f.club, courts: f.courts, minutes: f.minutes,
@@ -227,10 +228,11 @@ function AmericanoForm({ go, a, match: asMatch }) {
       <h2>{tr("Format")}</h2>
       <div className="card">
         {!match && <div className="am-line"><span>{tr("Terrains")}</span><Stepper label={tr("Terrains")} value={f.courts} min={1} max={20} onChange={(v) => set({ courts: v })} /></div>}
+        {match ? <p className="mut small-p" style={{ marginTop: 0 }}>{tr("4 joueurs · 1 h 30. Il peut avoir lieu en même temps que vos séances ou d'autres matchs.")}</p> : (
         <div className="field"><span className="mut">{tr("Durée")}</span>
           <div className="seg mini">{DURATION_OPTIONS.map((v) => <button type="button" key={v} className={v === f.minutes ? "on" : ""} onClick={() => set({ minutes: v })}>{fmtDuration(v)}</button>)}</div>
-        </div>
-        {match ? <div className="am-line"><span>{tr("Joueurs")}</span><Stepper label={tr("Joueurs")} value={f.max_players} min={4} max={16} onChange={(v) => { setMaxTouched(true); set({ min_players: v, max_players: v, courts: Math.ceil(v / 4) }); }} /></div> : <>
+        </div>)}
+        {match ? null : <>
         <div className="am-line"><span>{tr("Confirmé à partir de")}<small className="mut"> {tr("joueurs")}</small></span><Stepper label={tr("Minimum de joueurs")} value={f.min_players} min={4} max={64} onChange={(v) => set({ min_players: v })} /></div>
         <div className="am-line"><span>{tr("Places")}<small className="mut"> {tr("au plus")}</small></span><Stepper label={tr("Places")} value={f.max_players} min={f.min_players} max={64} onChange={(v) => { setMaxTouched(true); set({ max_players: v }); }} /></div></>}
         <div className="field am-choice"><span className="mut">{tr("Format")}</span>
@@ -257,7 +259,7 @@ function AmericanoForm({ go, a, match: asMatch }) {
               <label className="field"><span className="mut">{tr("Prix par joueur (TND)")}</span><input inputMode="decimal" value={f.price} placeholder="25" onChange={(e) => set({ price: e.target.value })} /></label>
               <label className="field"><span className="mut">{tr("Prix du terrain (TND)")}</span><input inputMode="decimal" value={f.court} placeholder="60" onChange={(e) => set({ court: e.target.value })} /></label>
             </div>
-            <p className="small-p" style={{ margin: 0 }}>{tr("Vous gagnez {net} ({n} × {price} − terrain {court})", { net: tnd(f.max_players * toMillimes(f.price) - toMillimes(f.court)), n: f.max_players, price: tnd(toMillimes(f.price)), court: tnd(toMillimes(f.court)) })}</p>
+            <p className="small-p" style={{ margin: 0 }}>{tr("Vous gagnez {net} ({n} × {price} − terrain {court})", { net: tnd(4 * toMillimes(f.price) - toMillimes(f.court)), n: 4, price: tnd(toMillimes(f.price)), court: tnd(toMillimes(f.court)) })}</p>
           </div>
         </>
       )}

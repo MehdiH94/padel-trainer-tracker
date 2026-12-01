@@ -4395,6 +4395,13 @@ def test_coach_organises_a_match(client):
     m2 = client.put(f"/americanos/{m['id']}", json={"name": "Match du soir", "start": start, "min_players": 4, "max_players": 4,
                                                    "price_millimes": 25000, "court_cost_millimes": 60000}).json()
     assert m2["kind"] == "match"  # modifié sans le type: reste un match
+    # toujours 4 joueurs, 1 h 30; en parallèle de tout (séance au même moment, autre match)
+    later = _in(5, 9)
+    m3 = client.post("/americanos", json={"name": "Matchs du jeudi", "kind": "match", "start": later, "minutes": 180, "min_players": 8, "max_players": 12}).json()
+    assert (m3["minutes"], m3["min_players"], m3["max_players"]) == (90, 4, 4)
+    assert client.post("/americanos", json={"name": "Terrain 2", "kind": "match", "start": later}).status_code == 201
+    assert client.post("/sessions", json={"start": later, "kind": "individuel", "player_ids": [p1["id"]]}).status_code == 201
+    client.post(f"/americanos/{m3['id']}/cancel")
     f = client.get("/finance").json()
     assert f["matches"] == {"count": 1, "earned_millimes": 100000, "court_costs_millimes": 60000, "net_millimes": 40000, "unpaid_millimes": 75000}
     assert f["earned_millimes"] == 100000 and f["court_costs_millimes"] == 60000 and f["cashed_millimes"] == 25000

@@ -135,7 +135,8 @@ def americano_spans(db: Session, coach_id: int) -> list[tuple[datetime, datetime
     from ..models import Americano
     return [(aware(a.start), aware(a.start) + timedelta(minutes=a.minutes or 120), a.name)
             for a in db.scalars(select(Americano).where(Americano.coach_id == coach_id, Americano.cancelled_at.is_(None),
-                                                         Americano.start.is_not(None)))]
+                                                         Americano.start.is_not(None)))
+            if (a.kind or "americano") != "match"]  # un match organisé se place en parallèle de tout: il ne bloque rien
 
 
 def _busy(db: Session, coach: Coach, with_playing: bool = True) -> list[tuple[datetime, datetime]]:

@@ -155,4 +155,6 @@ export default {
   "{n}e": "#{n}",
   "Mon classement": "My ranking",
   "L'évolution s'affichera au prochain changement du classement.": "The trend will show at the next ranking update.",
+  "4 joueurs · 1 h 30. Il peut avoir lieu en même temps que vos séances ou d'autres matchs.": "4 players · 1h30. It can take place at the same time as your sessions or other matches.",
+  "Un match, c'est 4 joueurs : retirez-en {n}.": "A match is 4 players: remove {n}.",
 };
