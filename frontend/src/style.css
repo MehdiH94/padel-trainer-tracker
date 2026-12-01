@@ -1424,3 +1424,15 @@ html, body { max-width: 100%; overflow-x: clip; }
 .swipe-row:empty { display: none; }
 .swipe-row > .feed { flex: 0 0 86%; scroll-snap-align: start; margin: 0; }
 .swipe-row > .feed:only-child { flex-basis: 100%; }
+/* cartes compactes dans la rangée: comme avant, petite place */
+.swipe-row > .feed { flex: 0 0 72%; padding: 8px 10px; gap: 8px; border-radius: 12px; box-shadow: none; }
+.swipe-row > .feed:only-child { flex-basis: 100%; }
+.swipe-row > .feed .feed-ico { width: 26px; height: 26px; border-radius: 8px; }
+.swipe-row > .feed .feed-ico .icon, .swipe-row > .feed .feed-ico svg { width: 14px; height: 14px; }
+.swipe-row > .feed .feed-body { gap: 3px; }
+.swipe-row > .feed .feed-title, .swipe-row > .feed .feed-head b { font-size: .88rem; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.swipe-row > .feed .feed-title .icon { display: none; }
+.swipe-row > .feed .feed-chips span { font-size: .7rem; padding: 1px 7px; }
+.swipe-row > .feed .small-p { font-size: .74rem; line-height: 1.25; }
+.swipe-row > .feed button.small { padding: 5px 10px; font-size: .78rem; min-height: 30px; }
+.swipe-row > .feed .feed-meter { display: none; }
