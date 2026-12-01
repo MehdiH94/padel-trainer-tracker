@@ -197,13 +197,15 @@ export default function Settings({ onBack, sub }) {
           <div className="chips">
             {[...cat.mine, ...cat.known.map((k) => k.name)].map((n) => {
               const on = sel.includes(n);
-              return <button type="button" key={n} className={"chip small" + (on ? " on" : "")} aria-pressed={on} onClick={() => toggleClub(n)}>{on && <Icon name="check" size={13} />} {n}</button>;
+              const wait = cat.pending?.includes(n), no = cat.refused?.includes(n);
+              return <button type="button" key={n} className={"chip small" + (on ? " on" : "")} aria-pressed={on} onClick={() => toggleClub(n)}>{on && <Icon name="check" size={13} />} {n}{on && wait && <small className="chip-note"> · {t("à confirmer")}</small>}{on && no && <small className="chip-note"> · {t("refusé")}</small>}</button>;
             })}
             {newClubs.map((c, i) => (
               <button type="button" key={"new" + i} className="chip small on" aria-label={t("Retirer {name}", { name: c.name })} onClick={() => { setNewClubs(newClubs.filter((_, j) => j !== i)); changed("clubs"); }}><Icon name="plus" size={13} /> {c.name}</button>
             ))}
           </div>
         )}
+        {cat?.pending?.length > 0 && <div className="mut small-p" style={{ marginTop: 8 }}><Icon name="clock" size={13} /> {t("Un club que vous ajoutez est confirmé par l'administrateur : vos joueurs le voient ensuite.")}</div>}
         <div className="newclub">
           <input placeholder={t("Autre club…")} aria-label={t("Nom du club")} value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addClub(); } }} />
           <input placeholder={t("Téléphone (facultatif)")} aria-label={t("Téléphone du club")} inputMode="tel" value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} />

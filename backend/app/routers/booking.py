@@ -296,7 +296,8 @@ def summary(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)
     out["americano"] = len(pending_requests(coach, db))  # joueurs qui demandent une place dans un americano
     if signups.is_admin(coach):  # administrateur: inscriptions de joueurs à confirmer
         out |= {"admin": True, "coach_id": coach.id, "signups": db.scalar(select(func.count(Player.id)).where(Player.signup_status == "a_valider"))
-                + db.scalar(select(func.count(Coach.id)).where(Coach.signup_status == "a_valider"))}
+                + db.scalar(select(func.count(Coach.id)).where(Coach.signup_status == "a_valider"))
+                + db.scalar(select(func.count(Club.id)).where(Club.status == "a_valider", Club.removed.is_(False), Club.active.is_(True)))}
     return out
 
 

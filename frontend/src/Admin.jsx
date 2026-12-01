@@ -100,6 +100,26 @@ function Flyers() {
   );
 }
 
+// Club ajouté par un coach (« j'entraîne à… »): compte pour les joueurs (Réserver, lien et flyer du club) une fois confirmé
+function ClubRequest({ r, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const act = async (what) => {
+    setBusy(true);
+    try { await api(`/admin/club-requests/${r.id}/${what}`, { method: "POST" }); toast(what === "validate" ? t("Club confirmé : {coach} est prévenu", { coach: r.coach_name }) : t("Club refusé")); onDone(); }
+    catch (x) { toastError(x); setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <div className="row"><div style={{ minWidth: 0 }}><b>{r.club}</b><div className="mut small-p">{t("Ajouté par {coach}", { coach: r.coach_name })} · {r.coach_email}</div>
+        <div className="mut small-p">{r.new_club ? t("Nouveau club dans l'application") : r.other_coaches.length ? t("Déjà dans ce club : {names}", { names: r.other_coaches.join(", ") }) : ""}</div></div></div>
+      <div className="actions">
+        <button className="small" disabled={busy} onClick={() => act("validate")}><Icon name="check" size={15} /> {t("Confirmer")}</button>
+        <button className="small sec danger" disabled={busy} onClick={() => act("refuse")}>{t("Refuser")}</button>
+      </div>
+    </div>
+  );
+}
+
 // Coach inscrit lui-même: rien n'est possible pour lui tant qu'un administrateur ne l'a pas confirmé
 function CoachSignup({ c, onDone }) {
   const [busy, setBusy] = useState(false);
@@ -137,9 +157,11 @@ function Signups({ refreshSummary }) {
   const [list, setList] = useState(() => peek("/admin/signups?status=a_valider") ?? null);
   const [coaches, setCoaches] = useState(() => peek("/admin/coach-signups") ?? []);
   const [status, setStatus] = useState("a_valider");
+  const [clubReqs, setClubReqs] = useState(() => peek("/admin/club-requests") ?? []);
   const load = () => {
     api(`/admin/signups?status=${status}`).then(setList).catch(toastError);
     api("/admin/coach-signups").then(setCoaches).catch(() => {});
+    api("/admin/club-requests").then(setClubReqs).catch(() => {});
     refreshSummary?.();
   };
   useEffect(load, [status]);
@@ -150,6 +172,12 @@ function Signups({ refreshSummary }) {
           <h2 style={{ marginTop: 0 }}>{t("Coachs à confirmer ({n})", { n: coaches.length })}</h2>
           {coaches.map((c) => <CoachSignup key={c.id} c={c} onDone={load} />)}
           <h2>{t("Joueurs")}</h2>
+        </>
+      )}
+      {clubReqs.length > 0 && (
+        <>
+          <h2 style={{ marginTop: 0 }}>{t("Clubs à confirmer ({n})", { n: clubReqs.length })}</h2>
+          {clubReqs.map((r) => <ClubRequest key={r.id} r={r} onDone={load} />)}
         </>
       )}
       <p className="mut small-p">{t("Joueurs inscrits par le lien de leur coach ou par le lien public : vérifiez le niveau et les doublons.")}</p>

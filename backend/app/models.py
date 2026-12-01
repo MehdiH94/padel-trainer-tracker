@@ -177,6 +177,9 @@ class Club(Base):
     auto_send: Mapped[bool] = mapped_column(default=True)  # envoyer le SMS dès la création de la séance
     active: Mapped[bool] = mapped_column(default=True)  # le coach entraîne dans ce club (Réglages › Mes clubs)
     removed: Mapped[bool] = mapped_column(default=False)  # retiré de l'application par un administrateur (historique gardé)
+    # Club ajouté par un coach: confirmé par l'administrateur avant de compter (joueurs, lien et flyer du club).
+    # None = confirmé (clubs d'avant, ou ajoutés par un administrateur) / a_valider / refuse
+    status: Mapped[str | None] = mapped_column(String(12), nullable=True)
 
 
 class TrainingSession(Base):

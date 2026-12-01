@@ -425,3 +425,49 @@ def edit_club(key: str, body: ClubIn, admin: Coach = Depends(current_admin), db:
         c.phone = phone or c.phone
     db.commit()
     return {"ok": True}
+
+
+# --- Clubs ajoutés par les coachs: confirmés par l'administrateur avant de compter --------------------------------
+
+def _club_request(db: Session, club_id: int) -> Club:
+    c = db.get(Club, club_id)
+    if not c or c.removed or c.status not in ("a_valider", "refuse"):
+        raise HTTPException(404, "Demande introuvable")
+    return c
+
+
+@router.get("/club-requests")
+def club_requests(admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    """Clubs qu'un coach a ajoutés (« j'entraîne à… »): à confirmer avant d'être montrés aux joueurs."""
+    from ..services import affiliation
+    out = []
+    for c in db.scalars(select(Club).where(Club.status == "a_valider", Club.removed.is_(False), Club.active.is_(True)).order_by(Club.id)):
+        coach = db.get(Coach, c.coach_id)
+        others = [x.name for x in affiliation.coaches_at(db, c.name) if x.id != coach.id]
+        out.append({"id": c.id, "club": c.name, "coach_id": coach.id, "coach_name": coach.name, "coach_email": coach.email,
+                    "other_coaches": others, "new_club": not others and c.name not in affiliation.all_club_names(db)})
+    return out
+
+
+@router.post("/club-requests/{club_id}/validate")
+def validate_club(club_id: int, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    from ..services.affiliation import sync_coach_club
+    from ..services.booking import notify_coach
+    c = _club_request(db, club_id)
+    c.status = None
+    db.flush()
+    sync_coach_club(db, db.get(Coach, c.coach_id))  # joueurs venus par le lien du club: dans sa liste
+    notify_coach(db, c.coach_id, f"Club confirmé : {c.name}", f"Votre club {c.name} est confirmé : vos joueurs peuvent réserver avec vous dans ce club.")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/club-requests/{club_id}/refuse")
+def refuse_club(club_id: int, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    from ..services.booking import notify_coach
+    c = _club_request(db, club_id)
+    c.status = "refuse"
+    notify_coach(db, c.coach_id, f"Club non confirmé : {c.name}",
+                 f"L'administrateur n'a pas confirmé {c.name} dans vos clubs. Écrivez-lui si c'est une erreur.")
+    db.commit()
+    return {"ok": True}

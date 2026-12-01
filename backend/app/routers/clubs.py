@@ -38,7 +38,13 @@ class ClubIn(BaseModel):
 
 def club_out(c: Club) -> dict:
     return {"id": c.id, "name": c.name, "phone": c.phone, "sms_template": c.sms_template, "auto_send": c.auto_send, "active": c.active,
-            "default_template": courts.DEFAULT_TEMPLATE}
+            "default_template": courts.DEFAULT_TEMPLATE, "status": c.status or "validee"}
+
+
+def _new_status(coach: Coach) -> str | None:
+    """Club ajouté par un coach: à confirmer par l'administrateur (un administrateur: confirmé d'office)."""
+    from ..services.signups import is_admin
+    return None if is_admin(coach) else "a_valider"
 
 
 def _key(name: str) -> str:
@@ -62,12 +68,15 @@ def list_clubs(all: bool = False, coach: Coach = Depends(current_coach), db: Ses
 @router.get("/clubs/catalog")
 def clubs_catalog(coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
     """Clubs connus dans l'application (ceux de tous les coachs), et ceux où ce coach entraîne."""
-    mine = sorted((c.name for c in db.scalars(select(Club).where(Club.coach_id == coach.id, Club.active.is_(True)))), key=_key)
+    rows = list(db.scalars(select(Club).where(Club.coach_id == coach.id, Club.active.is_(True))))
+    mine = sorted((c.name for c in rows), key=_key)
+    pending = sorted(c.name for c in rows if c.status == "a_valider")
+    refused = sorted(c.name for c in rows if c.status == "refuse")
     known: dict[str, dict] = {}
     for c in db.scalars(select(Club).where(Club.removed.is_(False)).order_by(Club.name)):
         if _key(c.name) not in known and _key(c.name) not in {_key(m) for m in mine}:
             known[_key(c.name)] = {"name": c.name.strip(), "phone": c.phone}
-    return {"mine": mine, "known": sorted(known.values(), key=lambda x: x["name"])}
+    return {"mine": mine, "known": sorted(known.values(), key=lambda x: x["name"]), "pending": pending, "refused": refused}
 
 
 class NewClub(BaseModel):
@@ -98,11 +107,13 @@ def select_clubs(body: SelectionIn, coach: Coach = Depends(current_coach), db: S
     own = {_key(c.name): c for c in db.scalars(select(Club).where(Club.coach_id == coach.id))}
     for k, c in own.items():
         c.active = k in wanted or k in extra
+        if c.active and c.status == "refuse":  # club refusé choisi à nouveau: nouvelle demande
+            c.status = _new_status(coach)
     for k in set(wanted) | set(extra):
         if k not in own:
             name = known[k].name.strip() if k in known else extra[k].name.strip() if k in extra else wanted[k]
             phone = (extra[k].phone if k in extra else "") or (known[k].phone if k in known else "")
-            db.add(Club(coach_id=coach.id, name=name, phone=phone))
+            db.add(Club(coach_id=coach.id, name=name, phone=phone, status=_new_status(coach)))
         elif k in extra and extra[k].phone and not own[k].phone:
             own[k].phone = extra[k].phone
     db.flush()
@@ -117,7 +128,7 @@ def create_club(body: ClubIn, coach: Coach = Depends(current_coach), db: Session
     from ..services import clubs as clubs_svc
     by_core = {clubs_svc.core(c.name): c.name for c in db.scalars(select(Club).where(Club.removed.is_(False)))}
     body.name = by_core.get(clubs_svc.core(body.name)) or clubs_svc.standard(body.name)  # même club: même nom partout
-    c = Club(coach_id=coach.id, **body.model_dump())
+    c = Club(coach_id=coach.id, **body.model_dump(), status=_new_status(coach))
     db.add(c)
     db.flush()
     from ..services.affiliation import sync_coach_club

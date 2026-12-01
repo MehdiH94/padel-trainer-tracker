@@ -44,7 +44,7 @@ def _names(s: str | None) -> list[str]:
 def all_club_names(db: Session) -> list[str]:
     """Clubs de l'application (un nom par club, chez au moins un coach qui y entraîne)."""
     out: dict[str, str] = {}
-    for n in db.scalars(select(Club.name).where(Club.active.is_(True), Club.removed.is_(False))):
+    for n in db.scalars(select(Club.name).where(Club.active.is_(True), Club.removed.is_(False), Club.status.is_(None))):
         out.setdefault(clubs_svc.core(n), n.strip())
     return sorted(out.values())
 
@@ -68,7 +68,7 @@ def confirmed(c: Coach) -> bool:
 
 def coaches_at(db: Session, club: str) -> list[Coach]:
     """Coachs confirmés qui entraînent dans ce club."""
-    ids = {c.coach_id for c in db.scalars(select(Club).where(Club.active.is_(True), Club.removed.is_(False)))
+    ids = {c.coach_id for c in db.scalars(select(Club).where(Club.active.is_(True), Club.removed.is_(False), Club.status.is_(None)))
            if clubs_svc.core(c.name) == clubs_svc.core(club)}
     return [c for c in db.scalars(select(Coach).where(Coach.id.in_(ids)).order_by(Coach.name)) if confirmed(c)] if ids else []
 

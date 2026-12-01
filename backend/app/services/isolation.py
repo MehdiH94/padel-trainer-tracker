@@ -39,14 +39,20 @@ def same_world(db: Session, coach: Coach, p: Player) -> bool:
     return is_test_coach(coach) == is_test_player(db, p)
 
 
+def confirmed(coach: Coach) -> bool:
+    """Coach confirmé par l'administrateur: jamais montré aux joueurs avant."""
+    return coach.signup_status in (None, "validee")
+
+
 def can_use(db: Session, coach: Coach, p: Player) -> bool:
     """Même monde, et coach permis au joueur (inscrit par un lien de coach ou de club: ses coachs seulement)."""
     from .affiliation import allows
-    return same_world(db, coach, p) and allows(db, coach, p)
+    return confirmed(coach) and same_world(db, coach, p) and allows(db, coach, p)
 
 
 def visible_coaches(db: Session, p: Player) -> list[Coach]:
     """Coachs que ce joueur peut voir et chez qui il peut réserver."""
     from .affiliation import scope
     allowed = scope(db, p) if not getattr(p, "_guest", False) else None
-    return [c for c in db.scalars(select(Coach).order_by(Coach.name)) if same_world(db, c, p) and (allowed is None or c.id in allowed)]
+    return [c for c in db.scalars(select(Coach).order_by(Coach.name))
+            if confirmed(c) and same_world(db, c, p) and (allowed is None or c.id in allowed)]

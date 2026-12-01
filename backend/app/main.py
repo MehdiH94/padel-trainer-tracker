@@ -30,6 +30,7 @@ Base.metadata.create_all(engine)
 
 # Petites migrations pour une base déjà en service: create_all n'ajoute pas les colonnes aux tables existantes.
 NEW_COLUMNS = [
+    ("clubs", "status", "VARCHAR(12)"),
     ("americanos", "kind", "VARCHAR(10) DEFAULT 'americano'"), ("americanos", "price_millimes", "INTEGER DEFAULT 0"),
     ("americanos", "court_cost_millimes", "INTEGER DEFAULT 0"), ("americano_entries", "paid", "BOOLEAN DEFAULT 0"),
     ("players", "access", "VARCHAR(10)"), ("players", "access_coaches", "TEXT DEFAULT ''"), ("players", "access_clubs", "TEXT DEFAULT ''"),

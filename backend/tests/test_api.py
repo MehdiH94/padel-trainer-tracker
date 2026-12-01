@@ -80,8 +80,19 @@ def open_week(c, auto_confirm=True):
     })
 
 
+def confirm_clubs():
+    """L'administrateur confirme les clubs ajoutés par les coachs (comptent ensuite pour les joueurs)."""
+    from app.models import Club
+    with TestSession() as db:
+        for c in db.query(Club).filter(Club.status == "a_valider"):
+            c.status = None
+        db.commit()
+
+
 def mkclub(c, **extra):
-    return c.post("/clubs", json={"name": "Padel Club La Marsa", "phone": "71 123 456", **extra}).json()
+    r = c.post("/clubs", json={"name": "Padel Club La Marsa", "phone": "71 123 456", **extra}).json()
+    confirm_clubs()
+    return r
 
 
 def free_court(c, start, minutes=120, club=None):
@@ -454,7 +465,9 @@ def test_manual_courts_crud_and_session_with_booked_court(client):
 # --- Réservation des terrains par SMS ----------------------------------
 
 def mkclub(c, **extra):
-    return c.post("/clubs", json={"name": "Padel Club La Marsa", "phone": "71 123 456", **extra}).json()
+    r = c.post("/clubs", json={"name": "Padel Club La Marsa", "phone": "71 123 456", **extra}).json()
+    confirm_clubs()
+    return r
 
 
 def test_court_sms_sent_when_session_created(client):
@@ -824,6 +837,7 @@ def test_player_books_with_another_coach_and_sees_coach_page(client):
     open_week(other)
     other.put("/booking/settings", json={**other.get("/booking/settings").json(), "bio": "Ancien joueur pro.", "specialties": ["Smash", "Bandeja", "Inconnu"]})
     club = other.post("/clubs", json={"name": "Club Carthage", "phone": "71 000 000"}).json()
+    confirm_clubs()
     slots = pc.get("/me/slots").json()
     day = _day_of(slots[3])
     coaches = pc.get("/me/coaches").json()
@@ -972,6 +986,7 @@ def test_coach_chooses_clubs(client):
     assert cat["mine"] == ["Club Carthage", "Hammamet Padel"] and cat["known"] == [{"name": "Padel Club La Marsa", "phone": "+21671123456"}]
     assert [(c["name"], c["phone"]) for c in client.get("/clubs").json()] == [("Club Carthage", "+21671000000"), ("Hammamet Padel", "+21672111222")]
     assert len(client.get("/clubs?all=true").json()) == 3  # La Marsa reste en base (historique)
+    confirm_clubs()
     _, pc = player_client(client)
     me_coach = next(c for c in pc.get("/me/coaches").json() if c["mine"])
     assert me_coach["clubs"] == ["Club Carthage", "Hammamet Padel"]
@@ -1913,6 +1928,7 @@ def two_worlds(client, monkeypatch):
     tc = register("coach.test@padel.tn")
     open_week(tc, auto_confirm=False)
     tc.post("/clubs", json={"name": "Club Agents", "phone": "71 000 001"})
+    confirm_clubs()
     return client, tc
 
 
@@ -4269,6 +4285,7 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     b.post("/clubs", json={"name": "Gamart", "phone": "71 000 002"})  # même club, écrit autrement
     c = register("c@b.tn")
     c.post("/clubs", json={"name": "Carthage", "phone": "71 000 003"})
+    confirm_clubs()
     names = lambda pc: sorted(x["name"] for x in pc.get("/me/coaches").json())  # noqa: E731
     from app.models import Coach
     from sqlalchemy import select
@@ -4296,6 +4313,16 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     # un coach qui entraîne ensuite à Gammarth le récupère aussi, et le joueur le voit (à Gammarth seulement)
     d = register("d@b.tn")
     d.post("/clubs", json={"name": "Club de Gammarth", "phone": "71 000 004"})
+    assert d.get("/players").json() == []  # club pas encore confirmé par l'administrateur: rien
+    d_club = d.get("/clubs").json()[0]
+    assert d_club["status"] == "a_valider"
+    import os
+    os.environ["ADMIN_EMAILS"] = "a@b.tn"
+    try:
+        assert [r["coach_name"] for r in client.get("/admin/club-requests").json()] == ["Coach Test"]
+        assert client.post(f"/admin/club-requests/{d_club['id']}/validate").json()["ok"]
+    finally:
+        os.environ.pop("ADMIN_EMAILS", None)
     assert [x["name"] for x in d.get("/players").json()] == ["Nour Lien"]
     assert len(pg.get("/me/coaches").json()) == 3 and pg.get("/me/clubs").json() == ["Club De Gammarth"]
     # un coach pas encore confirmé par l'administrateur ne récupère personne en se déclarant dans le club
