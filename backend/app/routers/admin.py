@@ -89,6 +89,8 @@ def validate_coach(coach_id: int, body: ValidateIn | None = None, admin: Coach =
     """Le coach peut utiliser l'application (une fois son e-mail vérifié): il est prévenu par e-mail."""
     c = _coach_signup(db, coach_id)
     c.signup_status = "validee"
+    from ..services.affiliation import sync_coach_club
+    sync_coach_club(db, c)  # confirmé: les joueurs venus par le lien de ses clubs rejoignent sa liste
     db.commit()
     signups.confirmed(c.email, c.name, "coach", body.base if body else "")
     return signups.coach_out(c)

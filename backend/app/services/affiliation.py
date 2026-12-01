@@ -61,10 +61,16 @@ def find_club(db: Session, key: str) -> str | None:
     return None
 
 
+def confirmed(c: Coach) -> bool:
+    """Coach confirmé par l'administrateur (un coach inscrit seul ne compte pas tant qu'il ne l'est pas)."""
+    return c.signup_status in (None, "validee")
+
+
 def coaches_at(db: Session, club: str) -> list[Coach]:
+    """Coachs confirmés qui entraînent dans ce club."""
     ids = {c.coach_id for c in db.scalars(select(Club).where(Club.active.is_(True), Club.removed.is_(False)))
            if clubs_svc.core(c.name) == clubs_svc.core(club)}
-    return [c for c in db.scalars(select(Coach).where(Coach.id.in_(ids)).order_by(Coach.name))] if ids else []
+    return [c for c in db.scalars(select(Coach).where(Coach.id.in_(ids)).order_by(Coach.name)) if confirmed(c)] if ids else []
 
 
 def club_path(name: str) -> str:
@@ -138,19 +144,23 @@ def club_players(db: Session, club: str) -> list[Player]:
 def attach_club(db: Session, p: Player, club: str) -> None:
     """Joueur venu par le lien d'un club: dans la liste de joueurs de chaque coach du club (ils peuvent l'inviter)."""
     from .accounts import row_for_coach
+    from .isolation import same_world
     acc = account_for_access(db, p)
     for c in coaches_at(db, club):
-        if c.player_id != acc.id:  # pas chez lui-même (coach joueur)
+        if c.player_id != acc.id and same_world(db, c, acc):  # pas chez lui-même; comptes test à part
             row_for_coach(db, acc, c)
 
 
 def sync_coach_club(db: Session, coach: Coach) -> None:
     """Coach qui entraîne (désormais) dans un club: les joueurs venus par le lien du club rejoignent sa liste."""
     from .accounts import row_for_coach
+    from .isolation import same_world
     from .marketplace import coach_clubs
+    if not confirmed(coach):  # coach pas encore confirmé par l'administrateur: rien (refait à sa confirmation)
+        return
     for club in coach_clubs(db, coach):
         for p in club_players(db, club):
-            if coach.player_id != p.id:
+            if coach.player_id != p.id and same_world(db, coach, p):
                 row_for_coach(db, p, coach)
 
 

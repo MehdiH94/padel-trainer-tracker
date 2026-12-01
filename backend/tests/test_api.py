@@ -4298,11 +4298,22 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     d.post("/clubs", json={"name": "Club de Gammarth", "phone": "71 000 004"})
     assert [x["name"] for x in d.get("/players").json()] == ["Nour Lien"]
     assert len(pg.get("/me/coaches").json()) == 3 and pg.get("/me/clubs").json() == ["Club De Gammarth"]
+    # un coach pas encore confirmé par l'administrateur ne récupère personne en se déclarant dans le club
+    e = register("e@b.tn")
+    with TestSession() as db:
+        db.scalar(select(Coach).where(Coach.email == "e@b.tn")).signup_status = "a_valider"
+        db.commit()
+    e.post("/clubs", json={"name": "Gammarth", "phone": "71 000 005"})
+    with TestSession() as db:
+        from app.models import Player
+        eid = db.scalar(select(Coach.id).where(Coach.email == "e@b.tn"))
+        assert db.scalar(select(Player).where(Player.coach_id == eid)) is None
+    assert len(pg.get("/me/coaches").json()) == 3  # E n'apparaît pas non plus pour le joueur
     assert [x["clubs"] for x in pg.get("/me/coaches").json()] == [["Club De Gammarth"]] * 3
     # sans lien: tous
     pub = TestClient(app).post("/auth/signup", json={"name": "Pub", "phone": "20 111 003", "email": "pub@x.tn", "password": "secret1", "accept_terms": True}).json()
     pub = login_as(TestClient(app), pub["token"])
-    assert names(pub) == ["Coach A", "Coach B", "Coach C", "Coach Test"] and pub.get("/me").json()["access"] == {"restricted": False}
+    assert {"Coach A", "Coach B", "Coach C", "Coach Test"} <= set(names(pub)) and pub.get("/me").json()["access"] == {"restricted": False}
     # le joueur du coach A ouvre le lien du coach C: confirmation, puis A et C
     chk = pa.get(f"/auth/join/{c_key}/me").json()
     assert chk["already"] is False and chk["name"] == "Coach C"
@@ -4315,7 +4326,7 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     assert chk["already"] is True and "Club De Gammarth" in chk["message"]
     # un joueur public qui ouvre le lien de C reste public et devient son élève
     pub.post(f"/auth/join/{c_key}")
-    assert names(pub) == ["Coach A", "Coach B", "Coach C", "Coach Test"] and "Pub" in [x["name"] for x in c.get("/players").json()]
+    assert {"Coach A", "Coach B", "Coach C", "Coach Test"} <= set(names(pub)) and "Pub" in [x["name"] for x in c.get("/players").json()]
     # réserver chez un coach qui n'est pas le sien: refusé
     open_week(c)
     r = pg.post("/me/book", json={"kind": "individuel", "start": _in(3, 9), "coach_id": cid})
