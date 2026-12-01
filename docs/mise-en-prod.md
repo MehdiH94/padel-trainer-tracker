@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-02 (2) : prix de départ sur la page d'un coach, photo d'Omar
+Ce qui change pour les utilisateurs :
+- Page publique d'un coach (sans compte) : le prix « dès … / joueur » du premier jour (aujourd'hui) était trop haut (formules à deux et en groupe oubliées le jour même) ; il est maintenant le même que dans Réserver.
+- Photo de profil d'Omar Ben Mansour : image de sa vidéo, recadrée en carré, posée une fois s'il n'en avait pas.
+Tickets inclus : aucun (9603f27..)
+Migrations de données : une fois au démarrage (photo_omar_v1) : photo du coach nommé Omar Ben Mansour, seulement s'il n'en a pas ; une photo choisie par le coach n'est jamais remplacée.
+Risques et retour arrière : faible. Sauvegarde de la base et retour à 9603f27 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (226 tests backend) ; sandbox : même prix de départ chaque jour pour le coach démo.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-02 : dictée des coachs, vidéos de Hatem et d'Omar
 Ce qui change pour les utilisateurs :
 - Coachs : dictée au micro dans les notes de séance, les notes sur un joueur et les retours de match (texte transcrit en direct, relu avant d'enregistrer). Le micro n'apparaît que si le service de dictée répond.
