@@ -201,6 +201,9 @@ def invite_accept(token: str, body: InviteAccept, request: Request, db: Session 
     p.gender, p.category = body.gender or p.gender, body.category or p.category
     _profile(p, body.dominant_hand, body.side, body.goals)
     p.fav_coaches = str(p.coach_id)  # son coach: favori d'office (choisi d'office dans Réserver)
+    if not p.access:  # invité par son coach: comme le lien de ce coach, il ne voit que lui (et ceux qu'il ajoutera)
+        from ..services import affiliation
+        affiliation.restrict_new(db, p, "coach", db.get(Coach, p.coach_id))
     p.email, p.password_hash, p.invite_token = email, hash_password(body.password), None
     p.terms_accepted_at = datetime.now(timezone.utc)
     p.contact_channel = body.contact_channel or p.contact_channel or "email"  # version bêta: tout par e-mail
@@ -278,26 +281,49 @@ def coach_link(coach: Coach = Depends(current_coach), db: Session = Depends(get_
     return {"path": out}
 
 
+def _link(db: Session, token: str):
+    from ..services import affiliation
+    kind, target = affiliation.resolve(db, token)
+    if kind is None:
+        raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
+    return kind, target
+
+
 @router.get("/join/{token}")
 def join_info(token: str, db: Session = Depends(get_db)):
-    c = coachlink.find(db, token)
-    if not c:
-        raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
-    return {"coach_name": c.name, "coach_id": c.id}
+    """Lien d'affiliation: d'un coach (/inscription/<nom>), ou d'un club (/inscription/club/<nom>, clé « club:<nom> »)."""
+    from ..services import affiliation
+    kind, target = _link(db, token)
+    if kind == "coach":
+        return {"kind": "coach", "coach_name": target.name, "coach_id": target.id}
+    return {"kind": "club", "club_name": target, "coach_name": target,
+            "coaches": [c.name for c in affiliation.coaches_at(db, target)]}
+
+
+@router.get("/join/{token}/me")
+def join_check(token: str, player: Player = Depends(current_player), db: Session = Depends(get_db)):
+    """Avant de confirmer: déjà associé à ce coach (ou à ce club) ?"""
+    from ..services import affiliation
+    kind, target = _link(db, token)
+    why = affiliation.covered(db, player, kind, target)
+    name = target.name if kind == "coach" else target
+    if why is None:
+        return {"kind": kind, "name": name, "already": False, "restricted": affiliation.scope(db, player) is not None}
+    msg = (f"Vous êtes déjà associé à {name}." if why in ("coach", "club")
+           else f"Vous êtes déjà associé à {name}, par le club {why}.")
+    return {"kind": kind, "name": name, "already": True, "message": msg}
 
 
 @router.post("/join/{token}")
 def join_coach(token: str, player: Player = Depends(current_player), db: Session = Depends(get_db)):
-    """Joueur déjà inscrit qui ouvre le lien d'un coach: il devient aussi son élève (fiche chez lui, coach favori)."""
-    c = coachlink.find(db, token)
-    if not c:
+    """Joueur déjà inscrit qui ouvre un lien et confirme: le coach (ou les coachs du club) s'ajoute à ses coachs."""
+    from ..services import affiliation, isolation
+    kind, target = _link(db, token)
+    if kind == "coach" and not isolation.same_world(db, target, player):
         raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
-    from ..services import isolation
-    if not isolation.same_world(db, c, player):
-        raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
-    coachlink.attach(db, player, c)
+    affiliation.join(db, player, kind, target)
     db.commit()
-    return {"ok": True, "coach_name": c.name}
+    return {"ok": True, "kind": kind, "coach_name": target.name if kind == "coach" else target}
 
 
 @router.post("/signup")
@@ -323,11 +349,12 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
     if db.scalar(select(Coach.id).where(func.lower(Coach.email) == email)) or \
             db.scalar(select(Player.id).where(func.lower(Player.email) == email, Player.password_hash.is_not(None))):
         raise HTTPException(409, "Cette adresse e-mail a déjà un compte : connectez-vous, ou utilisez une autre adresse.")
-    coach = None
+    coach, club = None, None
     if body.coach_token:
-        coach = coachlink.find(db, body.coach_token)
-        if not coach:
-            raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
+        from ..services import affiliation
+        kind, target = _link(db, body.coach_token)
+        coach, club = (target, None) if kind == "coach" else (None, target)
+    if coach:
         taken = db.scalar(select(Player).where(Player.coach_id == coach.id, Player.phone == phone))
         if taken and has_account(taken):
             raise HTTPException(409, "Ce numéro a déjà un compte chez ce coach : connectez-vous (ou « Mot de passe oublié »).")
@@ -335,6 +362,9 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
                gender=body.gender, category=body.category, contact_channel="email", fav_coaches=str(coach.id) if coach else "", open_signup=True,
                terms_accepted_at=datetime.now(timezone.utc), plays=body.plays)
     _profile(p, body.dominant_hand, body.side, body.goals)
+    if coach or club:  # lien d'un coach ou d'un club: il ne verra que ce coach, ou les coachs de ce club
+        from ..services import affiliation
+        affiliation.restrict_new(db, p, "coach" if coach else "club", coach or club)
     db.add(p)
     db.flush()
     coachlink.free_email(db, email, p.id)

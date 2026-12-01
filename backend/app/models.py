@@ -96,6 +96,10 @@ class Player(Base):
     open_signup: Mapped[bool] = mapped_column(default=False)  # inscrit seul (lien public ou lien général d'un coach): l'administrateur confirme avant tout
     fav_coaches: Mapped[str] = mapped_column(String(120), default="")  # coachs favoris (ids séparés par des virgules), choisis d'office dans Réserver
     fav_clubs: Mapped[str] = mapped_column(Text, default="")  # clubs favoris (noms séparés par « | »)
+    # Affiliation (services/affiliation): "lien" = inscrit par le lien d'un coach ou d'un club, ne voit que ses coachs
+    access: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    access_coaches: Mapped[str] = mapped_column(Text, default="")  # ids des coachs (liens de coach ouverts)
+    access_clubs: Mapped[str] = mapped_column(Text, default="")  # clubs (liens de club ouverts), noms séparés par « | »
     dominant_hand: Mapped[str] = mapped_column(String(10), default="droitier")
     side: Mapped[str] = mapped_column(String(10), default="drive")
     goals: Mapped[str] = mapped_column(Text, default="")

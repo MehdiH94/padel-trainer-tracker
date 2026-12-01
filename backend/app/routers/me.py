@@ -12,7 +12,7 @@ from ..auth import current_account, current_player
 from ..constants import CAPACITY
 from ..db import get_db
 from ..models import Attendance, Booking, Coach, CreditTx, Player, Proposal, TrainingSession
-from ..services import booking as svc
+from ..services import affiliation, booking as svc
 from ..services import family, group_booking, groups, isolation, marketplace
 from ..services import email_verification as verification
 from ..services.accounts import linked, row_for_coach
@@ -24,6 +24,7 @@ from ..schemas import CHANNELS
 from .profile import build_profile, skills_of
 
 router = APIRouter(prefix="/me", tags=["joueur"])
+NOT_MY_COACH = "Ce coach ne fait pas partie de vos coachs : demandez-lui son lien d'inscription pour l'ajouter."
 
 
 def _prices(coach: Coach) -> dict:
@@ -53,6 +54,7 @@ def me(player: Player = Depends(current_player), db: Session = Depends(get_db)):
         "profile_id": player.id, "kid": player.guardian_id is not None, "birth_year": player.birth_year,
         "family": [{"id": m.id, "name": m.name, "kid": m.guardian_id is not None, "birth_year": m.birth_year,
                     "gender": m.gender, "category": m.category, "plays": m.plays is not False} for m in family.members(db, player)],
+        "access": affiliation.summary(db, player),  # inscrit par un lien de coach ou de club: ses coachs seulement
     }
 
 
@@ -247,6 +249,8 @@ def book(body: BookIn, player: Player = Depends(current_player), db: Session = D
         raise HTTPException(422, "Choisissez d'abord un coach.")
     if not isolation.same_world(db, coach, player):  # compte test chez un vrai coach (ou l'inverse)
         raise HTTPException(404, "Coach introuvable")
+    if not isolation.can_use(db, coach, player):
+        raise HTTPException(403, NOT_MY_COACH)
     row = row_for_coach(db, player, coach)  # fiche du joueur chez ce coach (créée au besoin)
     try:
         if s:
@@ -554,7 +558,7 @@ def coach_absences(player: Player = Depends(current_player), db: Session = Depen
 @router.get("/coaches/{coach_id}")
 def coach_page(coach_id: int, player: Player = Depends(current_player), db: Session = Depends(get_db)):
     coach = db.get(Coach, coach_id)
-    if not coach or not isolation.same_world(db, coach, player):
+    if not coach or not isolation.can_use(db, coach, player):
         raise HTTPException(404, "Coach introuvable")
     row = row_for_coach(db, player, coach, create=False)
     return marketplace.coach_profile(db, coach, player) | {"credits_millimes": credit_balance(db, row.id) if row else 0}
@@ -562,7 +566,7 @@ def coach_page(coach_id: int, player: Player = Depends(current_player), db: Sess
 
 @router.get("/clubs")
 def clubs(player: Player = Depends(current_player), db: Session = Depends(get_db)):
-    return marketplace.all_clubs(db, isolation.visible_coaches(db, player))
+    return marketplace.all_clubs(db, isolation.visible_coaches(db, player), player)
 
 
 @router.get("/offers")
@@ -613,7 +617,7 @@ def create_group(body: GroupIn, player: Player = Depends(current_player), db: Se
     """L'organisateur choisit un créneau et les formules (à deux, en groupe): il invite ensuite ses partenaires."""
     _require_verified(player)
     coach = db.get(Coach, body.coach_id)
-    if not coach or not isolation.same_world(db, coach, player):
+    if not coach or not isolation.can_use(db, coach, player):
         raise HTTPException(404, "Coach introuvable")
     start = body.start if body.start.tzinfo else body.start.replace(tzinfo=timezone.utc)
     try:
@@ -697,6 +701,8 @@ def join_request(booking_id: int, body: JoinRequestIn, player: Player = Depends(
     coach = db.get(Coach, root.coach_id)
     if not isolation.same_world(db, coach, player):
         raise HTTPException(404, "Demande introuvable")
+    if not isolation.can_use(db, coach, player):
+        raise HTTPException(403, NOT_MY_COACH)
     others = [db.get(Player, x.player_id) for x in db.scalars(select(Booking).where(
         Booking.status == "en_attente", (Booking.id == root.id) | (Booking.group_id == root.id)))]
     if any(o.id in {p.id for p in linked(db, player)} for o in others):

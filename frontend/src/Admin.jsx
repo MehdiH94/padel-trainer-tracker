@@ -65,6 +65,41 @@ function PublicLink() {
   );
 }
 
+// Flyers A5 avec QR code: lien public, un par coach (le joueur ne voit que ce coach), un par club (ses coachs)
+function Flyers() {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  useEffect(() => { if (open && !data) api("/flyer/list").then(setData).catch(toastError); }, [open]);
+  const copy = (path) => navigator.clipboard?.writeText(location.origin + path).then(() => toast(t("Lien copié"))).catch(() => {});
+  const Line = ({ name, sub, link, flyer }) => (
+    <div className="flyer-line">
+      <div style={{ minWidth: 0 }}><b>{name}</b>{sub && <div className="mut small-p">{sub}</div>}<div className="mut small-p flyer-url">{location.host}{link}</div></div>
+      <div className="row" style={{ gap: 6 }}>
+        <button className="small sec iconbtn" aria-label={t("Copier le lien")} onClick={() => copy(link)}><Icon name="copy" size={15} /></button>
+        <a className="btnlink" style={{ flex: "none", padding: "8px 12px" }} href={flyer} target="_blank" rel="noreferrer">{t("Flyer")}</a>
+      </div>
+    </div>
+  );
+  return (
+    <div className="card" style={{ marginTop: 8 }}>
+      <button className="row plain" style={{ width: "100%" }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span><Icon name="download" size={15} /> <b>{t("Flyers et liens d'affiliation")}</b></span><Icon name={open ? "chevD" : "chevR"} size={16} />
+      </button>
+      {open && (!data ? <div className="skel" style={{ height: 80 }} /> : (
+        <>
+          <p className="mut small-p">{t("Lien d'un coach : le joueur ne voit que ce coach. Lien d'un club : les coachs de ce club. Lien public : tous les coachs.")}</p>
+          <h3>{t("Lien public")}</h3>
+          <Line name="Padel Boost" link={data.public.link} flyer={data.public.flyer} />
+          <h3>{t("Coachs ({n})", { n: data.coaches.length })}</h3>
+          {data.coaches.map((c) => <Line key={c.link} name={c.name} link={c.link} flyer={c.flyer} />)}
+          <h3>{t("Clubs ({n})", { n: data.clubs.length })}</h3>
+          {data.clubs.map((c) => <Line key={c.link} name={c.name} sub={c.coaches.join(", ")} link={c.link} flyer={c.flyer} />)}
+        </>
+      ))}
+    </div>
+  );
+}
+
 // Coach inscrit lui-même: rien n'est possible pour lui tant qu'un administrateur ne l'a pas confirmé
 function CoachSignup({ c, onDone }) {
   const [busy, setBusy] = useState(false);
@@ -119,6 +154,7 @@ function Signups({ refreshSummary }) {
       )}
       <p className="mut small-p">{t("Joueurs inscrits par le lien de leur coach ou par le lien public : vérifiez le niveau et les doublons.")}</p>
       <PublicLink />
+      <Flyers />
       <div className="seg mini" style={{ margin: "10px 0" }}>
         {[["a_valider", "À confirmer"], ["validee", "Confirmées"], ["refusee", "Refusées"]].map(([k, l]) => (
           <button key={k} className={status === k ? "on" : ""} onClick={() => setStatus(k)}>{t(l)}</button>

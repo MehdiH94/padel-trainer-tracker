@@ -90,13 +90,20 @@ def free_court(c, start, minutes=120, club=None):
     return c.post("/court-bookings/manual", json={"club_id": club["id"], "start": start, "duration_min": minutes, "court_label": "Terrain 2"}).json()
 
 
-def player_client(c, **extra):
-    """Crée un joueur, l'invite et retourne (player, client connecté en tant que joueur)."""
+def player_client(c, restricted=False, **extra):
+    """Crée un joueur, l'invite et retourne (player, client connecté en tant que joueur).
+    Invité par son coach, il ne voit que lui (affiliation); restricted=False: compte « public » (voit tous les coachs),
+    comme les comptes créés avant les liens d'affiliation."""
     p = mkplayer(c, **extra)
     token = c.post(f"/players/{p['id']}/invite").json()["token"]
     pc = TestClient(app)
     r = pc.post(f"/auth/invite/{token}", json={"accept_terms": True, "email": f"p{p['id']}@x.tn", "password": "secret1"}).json()
     assert r["role"] == "player"
+    if not restricted:
+        from app.models import Player
+        with TestSession() as db:
+            db.get(Player, p["id"]).access = None
+            db.commit()
     return p, login_as(pc, r["token"])
 
 
@@ -1890,6 +1897,10 @@ def invited(c, email, **extra):
     p = mkplayer(c, **extra)
     token = c.post(f"/players/{p['id']}/invite").json()["token"]
     r = TestClient(app).post(f"/auth/invite/{token}", json={"accept_terms": True, "email": email, "password": "secret1"}).json()
+    from app.models import Player
+    with TestSession() as db:  # compte « public » (voit tous les coachs de son monde), comme avant l'affiliation
+        db.get(Player, p["id"]).access = None
+        db.commit()
     return p, login_as(TestClient(app), r["token"])
 
 
@@ -4240,3 +4251,81 @@ def test_google_calendar_connected_from_the_app(client, monkeypatch):
     n = len(fake.calendars)
     assert client.get("/google-calendar").json()["connected"] and client.delete("/google-calendar").json()["connected"] is False
     assert len(fake.calendars) == n - 1
+
+
+def _link_signup(key, email, phone):
+    r = TestClient(app).post("/auth/signup", json={"name": "Nour Lien", "phone": phone, "email": email, "password": "secret1",
+                                                   "accept_terms": True, "coach_token": key, "category": "P250+"})
+    assert r.status_code == 200, r.text
+    return login_as(TestClient(app), r.json()["token"])
+
+
+def test_affiliation_links_restrict_what_the_player_sees(client):
+    """Lien d'un coach: le joueur ne voit que ce coach; lien d'un club: les coachs de ce club, et ce club seulement;
+    sans lien: tous les coachs. Un autre lien ajoute un coach (après vérification « déjà associé »)."""
+    client.post("/clubs", json={"name": "Club De Gammarth", "phone": "71 000 000"})
+    client.post("/clubs", json={"name": "La Marsa", "phone": "71 000 001"})
+    b = register("b@b.tn")
+    b.post("/clubs", json={"name": "Gamart", "phone": "71 000 002"})  # même club, écrit autrement
+    c = register("c@b.tn")
+    c.post("/clubs", json={"name": "Carthage", "phone": "71 000 003"})
+    names = lambda pc: sorted(x["name"] for x in pc.get("/me/coaches").json())  # noqa: E731
+    from app.models import Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        for x, n in zip(db.scalars(select(Coach).order_by(Coach.id)), ("Coach A", "Coach B", "Coach C")):
+            x.name = n
+        db.commit()
+    a_key = client.get("/auth/coach-link").json()["path"].split("/")[-1]
+    c_key = c.get("/auth/coach-link").json()["path"].split("/")[-1]
+    # lien du coach A: A seulement
+    pa = _link_signup(a_key, "na@x.tn", "20 111 001")
+    assert names(pa) == ["Coach A"] and pa.get("/me").json()["access"]["restricted"] is True
+    assert sorted(pa.get("/me/clubs").json()) == ["Club De Gammarth", "La Marsa"]
+    with TestSession() as db:
+        cid = db.scalar(select(Coach.id).where(Coach.email == "c@b.tn"))
+    assert pa.get(f"/me/coaches/{cid}").status_code == 404
+    # lien du club de Gammarth: A et B, et seulement Gammarth chez A
+    info = TestClient(app).get("/auth/join/club:club-de-gammarth").json()
+    assert info["kind"] == "club" and info["club_name"] == "Club De Gammarth" and info["coaches"] == ["Coach A", "Coach B"]
+    pg = _link_signup("club:club-de-gammarth", "ng@x.tn", "20 111 002")
+    assert names(pg) == ["Coach A", "Coach B"] and pg.get("/me/clubs").json() == ["Club De Gammarth"]
+    assert [x["clubs"] for x in pg.get("/me/coaches").json()] == [["Club De Gammarth"], ["Club De Gammarth"]]
+    # sans lien: tous
+    pub = TestClient(app).post("/auth/signup", json={"name": "Pub", "phone": "20 111 003", "email": "pub@x.tn", "password": "secret1", "accept_terms": True}).json()
+    pub = login_as(TestClient(app), pub["token"])
+    assert names(pub) == ["Coach A", "Coach B", "Coach C"] and pub.get("/me").json()["access"] == {"restricted": False}
+    # le joueur du coach A ouvre le lien du coach C: confirmation, puis A et C
+    chk = pa.get(f"/auth/join/{c_key}/me").json()
+    assert chk["already"] is False and chk["name"] == "Coach C"
+    assert pa.post(f"/auth/join/{c_key}").json()["ok"] and names(pa) == ["Coach A", "Coach C"]
+    assert "Nour Lien" in [x["name"] for x in c.get("/players").json()]  # dans la liste du coach C
+    assert pa.get(f"/auth/join/{a_key}/me").json()["already"] is True
+    # le joueur du club ouvre le lien du coach B (déjà dans le club): déjà associé, par le club
+    b_key = b.get("/auth/coach-link").json()["path"].split("/")[-1]
+    chk = pg.get(f"/auth/join/{b_key}/me").json()
+    assert chk["already"] is True and "Club De Gammarth" in chk["message"]
+    # un joueur public qui ouvre le lien de C reste public et devient son élève
+    pub.post(f"/auth/join/{c_key}")
+    assert names(pub) == ["Coach A", "Coach B", "Coach C"] and "Pub" in [x["name"] for x in c.get("/players").json()]
+    # réserver chez un coach qui n'est pas le sien: refusé
+    open_week(c)
+    r = pg.post("/me/book", json={"kind": "individuel", "start": _in(3, 9), "coach_id": cid})
+    assert r.status_code == 403 and "ne fait pas partie de vos coachs" in r.json()["detail"]
+
+
+def test_flyers_with_affiliation_qr_codes(client, monkeypatch):
+    """Un flyer par coach (lien du coach) et par club (lien du club), et celui du lien public; liste pour l'admin."""
+    monkeypatch.setenv("APP_URL", "https://padel-boost.net")
+    monkeypatch.setenv("ADMIN_EMAILS", "a@b.tn")
+    client.post("/clubs", json={"name": "Club De Gammarth", "phone": "71 000 000"})
+    slug = client.get("/auth/coach-link").json()["path"].split("/")[-1]
+    r = TestClient(app).get(f"/flyer/coach/{slug}")
+    assert r.status_code == 200 and "Coach Test" in r.text and "<svg" in r.text and f"padel-boost.net/inscription/{slug}" in r.text
+    r = TestClient(app).get("/flyer/club/club-de-gammarth")
+    assert r.status_code == 200 and "Club De Gammarth" in r.text and "padel-boost.net/inscription/club/club-de-gammarth" in r.text
+    assert TestClient(app).get("/flyer/club/inconnu").status_code == 404
+    assert "padel-boost.net/inscription" in TestClient(app).get("/flyer/public").text
+    lst = client.get("/flyer/list").json()
+    assert lst["coaches"][0]["flyer"] == f"/api/flyer/coach/{slug}" and lst["clubs"][0]["name"] == "Club De Gammarth"
+    assert TestClient(app).get("/flyer/list").status_code == 401

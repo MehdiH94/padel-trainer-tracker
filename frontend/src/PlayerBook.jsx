@@ -377,7 +377,14 @@ export function Book({ me, reload, go, coachParam }) {
   const prev = day && step(day, -1);
   const next = day ? step(day, 1) : step(addDays(today, -1), 1);
   // coachs du joueur d'abord, puis les autres
-  const coachItems = [...coaches].sort((a, b) => mine.includes(b.id) - mine.includes(a.id)).map((c) => ({ id: c.id, label: c.name, star: fav.coach_ids.includes(c.id) }));
+  // Coachs et clubs liés: choisir des coachs choisit leurs clubs; choisir des clubs ne montre que leurs coachs
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const clubsOf = (ids) => [...new Set(coaches.filter((c) => ids.includes(c.id)).flatMap((c) => c.clubs))];
+  const atClubs = (names) => coaches.filter((c) => !names.length || c.clubs.some((n) => names.some((x) => same(x, n))));
+  const pickCoaches = (ids) => { setCoachIds(ids); setPlaces(ids.length ? clubsOf(ids).filter((n) => clubs.some((x) => same(x, n))) : []); };
+  const pickClubs = (names) => { setPlaces(names); const ok = atClubs(names).map((c) => c.id); setCoachIds(coachIds.filter((id) => ok.includes(id))); };
+  const shownClubs = coachIds.length ? clubs.filter((n) => clubsOf(coachIds).some((x) => same(x, n))) : clubs;
+  const coachItems = [...atClubs(places)].sort((a, b) => mine.includes(b.id) - mine.includes(a.id)).map((c) => ({ id: c.id, label: c.name, star: fav.coach_ids.includes(c.id) }));
   const when = hour !== "" ? "h" + hour : "p" + period;
   const setWhen = (v) => (v[0] === "h" ? (setHour(v.slice(1)), setPeriod("")) : (setPeriod(v.slice(1)), setHour("")));
 
@@ -437,13 +444,13 @@ export function Book({ me, reload, go, coachParam }) {
       <p className="mut small-p dur-note">{t("Seul : 1 h · À deux : 1 h ou 1 h 30 · En groupe : 1 h 30")}</p>
 
       {sheet === "coachs" && (
-        <PickSheet title={t("Coachs")} allLabel={t("Tous les coachs")} items={coachItems} sel={coachIds} onChange={setCoachIds} onClose={() => setSheet(null)}>
+        <PickSheet title={t("Coachs")} allLabel={t("Tous les coachs")} items={coachItems} sel={coachIds} onChange={pickCoaches} onClose={() => setSheet(null)}>
           <a className="link bk-sheet-link" href="/coachs"><Icon name="users" size={14} /> {t("Voir tous les coachs et leurs avis")}</a>
           {!guest && <button className="link bk-sheet-link" onClick={() => { setSheet(null); setEditFav(true); }}><Icon name="star" size={14} /> {fav.coach_ids.length || fav.clubs.length ? t("Modifier mes favoris") : t("Choisir mes coachs et clubs favoris")}</button>}
         </PickSheet>
       )}
       {sheet === "clubs" && (
-        <PickSheet title={t("Clubs")} allLabel={t("Tous les clubs")} items={clubs.map((c) => ({ id: c, label: c, star: fav.clubs.includes(c) }))} sel={places} onChange={setPlaces} onClose={() => setSheet(null)} />
+        <PickSheet title={t("Clubs")} allLabel={t("Tous les clubs")} items={shownClubs.map((c) => ({ id: c, label: c, star: fav.clubs.includes(c) }))} sel={places} onChange={pickClubs} onClose={() => setSheet(null)} />
       )}
       {sheet === "jour" && <DaySheet day={day} first={today} last={last} blocked={blocked} onPick={setDay} onClose={() => setSheet(null)} />}
       {editFav && <Favorites fav={fav} coaches={coaches} clubs={clubs} onClose={() => setEditFav(false)}

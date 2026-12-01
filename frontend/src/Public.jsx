@@ -1,6 +1,6 @@
 // Pages publiques (sans connexion): page d'accueil du site, annuaire des coachs, page d'un coach, nouveau mot de passe.
 import { useEffect, useState } from "react";
-import { api, getToken, rememberCoach, toDate, viaCoach } from "./api.js";
+import { api, getToken, linkPath, rememberCoach, toDate, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
 import { Modal } from "./feedback.jsx";
 import { PageLinks } from "./Pages.jsx";
@@ -73,7 +73,7 @@ export function AccountAsk({ onClose, onGoogle, coachToken }) {
       <p className="mut small-p">{t("Connectez-vous ou créez votre compte (gratuit, en quelques secondes) : vous revenez ensuite sur votre créneau.")}</p>
       <GoogleButton coachToken={coachToken} onProfile={(d) => { onClose(); onGoogle(d); }} onError={setErr} />
       {err && <div className="err" role="alert">{err}</div>}
-      <a className="btnlink big" style={{ marginTop: 8 }} href={(coachToken || viaCoach()) ? `/inscription/${coachToken || viaCoach()}` : "/inscription"}>{t("Créer mon compte avec mon e-mail")}</a>
+      <a className="btnlink big" style={{ marginTop: 8 }} href={(coachToken || viaCoach()) ? linkPath(coachToken || viaCoach()) : "/inscription"}>{t("Créer mon compte avec mon e-mail")}</a>
       <a className="btnlink big sec" style={{ marginTop: 8 }} href="/connexion">{t("Se connecter")}</a>
     </Modal>
   );

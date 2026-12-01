@@ -156,11 +156,13 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
             select(Player).where(func.lower(Player.email) == email, Player.password_hash.is_not(None))):
         raise HTTPException(409, "Cette adresse e-mail a déjà un compte : connectez-vous avec Google.")
     now = datetime.now(timezone.utc)
-    coach = None
+    coach, club = None, None
     if body.coach_token:
-        coach = coachlink.find(db, body.coach_token)
-        if not coach:
+        from ..services import affiliation
+        kind, target = affiliation.resolve(db, body.coach_token)
+        if kind is None:
             raise HTTPException(404, "Ce lien d'inscription n'est plus valide.")
+        coach, club = (target, None) if kind == "coach" else (None, target)
     p = db.get(Player, data["fiche"]) if data.get("fiche") else None
     if p is not None and (p.password_hash or (p.email or "").lower() != email):
         raise HTTPException(409, "Cette fiche a déjà un compte : connectez-vous.")
@@ -177,6 +179,11 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
     p.email_verified_at, p.terms_accepted_at, p.contact_channel, p.invite_token = now, now, "email", None
     p.plays = body.plays
     _profile(p, body.dominant_hand, body.side, body.goals)
+    from ..services import affiliation
+    if (coach or club) and not p.access:  # lien d'un coach ou d'un club: ses coachs seulement
+        affiliation.restrict_new(db, p, "coach" if coach else "club", coach or club)
+    elif p.coach_id and not p.access:  # fiche créée par son coach (invité): ce coach seulement
+        affiliation.restrict_new(db, p, "coach", db.get(Coach, p.coach_id))
     db.flush()
     signups.submitted(db, p, body.base)
     coachlink.merge_verified_email(db, p)  # adresse vérifiée par Google: fiches de son coach à cette adresse rattachées

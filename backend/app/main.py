@@ -13,7 +13,7 @@ from .db import Base, SessionLocal, engine
 from .constants import TIERS
 from .routers import admin, auth, replace, booking, clubs, dashboard, exercises, me, payments, players, profile, promotions, reminders, sessions, timeoff
 from .routers import account, americano, coach_events, community, events, google, public_book, ftt
-from .routers import agenda, session_link, voice
+from .routers import agenda, flyers, session_link, voice
 from .routers import finance as finance_router  # onglet Finance (le module services.finance garde son nom)
 from .notify import Notifier
 from .services import booking as booking_svc
@@ -30,6 +30,7 @@ Base.metadata.create_all(engine)
 
 # Petites migrations pour une base déjà en service: create_all n'ajoute pas les colonnes aux tables existantes.
 NEW_COLUMNS = [
+    ("players", "access", "VARCHAR(10)"), ("players", "access_coaches", "TEXT DEFAULT ''"), ("players", "access_clubs", "TEXT DEFAULT ''"),
     ("players", "calendar_token", "VARCHAR(40)"), ("coaches", "calendar_token", "VARCHAR(40)"),
     *[(t, c, d) for t in ("players", "coaches") for c, d in (("gcal_refresh", "TEXT"), ("gcal_calendar", "VARCHAR(255)"),
                                                             ("gcal_email", "VARCHAR(255)"), ("gcal_synced_at", "DATETIME"))],
@@ -245,7 +246,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Padel Trainer Tracker", lifespan=lifespan)
 app.add_exception_handler(RequestValidationError, validation_handler)  # erreurs de formulaire expliquées en français
-for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano, google, session_link, ftt, public_book, voice, agenda):
+for r in (admin, auth, replace, players, sessions, payments, dashboard, booking, profile, clubs, reminders, promotions, me, exercises, timeoff, finance_router, events, coach_events, account, community, americano, google, session_link, ftt, public_book, voice, agenda, flyers):
     app.include_router(r.router)
 
 

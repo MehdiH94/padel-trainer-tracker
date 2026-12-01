@@ -34,21 +34,30 @@ def coach_clubs(db: Session, coach: Coach) -> list[str]:
     return sorted(out)
 
 
-def all_clubs(db: Session, coaches: list[Coach]) -> list[str]:
-    """Clubs des coachs donnés (ceux que le joueur peut voir)."""
+def all_clubs(db: Session, coaches: list[Coach], account: Player | None = None) -> list[str]:
+    """Clubs des coachs donnés (ceux que le joueur peut voir; venu par le lien d'un club: ce club seulement)."""
     out: list[str] = []
     for c in coaches:
-        for n in coach_clubs(db, c):
+        for n in allowed_clubs(db, c, account):
             if not any(same_club(n, o) for o in out):
                 out.append(n)
     return sorted(out)
+
+
+def allowed_clubs(db: Session, coach: Coach, account: Player | None) -> list[str]:
+    """Clubs du coach où ce joueur peut réserver (venu par le lien d'un club: ce club seulement)."""
+    from .affiliation import clubs_for
+    from .clubs import core
+    names = coach_clubs(db, coach)
+    keep = clubs_for(db, coach, account) if account is not None and not getattr(account, "_guest", False) and account.id else None
+    return names if keep is None else [n for n in names if any(core(n) == core(k) for k in keep)]
 
 
 def coach_summary(db: Session, coach: Coach, account: Player | None = None) -> dict:
     mine = account is not None and any(p.coach_id == coach.id for p in linked(db, account))
     return {
         "id": coach.id, "name": coach.name, "bio": coach.bio, "specialties": [s for s in coach.specialties.split(",") if s],
-        "clubs": coach_clubs(db, coach), "prices": {k: price_for(coach, k, None, is_vip(db, coach, account)) for k in CAPACITY}, "mine": mine,
+        "clubs": allowed_clubs(db, coach, account), "prices": {k: price_for(coach, k, None, is_vip(db, coach, account)) for k in CAPACITY}, "mine": mine,
         "vip": is_vip(db, coach, account),  # le joueur est dans la liste VIP de ce coach (tarifs privilégiés)
         **_media(coach),
         **_rating(db, coach.id),
@@ -174,8 +183,18 @@ def offers(db: Session, account: Player, day: date, kinds: list[str], coach_ids:
     occupied = lambda st, m: any(a < aware(st) + timedelta(minutes=m) and aware(st) < b for a, b, _ in busy)  # noqa: E731
     lo_day = datetime.combine(day, datetime.min.time(), TUNIS)
     my_day = [{"label": label, "start": a, "end": b} for a, b, label in sorted(busy) if a < lo_day + timedelta(days=1) and lo_day < b]
+    asked = wanted_clubs
     for c in filter(None, coaches):
-        clubs = coach_clubs(db, c)
+        clubs = allowed_clubs(db, c, account)
+        if not clubs and coach_clubs(db, c):  # coach permis seulement dans un club où il n'entraîne plus
+            continue
+        if clubs != coach_clubs(db, c):  # venu par le lien d'un club: seulement ce club chez ce coach
+            wanted_clubs = [x for x in asked if any(same_club(x, n) for n in clubs)] if asked else list(clubs)
+            if not wanted_clubs:
+                wanted_clubs = asked
+                continue
+        else:
+            wanted_clubs = asked
         if wanted_clubs and not any(in_clubs(n) for n in clubs):
             continue
         who = {"id": c.id, "name": c.name}

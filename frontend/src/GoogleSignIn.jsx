@@ -2,7 +2,7 @@
 // cette adresse, ou profil à compléter pour un nouveau joueur (téléphone tunisien, genre, niveau…, conditions).
 // iPhone avec l'appli installée: Google ouvre sa page puis revient sur /google-retour (mode « redirection »).
 import { useEffect, useRef, useState } from "react";
-import { api, forgetCoach, isIos, isStandalone, setSession, viaCoach } from "./api.js";
+import { api, forgetCoach, isIos, isStandalone, linkPath, setSession, viaCoach } from "./api.js";
 import { lang, t } from "./i18n.js";
 import { PARENT_KEY, QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
@@ -31,10 +31,8 @@ async function signIn(credential, coachToken, onProfile) {
     try { localStorage.setItem("notice", t("Compte sécurisé avec Google : votre ancien mot de passe ne marche plus et vos autres appareils ont été déconnectés. Continuez avec Google, ou choisissez un nouveau mot de passe avec « Mot de passe oublié ».")); } catch { /* stockage indisponible */ }
   }
   setSession(r, true);
-  if (coachToken && r.role === "player") { // compte existant arrivé par le lien d'un coach: il devient son élève
-    try { await api(`/auth/join/${coachToken}`, { method: "POST" }); forgetCoach(); } catch { /* lien périmé: connexion quand même */ }
-  }
-  location.href = "/";
+  // compte existant arrivé par un lien de coach ou de club: il confirme l'ajout sur la page du lien
+  location.href = coachToken && r.role === "player" ? linkPath(coachToken) : "/";
 }
 
 export function GoogleButton({ coachToken: given, onProfile, onError }) {

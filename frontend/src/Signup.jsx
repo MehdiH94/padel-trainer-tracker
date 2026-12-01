@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, emailProblem, forgetCoach, getRole, getToken, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
+import { api, emailProblem, forgetCoach, getRole, getToken, linkPath, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
 import { PARENT_KEY, ParentLink, QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { CATEGORIES, catOption, PhoneTN, tnPhoneProblem } from "./ui.jsx";
@@ -18,16 +18,19 @@ export default function Signup({ coachToken: fromPath }) {
   const [f, setF] = useState({ name: "", phone: "", email: "", password: "", gender: "M", category: "P100-", dominant_hand: "droitier", side: "drive", goals: "", accept_terms: false, website: "", plays: true });
   const [coach, setCoach] = useState(null);
   useEffect(() => { if (coachToken) api(`/auth/join/${coachToken}`).then(setCoach).catch((x) => { if (fromPath) setError(x.message); else forgetCoach(); }); }, [coachToken]);
-  // Déjà un compte joueur (connecté, ou après « J'ai déjà un compte »): il devient l'élève de ce coach
+  // Déjà un compte joueur (connecté, ou après « J'ai déjà un compte »): il confirme l'ajout de ce coach (ou club)
+  const [check, setCheck] = useState(null);
   useEffect(() => {
     if (!logged || !fromPath) return;
     if (getRole() !== "player") { location.replace("/"); return; }
-    api(`/auth/join/${fromPath}`, { method: "POST" }).then((r) => {
-      forgetCoach();
-      try { localStorage.setItem("notice", t("C'est fait : {name} est maintenant votre coach.", { name: r.coach_name })); } catch { /* stockage indisponible */ }
-      location.replace("/");
-    }).catch((x) => setError(x.message));
+    api(`/auth/join/${fromPath}/me`).then(setCheck).catch((x) => setError(x.message));
   }, []);
+  const confirmJoin = () => api(`/auth/join/${fromPath}`, { method: "POST" }).then((r) => {
+    forgetCoach();
+    try { localStorage.setItem("notice", r.kind === "club" ? t("C'est fait : les coachs du club {name} sont maintenant dans vos coachs.", { name: r.coach_name }) : t("C'est fait : {name} est maintenant votre coach.", { name: r.coach_name })); } catch { /* stockage indisponible */ }
+    location.replace("/");
+  }).catch((x) => setError(x.message));
+  const leave = () => { forgetCoach(); location.replace("/"); };
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState(null); // inscription avec Google: profil à compléter
@@ -50,13 +53,32 @@ export default function Signup({ coachToken: fromPath }) {
     }
   }
   if (google) return <GoogleProfile data={{ ...google, parent }} onCancel={() => setGoogle(null)} />;
-  if (logged && fromPath) return <div className="login-wrap"><div className="login card">{error ? <div className="err" role="alert">{error}</div> : <div className="skel" style={{ height: 60 }} />}</div></div>;
+  if (logged && fromPath) return (
+    <div className="login-wrap"><div className="login card">
+      <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
+      {error ? <><div className="err" role="alert">{error}</div><button style={{ width: "100%", marginTop: 8 }} onClick={leave}>{t("Retour à l'appli")}</button></>
+        : !check ? <div className="skel" style={{ height: 60 }} />
+        : check.already ? <>
+            <h1>{check.name}</h1>
+            <p>{check.message}</p>
+            <button style={{ width: "100%", marginTop: 8 }} onClick={leave}>{t("OK")}</button>
+          </>
+        : <>
+            <h1>{t(check.kind === "club" ? "Ajouter le club {name} ?" : "Ajouter {name} à vos coachs ?", { name: check.name })}</h1>
+            <p className="mut">{check.kind === "club"
+              ? t("Vous pourrez réserver chez les coachs qui entraînent à {name}, et ils pourront vous inviter.", { name: check.name })
+              : t("Vous pourrez réserver chez {name}, et vous serez dans sa liste de joueurs (séances, americanos).", { name: check.name })}</p>
+            <button style={{ width: "100%", marginTop: 8 }} onClick={confirmJoin}>{t("Oui, ajouter")}</button>
+            <button type="button" className="link center" style={{ display: "block", width: "100%", marginTop: 10 }} onClick={leave}>{t("Non, merci")}</button>
+          </>}
+    </div></div>
+  );
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>{t("Créer mon compte")}</h1>
-        <p className="mut">{coach ? t("{name} vous invite : créez votre compte en 30 secondes.", { name: coach.coach_name }) : t("Gratuit, en 30 secondes.")}</p>
+        <p className="mut">{coach ? (coach.kind === "club" ? t("Le club {name} vous invite : créez votre compte en 30 secondes et réservez avec ses coachs.", { name: coach.club_name }) : t("{name} vous invite : créez votre compte en 30 secondes.", { name: coach.coach_name })) : t("Gratuit, en 30 secondes.")}</p>
         <GoogleButton coachToken={coachToken} onProfile={setGoogle} onError={setError} />
         <OrLine />
         <label className="field"><span className="mut">{t("Nom complet")}</span><input autoComplete="name" value={f.name} onChange={set("name")} required /></label>
@@ -69,7 +91,7 @@ export default function Signup({ coachToken: fromPath }) {
         <TermsCheck checked={f.accept_terms} onChange={(v) => setF({ ...f, accept_terms: v })} trap={f.website} onTrap={(v) => setF({ ...f, website: v })} />
         {error && <div className="err" role="alert">{error}</div>}
         <button style={{ width: "100%", marginTop: 8 }} disabled={busy || !!badEmail || !!tnPhoneProblem(f.phone) || !f.accept_terms}>{t(busy ? "Création…" : "Créer mon compte")}</button>
-        <a className="link center" href="/connexion" onClick={() => coachToken && setNext(`/inscription/${coachToken}`)} style={{ display: "block", marginTop: 10 }}>{t("J'ai déjà un compte")}</a>
+        <a className="link center" href="/connexion" onClick={() => coachToken && setNext(linkPath(coachToken))} style={{ display: "block", marginTop: 10 }}>{t("J'ai déjà un compte")}</a>
         <ParentLink on={parent} onToggle={toggleParent} />
         <PageLinks />
       </form>

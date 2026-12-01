@@ -356,7 +356,10 @@ export default function App() {
   else if (path.startsWith("/google-retour")) page = <GoogleReturn />; // retour de Google (iPhone, appli installée)
   else if (path.startsWith("/americano/")) page = <AmericanoLink token={path.split("/")[2]} />; // lien d'un americano partagé par un coach
   else if (location.pathname.startsWith("/invite/")) page = <Invite token={location.pathname.split("/")[2]} />;
-  else if (location.pathname.startsWith("/inscription")) page = <Signup coachToken={location.pathname.split("/")[2] || null} />; // /inscription/<jeton> = lien d'un coach
+  else if (location.pathname.startsWith("/inscription")) { // /inscription/<nom> = lien d'un coach, /inscription/club/<nom> = d'un club
+    const [, , a, b] = location.pathname.split("/");
+    page = <Signup coachToken={a === "club" ? (b ? `club:${b}` : null) : a || null} />;
+  }
   else if (location.pathname.startsWith("/remplacer/")) page = <Replace token={location.pathname.split("/")[2]} />;
   else if (path.startsWith("/seance/")) page = <SessionLink token={path.split("/")[2]} />; // lien d'invitation d'une séance
   else if (location.pathname.startsWith("/verify/")) page = <VerifyEmail token={location.pathname.split("/")[2]} />;

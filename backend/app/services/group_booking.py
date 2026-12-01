@@ -118,6 +118,8 @@ def join(db: Session, account: Player, org: Booking, sms=None) -> Booking:
         raise svc.BookingError("Cet entraînement n'est plus d'actualité.")
     if not isolation.same_world(db, coach, account):
         raise svc.BookingError("Invitation introuvable.")
+    if not isolation.can_use(db, coach, account):
+        raise svc.BookingError("Ce coach ne fait pas partie de vos coachs : demandez-lui son lien d'inscription pour l'ajouter.")
     row = row_for_coach(db, account, coach)
     mine = next((b for b in members(db, org, with_invited=True) if b.player_id in {p.id for p in linked(db, account)}), None)
     if mine and mine.status != INVITED:

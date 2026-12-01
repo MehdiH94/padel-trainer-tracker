@@ -231,6 +231,8 @@ export function viaCoach() {
     return v && Date.now() - v.at < 30 * 86400000 ? v.key : null;
   } catch { return null; }
 }
+// Adresse d'un lien d'affiliation: coach (/inscription/<nom>) ou club (clé « club:<nom> » -> /inscription/club/<nom>)
+export const linkPath = (key) => (key?.startsWith("club:") ? `/inscription/club/${key.slice(5)}` : `/inscription/${key}`);
 export function forgetCoach() {
   try { localStorage.removeItem(VIA); } catch { /* stockage indisponible */ }
 }

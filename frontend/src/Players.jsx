@@ -25,11 +25,12 @@ function CoachLink() {
       </button>
       {open && (
         <>
-          <div className="mut small-p" style={{ margin: "6px 0" }}>{t("Envoyez-le à un groupe : chaque joueur crée son compte et devient votre élève (vous êtes son coach favori). Un joueur qui a déjà un compte devient aussi votre élève en ouvrant le lien.")}</div>
+          <div className="mut small-p" style={{ margin: "6px 0" }}>{t("Envoyez-le à un groupe, ou imprimez votre flyer : chaque joueur crée son compte et ne voit que vous dans l'appli. Un joueur qui a déjà un compte vous ajoute à ses coachs en ouvrant le lien.")}</div>
           {url ? (
             <>
               <div className="linkbox"><input readOnly value={url} aria-label={t("Mon lien d'inscription")} onFocus={(e) => e.target.select()} /><button type="button" className="small" onClick={copy}><Icon name="copy" size={15} /> {t("Copier")}</button></div>
-              <div className="actions"><a className="btnlink wa" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={15} /> WhatsApp</a></div>
+              <div className="actions"><a className="btnlink wa" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={15} /> WhatsApp</a>
+                <a className="btnlink" href={`/api/flyer/coach/${path.split("/").pop()}`} target="_blank" rel="noreferrer"><Icon name="download" size={15} /> {t("Mon flyer (QR code)")}</a></div>
             </>
           ) : <div className="skel" style={{ height: 40 }} />}
         </>

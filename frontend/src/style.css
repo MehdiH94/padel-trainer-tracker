@@ -1410,3 +1410,5 @@ html, body { max-width: 100%; overflow-x: clip; }
 .playing-card { border-left: 4px solid var(--other); }
 .steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; text-align: left; }
 .gcal-on { background: var(--soft); border-radius: 12px; padding: 12px; }
+.flyer-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line, #e5e7eb); }
+.flyer-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
