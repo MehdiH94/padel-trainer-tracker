@@ -1436,3 +1436,10 @@ html, body { max-width: 100%; overflow-x: clip; }
 .swipe-row > .feed .small-p { font-size: .74rem; line-height: 1.25; }
 .swipe-row > .feed button.small { padding: 5px 10px; font-size: .78rem; min-height: 30px; }
 .swipe-row > .feed .feed-meter { display: none; }
+/* Classement FTT en petit: rang et évolution */
+.hero-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ftt-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--txt); font-size: .8rem; font-weight: 600; box-shadow: none; }
+.ftt-chip.dark { background: #ffffff1f; border-color: #ffffff38; color: #fff; }
+.ftt-chip-k { font-size: .62rem; font-weight: 800; letter-spacing: .06em; opacity: .75; }
+.ftt-chip .ftt-trend { font-size: .72rem; }
+.ftt-chip-line { display: flex; justify-content: flex-end; margin: -4px 0 10px; }

@@ -8,7 +8,7 @@ import { Planning } from "./PlayerPlanning.jsx";
 import { Credits, Progression } from "./PlayerProgress.jsx";
 import { DateBlock, KindPill, statusText, TZ } from "./PlayerShared.jsx";
 import { VerifyBanner } from "./VerifyEmail.jsx";
-import { FttCard } from "./PlayerFtt.jsx";
+import { FttCard, FttRankChip } from "./PlayerFtt.jsx";
 import { PARENT_KEY, ProfileCard } from "./PlayerSetup.jsx";
 import { AmericanoNews } from "./PlayerAmericano.jsx";
 import { useRoute } from "./router.js";
@@ -295,7 +295,7 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       <div className="hero home-hero">
         <ProfileSwitch me={me} onDark />
         <div className="hero-top">{me.coach_name ? t("Votre coach · {name}", { name: me.coach_name }) : t("Bienvenue sur Padel Boost")}</div>
-        <div className="row"><h1>{t("Salut {name}", { name: me.name.split(" ")[0] })}</h1><CategoryBadge category={me.category} /></div>
+        <div className="row"><h1>{t("Salut {name}", { name: me.name.split(" ")[0] })}</h1><span className="hero-badges"><CategoryBadge category={me.category} /><FttRankChip onDark /></span></div>
         <NextSession s={sessions.upcoming[0]} go={go} />
       </div>
 

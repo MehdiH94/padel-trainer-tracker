@@ -151,4 +151,8 @@ export default {
   "Tournoi FTT": "FTT tournament",
   "Pour vous : {tables}": "For you: {tables}",
   "Tableaux : {tables}": "Draws: {tables}",
+  "Classement FTT": "FTT ranking",
+  "{n}e": "#{n}",
+  "Mon classement": "My ranking",
+  "L'évolution s'affichera au prochain changement du classement.": "The trend will show at the next ranking update.",
 };

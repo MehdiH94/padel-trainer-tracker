@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, dayLabel, hhmm, peek } from "./api.js";
 import Icon from "./Icon.jsx";
-import { toast, toastError } from "./feedback.jsx";
+import { Modal, toast, toastError } from "./feedback.jsx";
 import { t, LOCALE } from "./i18n.js";
 
 const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
@@ -86,7 +86,32 @@ function Ranking({ data, endpoint, onSaved }) {
   );
 }
 
-export function FttCard({ heading, endpoint = "/me/ftt", lead = null }) {
+// Classement FTT en petit (en-tête de l'accueil): rang et évolution depuis la dernière fois (▲ mieux, ▼ moins bien, = pareil).
+// Toucher: points, nom, licence, et changer de n° de licence. Sans classement trouvé: « Mon classement FTT ».
+export function FttRankChip({ endpoint = "/me/ftt", onDark = false }) {
+  const [data, setData] = useState(() => peek(endpoint) ?? null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { api(endpoint).then(setData).catch(() => {}); }, [endpoint]);
+  if (!data) return null;
+  const r = data.ranking;
+  return (
+    <>
+      <button className={"ftt-chip" + (onDark ? " dark" : "")} onClick={() => setOpen(true)} aria-label={t("Classement FTT")}>
+        <span className="ftt-chip-k">FTT</span>
+        {r?.rank != null ? <><b>{t("{n}e", { n: r.rank })}</b><Trend trend={data.trend} /></> : <span>{t("Mon classement")}</span>}
+      </button>
+      {open && (
+        <Modal onClose={() => setOpen(false)} label={t("Classement FTT")}>
+          <div className="row"><b className="sheet-title">{t("Classement FTT")}</b><button className="small sec iconbtn" aria-label={t("Fermer")} onClick={() => setOpen(false)}><Icon name="x" size={15} /></button></div>
+          <Ranking data={data} endpoint={endpoint} onSaved={setData} />
+          {r?.rank != null && <p className="mut small-p">{data.trend?.prev_rank ? t("Rang précédent : {n}", { n: data.trend.prev_rank }) : t("L'évolution s'affichera au prochain changement du classement.")}</p>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function FttCard({ heading, endpoint = "/me/ftt", lead = null, rank = false }) {
   const [data, setData] = useState(() => peek(endpoint) ?? null);
   useEffect(() => { api(endpoint).then(setData).catch(() => {}); }, [endpoint]);
   const list = data?.next_tournaments ?? [];
@@ -112,12 +137,12 @@ export function FttCard({ heading, endpoint = "/me/ftt", lead = null }) {
           </div>
         ))}
       </div>
-      {data && <div className="feed t-ftt"><span className="feed-ico"><Icon name="trophy" size={18} /></span><div className="feed-body"><Ranking data={data} endpoint={endpoint} onSaved={setData} /></div></div>}
+      {rank && <div className="ftt-chip-line"><FttRankChip endpoint={endpoint} /></div>}
     </>
   );
 }
 
 // Accueil du coach: la même carte (il est souvent licencié lui aussi)
 export function CoachFttCard() {
-  return <FttCard endpoint="/coach/ftt" />;
+  return <FttCard endpoint="/coach/ftt" rank />;
 }
