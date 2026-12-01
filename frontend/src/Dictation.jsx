@@ -4,7 +4,7 @@
 // de parler (service de transcription partagé de l'usine, voir backend routers/voice.py). À la fin, il ne reste que
 // la dernière phrase à attendre.
 import { useEffect, useRef, useState } from "react";
-import { getToken } from "./api.js";
+import { api, getToken } from "./api.js";
 import Icon from "./Icon.jsx";
 import { toast } from "./feedback.jsx";
 import { isEn, t, tErr } from "./i18n.js";
@@ -58,15 +58,21 @@ function toWav(samples, from) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+// Dictée disponible sur ce serveur ? (demandé une fois; sans service de transcription, pas de micro)
+let availability = null;
+const available = () => (availability ??= api("/voice/status").then((r) => !!r.available).catch(() => false));
+
 // Le champ (input ou textarea) avec son micro. value / onChange: le texte du champ.
 export default function MicField({ value, onChange, children }) {
+  const [ok, setOk] = useState(false);
+  useEffect(() => { let alive = true; available().then((v) => alive && setOk(v)); return () => { alive = false; }; }, []);
   const [state, setState] = useState("idle"); // idle / rec / finishing
   const [secs, setSecs] = useState(0);
   const [level, setLevel] = useState(0);
   const [pending, setPending] = useState(0);
   const r = useRef({});
   useEffect(() => () => r.current.teardown?.(), []);
-  if (!supported()) return <div className="mic-field">{children}</div>;
+  if (!supported() || !ok) return <div className="mic-field">{children}</div>;
 
   // morceaux réunis: un point entre deux morceaux quand le premier n'en a pas et que le suivant commence une phrase
   // et pas de point quand la phrase continue dans le morceau suivant (il commence par une minuscule)

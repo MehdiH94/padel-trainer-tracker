@@ -4428,3 +4428,12 @@ def test_ftt_tournaments_shown_to_players_only_at_their_level(client):
     assert {t["slug"] for t in pf.get("/me/ftt").json()["next_tournaments"]} == {"spiga", "dames", "champ", "x"}
     assert len(client.get("/coach/ftt").json()["next_tournaments"]) == 5
     assert ftt.tables_for(["P25", "P50"], "P1000+", "M") == [] and ftt.table("P100F") == (100, "F") and ftt.table("U12 Filles") is None
+
+
+def test_dictation_hidden_without_transcription_service(client, monkeypatch):
+    """Sans service de transcription joignable (la prod pour l'instant): la dictée est indisponible, pas de micro."""
+    from app.routers import voice
+    monkeypatch.setenv("WHISPER_URL", "http://127.0.0.1:9")
+    voice._status.update(at=0.0, ok=True)
+    assert client.get("/voice/status").json() == {"available": False}
+    assert TestClient(app).get("/voice/status").status_code == 401

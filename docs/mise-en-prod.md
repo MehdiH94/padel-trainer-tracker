@@ -1,12 +1,18 @@
-## Mise en prod du 2026-11-30 : vidéo et photo de Hatem Zarrouk
+## Mise en prod du 2026-12-01 : liens d'affiliation, flyers, matchs organisés, Google Agenda, tournois FTT par niveau
 Ce qui change pour les utilisateurs :
-- Page de Hatem Zarrouk (/coachs/<id>) : sa vidéo de présentation (24 s, verticale), hébergée sur le site, dans un lecteur dans la page.
-- Photo de profil de Hatem Zarrouk : image de sa vidéo (bouche fermée, face caméra), recadrée en carré 512 px, à la place de ses initiales (page coach, liste des coachs, accueil).
-- Coachs : le champ « vidéo de présentation » accepte aussi une vidéo hébergée sur le site (/videos/<nom>.mp4), en plus de YouTube, Instagram, etc.
+- Liens d'affiliation : un joueur inscrit par le lien d'un coach ne voit que ce coach (Réserver, coachs, clubs) ; par le lien d'un club (/inscription/club/<nom>), seulement les coachs de ce club et ce club ; il entre dans la liste de joueurs de chacun d'eux. Un joueur déjà inscrit qui ouvre un autre lien confirme l'ajout (« déjà associé » si c'est le cas). Sans lien (lien public) : tous les coachs. Les comptes existants ne changent pas (tous les coachs).
+- Administration : clubs ajoutés par un coach à confirmer (section « Clubs à confirmer », coach prévenu) ; un coach pas encore confirmé n'est jamais montré aux joueurs ; « Flyers et liens d'affiliation » : un flyer A5 avec QR code par coach, par club et pour le lien public (imprimer / PDF). Chaque coach : « Mon flyer (QR code) ».
+- Réserver : choisir des coachs choisit leurs clubs, choisir des clubs ne garde que leurs coachs.
+- Matchs organisés (coach) : bouton « Match » du planning ; 4 joueurs, 1 h 30, en parallèle de tout ; joueurs par niveau, genre ou librement, invitations et lien ; prix par joueur et prix du terrain, « payé » sur place ; Finance : détail Entraînements / Matchs organisés.
+- Planning : entraînement pas encore confirmé hachuré (distinct des confirmés) ; coach qui joue aussi : un seul planning (séances de coach côté joueur, entraînements et matchs côté coach, chevauchements interdits des deux côtés) ; export vers l'agenda (adresse d'abonnement iCal : iPhone, Outlook, Google Agenda sur ordinateur). La connexion directe à Google Agenda reste masquée en prod (secret Google non configuré).
+- Accueil joueur : tournois FTT seulement s'ils ont un tableau à son niveau (ou juste au-dessus), de son genre ou mixte (notification « Nouveau tournoi » aussi) ; inscriptions (americanos, matchs, tournois) dans une rangée à faire glisser ; classement FTT en pastille dans l'en-tête (▲ ▼ =) ; retours du coach qui disparaissent une fois vus. Le coach voit tous les tournois.
+- Dictée des notes par le coach : code livré mais micro masqué en prod (pas de service de transcription côté prod).
+- Page et photo de Hatem Zarrouk : sa vidéo de présentation (hébergée sur le site) et sa photo (image de la vidéo), posées une fois si absentes.
+- Android : le planning du coach ne fait plus dézoomer la page.
 Tickets inclus : aucun (e3e103e..)
-Migrations de données : une fois au démarrage (réglage interne video_hatem_v1) : le coach nommé Hatem Zarrouk reçoit /videos/hatem-zarrouk.mp4 comme vidéo, seulement s'il n'en avait pas déjà une ; de même (photo_hatem_v1) sa photo, seulement s'il n'en avait pas.
-Risques et retour arrière : faible. Fichier vidéo de 5,3 Mo (compressé depuis l'original du Drive, 720p, lecture par morceaux vérifiée). Sauvegarde de la base et retour à e3e103e gérés par le déployeur. Réglages de prod inchangés.
-Vérifications : usine tester OK (217 tests backend) ; sandbox : lecteur affiché et vidéo lue sur la page d'un coach (téléphone).
+Migrations de données : nouvelles colonnes ajoutées au démarrage (joueurs : accès par lien, agenda ; coachs : agenda ; clubs : statut ; americanos : type, prix ; inscriptions : payé). Clubs existants confirmés, joueurs existants « tous les coachs ». Une fois : vidéo (video_hatem_v1) et photo (photo_hatem_v1) de Hatem Zarrouk s'il n'en avait pas.
+Risques et retour arrière : moyen (beaucoup de changements, règles de visibilité des coachs). Nouvelle dépendance Python : segno (QR codes). Nouvelles routes publiques : /ical/<jeton>.ics (adresse secrète, changeable), /flyer/... (liens d'inscription déjà publics). Lecture des tableaux des tournois sur fttlp.com une fois par jour en tâche de fond. Sauvegarde de la base et retour à e3e103e gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (225 tests backend) ; sandbox vérifié sur téléphone : planning (couleur à confirmer, planning commun du coach joueur), export d'agenda, flyers coach et club, formulaire de match, rangée de tournois, pastille FTT.
 Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
 
 ## Mise en prod du 2026-11-29 : americano, coachs qui jouent

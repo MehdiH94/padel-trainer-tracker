@@ -34,6 +34,24 @@ def vocabulary(db: Session, coach: Coach) -> str:
     return ", ".join(words)
 
 
+_status = {"at": 0.0, "ok": False}
+
+
+@router.get("/status")
+async def status(coach: Coach = Depends(current_coach)):
+    """Dictée disponible ? (service de transcription joignable; vérifié au plus une fois par minute). Sans service
+    (la prod pour l'instant): le micro n'est pas affiché."""
+    import time
+    if time.time() - _status["at"] > 60:
+        try:
+            async with httpx.AsyncClient(timeout=2) as h:
+                _status["ok"] = (await h.get(whisper_url() + "/health")).status_code == 200
+        except Exception:
+            _status["ok"] = False
+        _status["at"] = time.time()
+    return {"available": _status["ok"]}
+
+
 @router.post("/transcribe")
 async def transcribe(request: Request, file: UploadFile = File(...), language: str = Form("fr"), context: str = Form(""),
                      coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
