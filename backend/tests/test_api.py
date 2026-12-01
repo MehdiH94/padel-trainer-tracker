@@ -4437,3 +4437,24 @@ def test_dictation_hidden_without_transcription_service(client, monkeypatch):
     voice._status.update(at=0.0, ok=True)
     assert client.get("/voice/status").json() == {"available": False}
     assert TestClient(app).get("/voice/status").status_code == 401
+
+
+def test_presentation_videos_set_once_for_hatem_and_omar(client):
+    """Vidéos sous-titrées posées au démarrage, une fois: sans remplacer une vidéo choisie par le coach lui-même."""
+    from app.models import AppSetting, Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        db.add(Coach(email="h@x.tn", password_hash="x", name="Hatem Zarrouk", video_url="/videos/hatem-zarrouk.mp4"))
+        db.add(Coach(email="o@x.tn", password_hash="x", name="Omar Ben Mansour"))
+        db.add(Coach(email="o2@x.tn", password_hash="x", name="Omar Mansour", video_url="https://youtu.be/abc"))
+        for k in ("video_hatem_v2", "video_omar_v1"):
+            if db.get(AppSetting, k):
+                db.delete(db.get(AppSetting, k))
+        db.commit()
+    from app.main import seed_videos
+    with TestSession() as db:
+        seed_videos(db)
+        seed_videos(db)  # une seule fois
+        v = {c.email: c.video_url for c in db.scalars(select(Coach))}
+    assert v["h@x.tn"] == "/videos/hatem-zarrouk-v2.mp4" and v["o@x.tn"] == "/videos/omar-ben-mansour.mp4"
+    assert v["o2@x.tn"] == "https://youtu.be/abc"

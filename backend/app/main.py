@@ -29,6 +29,26 @@ if not logging.getLogger().handlers:
 Base.metadata.create_all(engine)
 
 # Petites migrations pour une base déjà en service: create_all n'ajoute pas les colonnes aux tables existantes.
+# Vidéos de présentation hébergées sur le site (nouvelle version sous-titrée…): posées une fois, sans remplacer une
+# vidéo choisie par le coach lui-même (seulement vide, ou une ancienne version posée ici)
+VIDEOS = [("video_hatem_v2", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4", {"/videos/hatem-zarrouk.mp4"}),
+          ("video_omar_v1", {"omar", "mansour"}, "/videos/omar-ben-mansour.mp4", set())]
+
+
+def seed_videos(db) -> None:
+    from .models import AppSetting
+    for key, who, path, old in VIDEOS:
+        try:
+            if not db.get(AppSetting, key):
+                for c in db.scalars(select(Coach)):
+                    if who <= set((c.name or "").lower().split()) and (not c.video_url or c.video_url in old):
+                        c.video_url = path
+                db.add(AppSetting(key=key, value="1"))
+                db.commit()
+        except Exception:
+            db.rollback()
+
+
 NEW_COLUMNS = [
     ("clubs", "status", "VARCHAR(12)"),
     ("americanos", "kind", "VARCHAR(10) DEFAULT 'americano'"), ("americanos", "price_millimes", "INTEGER DEFAULT 0"),
@@ -149,20 +169,7 @@ with SessionLocal() as _db:
             _db.commit()
     except Exception:
         _db.rollback()
-    # Vidéos de présentation hébergées sur le site (nouvelle version sous-titrée…): posées une fois, sans remplacer
-    # une vidéo choisie par le coach lui-même (seulement vide, ou une ancienne version posée ici)
-    _VIDEOS = [("video_hatem_v2", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4", {"/videos/hatem-zarrouk.mp4"})]
-    for _key, _who, _path, _old in _VIDEOS:
-        try:
-            from .models import AppSetting as _AS
-            if not _db.get(_AS, _key):
-                for _c in _db.scalars(select(Coach)):
-                    if _who <= set((_c.name or "").lower().split()) and (not _c.video_url or _c.video_url in _old):
-                        _c.video_url = _path
-                _db.add(_AS(key=_key, value="1"))
-                _db.commit()
-        except Exception:
-            _db.rollback()
+    seed_videos(_db)
     # Photo de Hatem Zarrouk (image de sa vidéo, recadrée), une fois, sans remplacer une photo déjà choisie
     try:
         from .models import AppSetting as _AS

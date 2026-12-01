@@ -1,3 +1,15 @@
+## Mise en prod du 2026-12-02 : dictée des coachs, vidéos de Hatem et d'Omar
+Ce qui change pour les utilisateurs :
+- Coachs : dictée au micro dans les notes de séance, les notes sur un joueur et les retours de match (texte transcrit en direct, relu avant d'enregistrer). Le micro n'apparaît que si le service de dictée répond.
+- Page de Hatem Zarrouk : nouvelle vidéo de présentation sous-titrée (remplace l'ancienne).
+- Page d'Omar Ben Mansour : sa vidéo de présentation sous-titrée.
+- Conditions d'utilisation (données personnelles) : dictée (audio transcrit par OpenAI, seul le texte est gardé) et Google Agenda (agenda propre à l'appli, le reste n'est pas lu).
+Tickets inclus : aucun (88b242f..)
+Migrations de données : une fois au démarrage (video_hatem_v2, video_omar_v1) : vidéo posée sur la fiche du coach nommé Hatem Zarrouk (si vide ou ancienne version) et Omar Ben Mansour (si vide) ; une vidéo choisie par le coach n'est jamais remplacée.
+Risques et retour arrière : faible. Nouveau réglage DICTEE=1 : le déployeur ajoute un service de dictée privé au projet (réseau interne + sortie Internet vers OpenAI) seulement si la clé est dans /etc/usine-prod/services.env (usine à jour, PR #9). Sans clé : pas de micro, rien d'autre ne change. Vidéos : 4,7 Mo et 3,9 Mo (720p). Sauvegarde de la base et retour à 88b242f gérés par le déployeur.
+Vérifications : usine tester OK ; tests de l'usine OK (déployeur avec dictée, docker simulé) ; sandbox : dictée en direct, vidéos lues.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-01 (2) : connexion à Google Agenda
 Ce qui change pour les utilisateurs :
 - Planning (joueur et coach) : « Ajouter à Google Agenda » › « Connecter Google Agenda » : écran de Google, puis un agenda « Padel Boost » est créé dans son compte Google et tenu à jour toutes les 5 minutes (séances, matchs, americanos ; non confirmées en gris, « À confirmer »). Déconnexion possible (l'agenda est retiré). L'export par lien (iPhone, Outlook) reste disponible.
