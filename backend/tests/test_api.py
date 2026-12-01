@@ -4398,3 +4398,26 @@ def test_coach_organises_a_match(client):
     f = client.get("/finance").json()
     assert f["matches"] == {"count": 1, "earned_millimes": 100000, "court_costs_millimes": 60000, "net_millimes": 40000, "unpaid_millimes": 75000}
     assert f["earned_millimes"] == 100000 and f["court_costs_millimes"] == 60000 and f["cashed_millimes"] == 25000
+
+
+def test_ftt_tournaments_shown_to_players_only_at_their_level(client):
+    """Joueur: seulement les tournois FTT qui ont un tableau à son niveau (ou juste au-dessus), de son genre ou mixte;
+    tableaux pas encore lus ou tournoi sans tableaux P (championnat): montré. Coach: tous."""
+    from app.services import ftt
+    from datetime import date
+    d = (date.today() + timedelta(days=10)).isoformat()
+    items = [{"name": n, "club": "", "start": d, "end": d, "url": f"https://fttlp.com/tournoi/{s}", "slug": s}
+             for n, s in (("P25 Kantaoui", "p25"), ("Spiga Cup", "spiga"), ("Dames seulement", "dames"), ("Championnat", "champ"), ("Inconnu", "x"))]
+    with TestSession() as db:
+        ftt._save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": items, "ongoing": []})
+        for slug, cats in (("p25", ["P25", "P25F", "P25 Mixte"]), ("spiga", ["P50", "P250", "P1000", "P100F", "P500 Mixte"]),
+                           ("dames", ["P500F", "P1000F"]), ("champ", ["Seniors", "Dames", "U14 Garçons"])):
+            ftt._save(db, ftt._key("ftt_c_", slug), {"at": datetime.now(timezone.utc).isoformat(), "items": cats})
+        db.commit()
+    _, pc = player_client(client, category="P500-", gender="M")
+    got = {t["slug"]: t["tables"] for t in pc.get("/me/ftt").json()["next_tournaments"]}
+    assert got == {"spiga": ["P1000", "P500 Mixte"], "champ": ["Seniors", "Dames", "U14 Garçons"], "x": []}
+    _, pf = player_client(client, name="Lina", category="P500+", gender="F")
+    assert {t["slug"] for t in pf.get("/me/ftt").json()["next_tournaments"]} == {"spiga", "dames", "champ", "x"}
+    assert len(client.get("/coach/ftt").json()["next_tournaments"]) == 5
+    assert ftt.tables_for(["P25", "P50"], "P1000+", "M") == [] and ftt.table("P100F") == (100, "F") and ftt.table("U12 Filles") is None

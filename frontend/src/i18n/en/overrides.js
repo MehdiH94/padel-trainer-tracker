@@ -147,4 +147,8 @@ export default {
   "à confirmer": "to be confirmed",
   "refusé": "declined",
   "Un club que vous ajoutez est confirmé par l'administrateur : vos joueurs le voient ensuite.": "A club you add is confirmed by the administrator: your players see it afterwards.",
+  "Tournois et inscriptions": "Tournaments and sign-ups",
+  "Tournoi FTT": "FTT tournament",
+  "Pour vous : {tables}": "For you: {tables}",
+  "Tableaux : {tables}": "Draws: {tables}",
 };

@@ -35,7 +35,7 @@ def ftt_info(player: Player = Depends(current_player), db: Session = Depends(get
     lic, names = ftt.identity(db, acc, rank)
     nm = ftt.next_match(db, lic or (rank or {}).get("licence"), names)
     ftt.notify_match(db, acc, nm)  # ouvert avant la tâche de fond: prévenu une seule fois quand même
-    return {"next_tournaments": ftt.upcoming(db), "licence": licence, "auto": found is not None,
+    return {"next_tournaments": ftt.upcoming(db, 10, player=acc), "licence": licence, "auto": found is not None,
             "ranking": rank, "trend": ftt.trend(db, rank), "next_match": nm, "uid": f"p{acc.id}"}
 
 
@@ -58,7 +58,7 @@ def coach_ftt(coach: Coach = Depends(current_coach), db: Session = Depends(get_d
         found = ftt.find_by_name(db, coach.name, "M") or ftt.find_by_name(db, coach.name, "F")
         rank = found
     names = [coach.name] + ([rank["name"]] if rank and rank.get("name") else [])
-    return {"next_tournaments": ftt.upcoming(db), "licence": licence, "auto": found is not None, "ranking": rank,
+    return {"next_tournaments": ftt.upcoming(db, 10), "licence": licence, "auto": found is not None, "ranking": rank,
             "trend": ftt.trend(db, rank), "next_match": ftt.next_match(db, licence or (rank or {}).get("licence"), names),
             "uid": f"c{coach.id}"}
 

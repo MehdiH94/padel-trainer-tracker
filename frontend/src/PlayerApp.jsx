@@ -280,7 +280,11 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
   try { fbSeen = !!fbKey && localStorage.getItem(fbKey) === "1"; } catch { /* stockage indisponible */ }
   if (last && recent(last.start, 7) && !fbSeen) news.push({ k: "fb", icon: "message", tone: "ok", text: <>{t("Nouveau retour de votre coach sur la séance du {day}", { day: dayLabel(last.start) })}</>, go: "progress",
     seen: () => { try { localStorage.setItem(fbKey, "1"); } catch { /* stockage indisponible */ } } });
-  events.filter((e) => e.coach_feedback && recent(e.feedback_at, 14)).forEach((e) => news.push({ k: "m" + e.id, icon: "swords", tone: "ok", text: <><b>{e.coach_name}</b> {t(e.kind === "tournoi" ? "a commenté votre tournoi du {day}" : "a commenté votre match du {day}", { day: dayLabel(e.start) })}</>, go: "planning" }));
+  // commentaire du coach sur un match ou un tournoi: affiché jusqu'à ce que le joueur l'ouvre une fois
+  const seenKey = (e) => `seen-mfb:${me.profile_id}:${e.id}:${e.feedback_at}`;
+  const isSeen = (e) => { try { return localStorage.getItem(seenKey(e)) === "1"; } catch { return false; } };
+  events.filter((e) => e.coach_feedback && recent(e.feedback_at, 14) && !isSeen(e)).forEach((e) => news.push({ k: "m" + e.id, icon: "swords", tone: "ok", text: <><b>{e.coach_name}</b> {t(e.kind === "tournoi" ? "a commenté votre tournoi du {day}" : "a commenté votre match du {day}", { day: dayLabel(e.start) })}</>, go: "planning",
+    seen: () => { try { localStorage.setItem(seenKey(e), "1"); } catch { /* stockage indisponible */ } } }));
   events.filter((e) => e.kind !== "autre" && toDate(e.start) < new Date() && recent(e.start, 14) && !e.result && e.rating == null).forEach((e) => news.push({ k: "r" + e.id, icon: "edit", tone: "warn", text: <>{t(e.kind === "tournoi" ? "Comment s'est passé votre tournoi du {day} ? Ajoutez le résultat." : "Comment s'est passé votre match du {day} ? Ajoutez le résultat.", { day: dayLabel(e.start) })}</>, go: "planning" }));
   sessions.upcoming.filter((s) => s.status === "invitation" && s.group).forEach((s) => news.push({ k: "g" + s.booking_id, icon: "users", tone: "ok", text: <><b>{s.group.host}</b> {t("vous invite à un entraînement le {day} à {time}", { day: dayLabel(s.start), time: hhmm(s.start) })}</>, go: `groupe/${s.group.token}` }));
   (me.absences ?? []).forEach((a, i) => news.push({ k: "a" + i, icon: "sun", tone: "warn", text: <><b>{a.coach_name}</b> {absenceText(a)}</> }));
@@ -315,7 +319,8 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
       <ProfileCard me={me} onDone={reload} />
 
       {!nothing && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
-      <AmericanoNews />
+      {/* inscriptions (americanos, matchs, tournois FTT): une rangée à faire glisser */}
+      <FttCard heading={nothing} lead={<AmericanoNews />} />
       {counters.map((s) => <ProposalCard key={s.booking_id} s={s} reload={reload} />)}
       {proposals.map((p) => (
         <div className="card proposal" key={p.id}>
@@ -360,7 +365,6 @@ function Home({ me, sessions, progress, proposals, promos, events, go, reload })
           ))}
         </div>
       )}
-      <FttCard heading={nothing} />
       {/* Version bêta: rappels et confirmations uniquement par e-mail */}
     </>
   );

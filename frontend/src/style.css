@@ -1417,3 +1417,10 @@ html, body { max-width: 100%; overflow-x: clip; }
 .am-money b { font-size: 1rem; }
 .fin-split { display: grid; gap: 6px; } .fin-split .row span { display: inline-flex; align-items: center; gap: 6px; }
 .chip-note { font-weight: 500; opacity: .8; }
+
+/* Accueil: inscriptions (americanos, matchs) et tournois FTT, un par un, à faire glisser */
+.swipe-row { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; margin: 0 0 10px; padding-bottom: 4px; scrollbar-width: none; }
+.swipe-row::-webkit-scrollbar { display: none; }
+.swipe-row:empty { display: none; }
+.swipe-row > .feed { flex: 0 0 86%; scroll-snap-align: start; margin: 0; }
+.swipe-row > .feed:only-child { flex-basis: 100%; }

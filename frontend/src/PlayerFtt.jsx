@@ -1,5 +1,5 @@
 // Fédération tunisienne de padel (fttlp.com) dans « Quoi de neuf »: prochain match dans un tournoi en cours ou
-// imminent, prochain tournoi FTT (masquable), classement par n° de licence et son évolution (▲ / ▼ / =).
+// imminent, tournois FTT à faire glisser (joueur: ceux de son niveau), classement par n° de licence et son évolution (▲ / ▼ / =).
 // Joueur: GET / PUT /me/ftt; coach: GET / PUT /coach/ftt (même carte). Données gardées par le serveur.
 import { useEffect, useState } from "react";
 import { api, dayLabel, hhmm, peek } from "./api.js";
@@ -12,15 +12,6 @@ const range = (x) => (x.start === x.end ? t("Le {day}", { day: day(x.start) }) :
 // heure du match (heure de Tunis, UTC+1 sans heure d'été)
 export const matchStart = (m) => `${m.date}T${m.time}:00+01:00`;
 export const courtNo = (c) => (c || "").match(/\d+/)?.[0] ?? c;
-
-// Tournois masqués par l'utilisateur (×), par compte et par tournoi
-const hiddenKey = (uid) => `ftt-hidden:${uid}`;
-function readHidden(uid) {
-  try { return JSON.parse(localStorage.getItem(hiddenKey(uid)) || "[]"); } catch { return []; }
-}
-function writeHidden(uid, list) {
-  try { localStorage.setItem(hiddenKey(uid), JSON.stringify(list.slice(-50))); } catch { /* stockage indisponible */ }
-}
 
 // Prochain match (ou inscription sans match programmé)
 export function NextMatch({ m }) {
@@ -95,37 +86,33 @@ function Ranking({ data, endpoint, onSaved }) {
   );
 }
 
-export function FttCard({ heading, endpoint = "/me/ftt" }) {
+export function FttCard({ heading, endpoint = "/me/ftt", lead = null }) {
   const [data, setData] = useState(() => peek(endpoint) ?? null);
-  const [hidden, setHidden] = useState([]);
   useEffect(() => { api(endpoint).then(setData).catch(() => {}); }, [endpoint]);
-  useEffect(() => { if (data?.uid) setHidden(readHidden(data.uid)); }, [data?.uid]);
-  if (!data) return null;
-  const shown = (data.next_tournaments ?? []).filter((x) => !hidden.includes(x.slug));
-  const [next, ...later] = shown;
-  const hide = (slug) => { const list = [...hidden, slug]; setHidden(list); writeHidden(data.uid, list); };
+  const list = data?.next_tournaments ?? [];
   return (
     <>
       {heading && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
-      <NextMatch m={data.next_match} />
-      <div className="feed t-ftt">
-        <span className="feed-ico"><Icon name="ball" size={18} /></span>
-        <div className="feed-body">
-          {next && (
-            <div className="ftt-next">
-              <button className="ftt-close" aria-label={t("Masquer ce tournoi")} title={t("Masquer")} onClick={() => hide(next.slug)}><Icon name="x" size={14} /></button>
-              <span className="mut small-p">{t("Prochain tournoi FTT")}</span>
-              <a className="feed-title" href={next.url} target="_blank" rel="noopener noreferrer"><b>{next.name}</b> <Icon name="link" size={13} /></a>
+      {data && <NextMatch m={data.next_match} />}
+      {/* Inscriptions: americanos et matchs de ses coachs, puis tournois FTT (joueur: ceux de son niveau), à faire glisser */}
+      <div className="swipe-row" aria-label={t("Tournois et inscriptions")}>
+        {lead}
+        {list.map((x, i) => (
+          <div key={x.slug} className="feed t-ftt">
+            <span className="feed-ico"><Icon name="ball" size={18} /></span>
+            <div className="feed-body">
+              <span className="mut small-p">{t(i === 0 ? "Prochain tournoi FTT" : "Tournoi FTT")}</span>
+              <a className="feed-title" href={x.url} target="_blank" rel="noopener noreferrer"><b>{x.name}</b> <Icon name="link" size={13} /></a>
               <div className="feed-chips">
-                <span><Icon name="calendar" size={12} /> {range(next)}</span>
-                {next.club && <span><Icon name="pin" size={12} /> {next.club}</span>}
+                <span><Icon name="calendar" size={12} /> {range(x)}</span>
+                {x.club && <span><Icon name="pin" size={12} /> {x.club}</span>}
               </div>
-              {later.length > 0 && <span className="mut small-p">{t("Puis :")} {later.map((x) => `${x.club || x.name} (${day(x.start)})`).join(" · ")}</span>}
+              {x.tables?.length > 0 && <span className="mut small-p">{t(endpoint === "/me/ftt" ? "Pour vous : {tables}" : "Tableaux : {tables}", { tables: x.tables.join(" · ") })}</span>}
             </div>
-          )}
-          <Ranking data={data} endpoint={endpoint} onSaved={setData} />
-        </div>
+          </div>
+        ))}
       </div>
+      {data && <div className="feed t-ftt"><span className="feed-ico"><Icon name="trophy" size={18} /></span><div className="feed-body"><Ranking data={data} endpoint={endpoint} onSaved={setData} /></div></div>}
     </>
   );
 }

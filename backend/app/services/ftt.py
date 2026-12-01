@@ -176,10 +176,70 @@ def today() -> str:
     return datetime.now(TUNIS).date().isoformat()
 
 
-def upcoming(db: Session, limit: int = 3) -> list[dict]:
+# --- Tableaux d'un tournoi (P50, P100F, P250 Mixte…): le joueur ne voit que ceux où il peut s'inscrire --------
+
+LEVELS = [25, 50, 100, 250, 500, 1000]
+CATS_TTL = timedelta(hours=24)
+
+
+def categories(db: Session, slug: str) -> list[str] | None:
+    """Tableaux du tournoi, tels que lus en tâche de fond (None: pas encore lus)."""
+    data = _load(db, _key("ftt_c_", slug))
+    return data.get("items") if data else None
+
+
+def fill_categories(db: Session, items: list[dict]) -> None:
+    """Lit (au plus une fois par jour) les tableaux des tournois donnés: page /tournoi/<slug>/players."""
+    for t in items:
+        key = _key("ftt_c_", t["slug"])
+        if _fresh(_load(db, key), CATS_TTL):
+            continue
+        page = fetch(f"/tournoi/{t['slug']}/players")
+        if page is not None:
+            _save(db, key, {"at": datetime.now(timezone.utc).isoformat(), "items": [c for c, _ in parse_categories(page)]})
+
+
+def table(label: str) -> tuple[int, str] | None:
+    """« P500 » -> (500, M), « P100F » -> (100, F), « P250 Mixte » -> (250, X); autres tableaux (âge…): None."""
+    m = re.match(r"^\s*P\s*(\d+)\s*(F|H|D)?\b\s*(mixte|mixed)?", label, re.I)
+    if not m or int(m.group(1)) not in LEVELS:
+        return None
+    sex = "X" if m.group(3) else "F" if (m.group(2) or "").upper() in ("F", "D") else "M"
+    return int(m.group(1)), sex
+
+
+def level_of(category: str | None) -> int | None:
+    m = re.match(r"^P(\d+)", category or "")
+    return int(m.group(1)) if m and int(m.group(1)) in LEVELS else None
+
+
+def tables_for(labels: list[str] | None, category: str | None, gender: str | None) -> list[str] | None:
+    """Tableaux où ce joueur peut s'inscrire: son niveau ou celui juste au-dessus, de son genre ou mixte.
+    None = on ne sait pas (tableaux pas encore lus, niveau inconnu, ou tournoi sans tableaux P: championnat…)."""
+    lvl = level_of(category)
+    parsed = [(x, table(x)) for x in labels or []]
+    if labels is None or lvl is None or not any(t for _, t in parsed):
+        return None
+    i = LEVELS.index(lvl)
+    ok = set(LEVELS[i:i + 2])
+    return [x for x, t in parsed if t and t[0] in ok and t[1] in ("X", "F" if gender == "F" else "M")]
+
+
+def upcoming(db: Session, limit: int = 3, player: Player | None = None) -> list[dict]:
+    """Prochains tournois; pour un joueur, seulement ceux qui ont un tableau à son niveau (ou juste au-dessus)."""
     day = today()
     items = sorted((t for t in tournaments(db) if t["end"] >= day), key=lambda t: (t["start"], t["name"]))
-    return [{k: t.get(k) for k in ("name", "club", "start", "end", "url", "slug")} for t in items[:limit]]
+    out = []
+    for t in items:
+        labels = categories(db, t["slug"])
+        mine = tables_for(labels, player.category, player.gender) if player is not None else None
+        if player is not None and mine is not None and not mine:
+            continue  # aucun tableau pour lui
+        out.append({**{k: t.get(k) for k in ("name", "club", "start", "end", "url", "slug")},
+                    "tables": mine if mine is not None else (labels or [])})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def normalize_licence(code: str | None) -> str | None:
@@ -244,6 +304,7 @@ def check_new(db: Session) -> int:
     items = tournaments(db, force=True)
     if not items:
         return 0
+    fill_categories(db, [t for t in items if t["end"] >= today()][:30])  # tableaux de chaque tournoi (1 fois par jour)
     seen = _load(db, "ftt_seen")
     slugs = [t["slug"] for t in items]
     if seen is None:
@@ -252,14 +313,22 @@ def check_new(db: Session) -> int:
     new = [t for t in items if t["slug"] not in set(seen)]
     if not new:
         return 0
-    accounts = db.scalars(select(Player.id).where(Player.password_hash.is_not(None), Player.account_id.is_(None))).all()
+    accounts = db.scalars(select(Player).where(Player.password_hash.is_not(None), Player.account_id.is_(None))).all()
     from . import push
     for t in new:
         title = "Nouveau tournoi FTT"
+        labels = categories(db, t["slug"])
+        # seulement les joueurs qui ont un tableau à leur niveau (tableaux inconnus: tout le monde)
+        to = [p.id for p in accounts if tables_for(labels, p.category, p.gender) != []]
+        mine = lambda p: tables_for(labels, p.category, p.gender)  # noqa: E731
         body = f"Nouveau tournoi FTT : {t['name']}, du {_fr(t['start'])} au {_fr(t['end'])}" + (f" à {t['club']}" if t["club"] else "") + "."
-        for pid in accounts:
-            db.add(Notification(account_id=pid, coach_id=None, kind="ftt", title=title[:160], body=body))
-        push.send(db, title, body, "/", player_ids=accounts)
+        for p in accounts:
+            if p.id in to:
+                tabs = mine(p)
+                db.add(Notification(account_id=p.id, coach_id=None, kind="ftt", title=title[:160],
+                                    body=body + (f" Tableaux pour vous : {', '.join(tabs)}." if tabs else "")))
+        if to:
+            push.send(db, title, body, "/", player_ids=to)
     db.commit()
     _save(db, "ftt_seen", list(dict.fromkeys(seen + slugs))[-200:])
     return len(new)
