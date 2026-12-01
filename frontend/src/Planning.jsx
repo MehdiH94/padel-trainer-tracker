@@ -126,9 +126,9 @@ export default function Planning({ go, summary }) {
     api("/player-agenda").then(setPlaying).catch(() => {});
   };
   // Organiser un americano depuis le planning: jour et heure déjà remplis dans le formulaire
-  const newAmericano = (at) => {
+  const newAmericano = (at, match) => {
     try { sessionStorage.setItem("americano-prefill", JSON.stringify(at ?? { date: sel })); } catch { /* stockage indisponible */ }
-    go("americano/nouveau");
+    go(match ? "americano/nouveau-match" : "americano/nouveau");
   };
   const amOf = (k) => americanos.filter((a) => a.start && !a.cancelled && dayKey(a.start) === k);
   const removeEvent = async (ev) => {
@@ -232,6 +232,7 @@ export default function Planning({ go, summary }) {
             <button className="small sec" onClick={() => { setAddingOff(!addingOff); setAddingCourt(false); setAddingEvent(null); }}><Icon name="sun" size={15} /> {t("Absence")}</button>
             <button className="small sec" onClick={() => { setAddingEvent(addingEvent ? null : {}); setAddingCourt(false); setAddingOff(false); }}><Icon name="plus" size={15} /> {t("Autre")}</button>
             <button className="small sec" onClick={() => newAmericano()}><Icon name="trophy" size={15} /> {t("Americano")}</button>
+            <button className="small sec" onClick={() => newAmericano(null, true)}><Icon name="swords" size={15} /> {t("Match")}</button>
           </div>
           {addingEvent && <EventForm key={JSON.stringify(addingEvent)} initial={addingEvent} onCancel={() => setAddingEvent(null)} onDone={() => { setAddingEvent(null); load(); }} />}
           {addingCourt && <ManualForm key={JSON.stringify(courtAt)} initial={courtAt} clubs={clubs} onCancel={() => { setAddingCourt(false); setCourtAt(null); }} onDone={() => { setAddingCourt(false); setCourtAt(null); load(); }} />}
@@ -252,7 +253,7 @@ export default function Planning({ go, summary }) {
               onRemove={removeCourt} onStopPromo={stopPromo} onChanged={load} onCreateAt={createAt} onRemoveOff={removeOff}
               onAddAt={(what, at) => { // case vide touchée dans le calendrier
                 setAddingOff(false);
-                if (what === "americano") return newAmericano(at);
+                if (what === "americano" || what === "match") return newAmericano(at, what === "match");
                 setAddingEvent(what === "event" ? at : null);
                 if (what === "event") { setAddingCourt(false); setAdding(false); } else if (what === "court") { setCourtAt(at); setAddingCourt(true); setAdding(false); } else { setPrefill({ date: at.date, time: at.time }); setAdding(true); setAddingCourt(false); }
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -303,8 +304,8 @@ export default function Planning({ go, summary }) {
         <button key={"a" + a.id} className={"card sess am-plan-card" + (a.confirmed ? "" : " pending")} onClick={() => go(`americano/${a.id}`)}>
           <div className="row">
             <div><div className="time">{hhmm(a.start)} <span className="mut">→ {hhmm(new Date(new Date(a.start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(a.start) ? a.start : a.start + "Z").getTime() + (a.minutes || 120) * 60000).toISOString())}</span></div>
-              <b><Icon name="trophy" size={15} /> {a.name}</b>
-              <div className="mut small-p">{t("Americano")}{a.club ? ` · ${a.club}` : ""} · {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{a.launched ? ` · ${t("En cours")}` : a.confirmed ? ` · ${t("confirmé")}` : ` · ${t("en préparation")}`}</div></div>
+              <b><Icon name={a.kind === "match" ? "swords" : "trophy"} size={15} /> {a.name}</b>
+              <div className="mut small-p">{a.kind === "match" ? t("Match organisé") : t("Americano")}{a.club ? ` · ${a.club}` : ""} · {t("{n} / {max} inscrits", { n: a.count, max: a.max_players })}{a.launched ? ` · ${t("En cours")}` : a.confirmed ? ` · ${t("confirmé")}` : ` · ${t("en préparation")}`}</div></div>
             <Icon name="chevR" size={16} />
           </div>
         </button>

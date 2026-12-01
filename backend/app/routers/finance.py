@@ -1,6 +1,6 @@
 """Onglet Finance du coach: impayés, crédits d'avance, ce qu'il a gagné (moins les terrains qu'il a payés) et encaissé sur une période,
 journal des versements (qui lui a donné de l'argent, quel jour)."""
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -86,6 +86,23 @@ def finance(start: date | None = None, end: date | None = None, coach: Coach = D
         by_player[tx.player_id] = by_player.get(tx.player_id, 0) - tx.amount_millimes
         journal.append({"id": f"g{tx.id}", "player_id": tx.player_id, "name": names.get(tx.player_id, "?"), "amount_millimes": tx.amount_millimes,
                         "method": "geste", "kind": "geste", "paid_at": tx.created_at})
+    # matchs organisés (payés sur place): places des inscrits, moins le terrain; à part des entraînements
+    from ..models import Americano
+    from .americano import money
+    matches = {"count": 0, "earned_millimes": 0, "court_costs_millimes": 0, "net_millimes": 0, "unpaid_millimes": 0}
+    for m in db.scalars(select(Americano).where(Americano.coach_id == coach.id, Americano.kind == "match", Americano.cancelled_at.is_(None),
+                                                Americano.start.is_not(None), Americano.start >= lo, Americano.start < hi,
+                                                Americano.start <= datetime.now(timezone.utc))):
+        k = _bucket(aware(m.start).astimezone(TUNIS).date(), group)
+        mo = money(db, m)
+        earned[k] = earned.get(k, 0) + mo["expected_millimes"]
+        costs[k] = costs.get(k, 0) + mo["court_cost_millimes"]
+        cashed[k] = cashed.get(k, 0) + mo["paid_millimes"]
+        matches["count"] += 1
+        matches["earned_millimes"] += mo["expected_millimes"]
+        matches["court_costs_millimes"] += mo["court_cost_millimes"]
+        matches["unpaid_millimes"] += mo["expected_millimes"] - mo["paid_millimes"]
+    matches["net_millimes"] = matches["earned_millimes"] - matches["court_costs_millimes"]
     journal.sort(key=lambda j: aware(j["paid_at"]), reverse=True)
     gifted = gifts(db, coach.id, lo, hi)
     # toutes les cases de la période, même vides, pour le graphe
@@ -108,6 +125,7 @@ def finance(start: date | None = None, end: date | None = None, coach: Coach = D
         "credits": sorted([b for b in bal if b["balance_millimes"] > 0], key=lambda b: -b["balance_millimes"]),
         "credits_total_millimes": sum(b["balance_millimes"] for b in bal if b["balance_millimes"] > 0),
         "journal": journal,
+        "matches": matches,  # « Match organisé », à part des entraînements (compris dans les totaux)
         "top_players": sorted(({"player_id": pid, "name": names.get(pid, "?"), "earned_millimes": v} for pid, v in by_player.items()),
                               key=lambda x: -x["earned_millimes"])[:5],
     }

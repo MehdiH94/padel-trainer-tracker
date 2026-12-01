@@ -271,6 +271,7 @@ export default function CourtCalendar({ list, promos = [], sessions = [], offs =
             <button className="sec choice" onClick={() => { onAddAt("session", adding); setAdding(null); }}><Icon name="plus" size={18} /><span><b>{t("Ajouter une séance")}</b><small>{t("Formulaire prérempli à ce jour et cette heure.")}</small></span></button>
             <button className="sec choice" onClick={() => { onAddAt("court", adding); setAdding(null); }}><Icon name="pin" size={18} /><span><b>{t("Ajouter un terrain")}</b><small>{t("Terrain réservé au club à partir de cette heure.")}</small></span></button>
             <button className="sec choice" onClick={() => { onAddAt("americano", adding); setAdding(null); }}><Icon name="trophy" size={18} /><span><b>{t("Organiser un americano")}</b><small>{t("Inscriptions, lien à partager, puis le tournoi.")}</small></span></button>
+            <button className="sec choice" onClick={() => { onAddAt("match", adding); setAdding(null); }}><Icon name="swords" size={18} /><span><b>{t("Organiser un match")}</b><small>{t("Vos joueurs par niveau ou genre, prix par joueur et terrain.")}</small></span></button>
             <button className="sec choice" onClick={() => { onAddAt("event", adding); setAdding(null); }}><Icon name="calendar" size={18} /><span><b>{t("Ajouter autre chose")}</b><small>{t("Rendez-vous, tournoi, réunion… : pas de séance à ce moment-là.")}</small></span></button>
           </div>
         </Modal>

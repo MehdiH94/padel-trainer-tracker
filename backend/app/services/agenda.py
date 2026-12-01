@@ -69,7 +69,7 @@ def player_items(db: Session, player: Player, skip_coach: int | None = None) -> 
         if a.coach_id == skip_coach:
             continue
         ok = en.status == "confirme" and a.confirmed_at is not None
-        out.append(_item(f"a{a.id}", a.start, a.minutes or 120, "americano", f"Americano · {a.name}", a.club, ok,
+        out.append(_item(f"a{a.id}", a.start, a.minutes or 120, "americano", f"{'Match organisé' if a.kind == 'match' else 'Americano'} · {a.name}", a.club, ok,
                          "confirme" if ok else "attente"))
     return out
 
@@ -87,7 +87,7 @@ def coach_items(db: Session, coach: Coach) -> list[dict]:
         out.append(_item(f"ce{e.id}", e.start, e.duration_min, "evenement", e.title))
     for a in db.scalars(select(Americano).where(Americano.coach_id == coach.id, Americano.cancelled_at.is_(None),
                                                 Americano.start.is_not(None), Americano.start >= since)):
-        out.append(_item(f"ca{a.id}", a.start, a.minutes or 120, "americano_coach", f"Americano (organisé) · {a.name}", a.club,
+        out.append(_item(f"ca{a.id}", a.start, a.minutes or 120, "americano_coach", f"{'Match organisé' if a.kind == 'match' else 'Americano (organisé)'} · {a.name}", a.club,
                          a.confirmed_at is not None, "confirme" if a.confirmed_at else "attente"))
     return out
 

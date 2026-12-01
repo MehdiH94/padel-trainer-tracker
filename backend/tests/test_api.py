@@ -4329,3 +4329,26 @@ def test_flyers_with_affiliation_qr_codes(client, monkeypatch):
     lst = client.get("/flyer/list").json()
     assert lst["coaches"][0]["flyer"] == f"/api/flyer/coach/{slug}" and lst["clubs"][0]["name"] == "Club De Gammarth"
     assert TestClient(app).get("/flyer/list").status_code == 401
+
+
+def test_coach_organises_a_match(client):
+    """Match organisé: mêmes inscriptions qu'un americano (invités, lien), prix par joueur et terrain; payé sur place;
+    la recette compte dans Finance, à part (« Match organisé »)."""
+    p1, pc = player_client(client, name="Sami")
+    p2 = mkplayer(client, name="Ali")
+    start = _recent_past(3).isoformat()
+    m = client.post("/americanos", json={"name": "", "kind": "match", "start": start, "courts": 1, "minutes": 90, "min_players": 4, "max_players": 4,
+                                         "price_millimes": 25000, "court_cost_millimes": 60000, "player_ids": [p1["id"], p2["id"]],
+                                         "guests": ["Karim", "Yassine"]}).json()
+    assert m["kind"] == "match" and m["name"] == "Match" and m["money"]["players"] == 4 and m["money"]["net_millimes"] == 40000
+    note = next(n for n in pc.get("/me/notifications").json()["items"] if "inscrit" in n["title"])
+    assert note["title"] == "Vous êtes inscrit au match Match"
+    e = m["entries"][0]["id"]
+    m = client.post(f"/americanos/{m['id']}/entries/{e}/paid", json={"paid": True}).json()
+    assert m["money"]["paid_players"] == 1 and m["money"]["paid_millimes"] == 25000 and m["entries"][0]["paid"] is True
+    m2 = client.put(f"/americanos/{m['id']}", json={"name": "Match du soir", "start": start, "min_players": 4, "max_players": 4,
+                                                   "price_millimes": 25000, "court_cost_millimes": 60000}).json()
+    assert m2["kind"] == "match"  # modifié sans le type: reste un match
+    f = client.get("/finance").json()
+    assert f["matches"] == {"count": 1, "earned_millimes": 100000, "court_costs_millimes": 60000, "net_millimes": 40000, "unpaid_millimes": 75000}
+    assert f["earned_millimes"] == 100000 and f["court_costs_millimes"] == 60000 and f["cashed_millimes"] == 25000

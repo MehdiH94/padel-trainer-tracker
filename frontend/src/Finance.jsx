@@ -166,6 +166,15 @@ export default function Finance({ openPlayer }) {
             <div className="kpi"><span className="ico"><Icon name="card" size={18} /></span><div className="big sm">{tnd(f.credits_total_millimes)}</div><div className="mut">{t("Crédits d'avance")}</div></div>
           </div>
 
+          {f.matches?.count > 0 && (
+            <div className="card fin-split">
+              <b>{t("Par formule")}</b>
+              <div className="row"><span><Icon name="ball" size={15} /> {t("Entraînements")}</span><b>{tnd((f.net_millimes ?? f.earned_millimes) - f.matches.net_millimes)}</b></div>
+              <div className="row"><span><Icon name="swords" size={15} /> {t(f.matches.count > 1 ? "Matchs organisés ({n})" : "Match organisé ({n})", { n: f.matches.count })}</span><b>{tnd(f.matches.net_millimes)}</b></div>
+              <div className="mut small-p">{t("Matchs : {a} de places − {b} de terrains", { a: tnd(f.matches.earned_millimes), b: tnd(f.matches.court_costs_millimes) })}{f.matches.unpaid_millimes > 0 ? ` · ${t("{x} pas encore payé sur place", { x: tnd(f.matches.unpaid_millimes) })}` : ""}</div>
+            </div>
+          )}
+
           <div className="card">
             <div className="row">
               <b>{{ earned: t("Gagné"), cashed: t("Argent reçu"), hours: t("Heures") }[metric]}</b>

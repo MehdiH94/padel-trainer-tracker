@@ -25,6 +25,23 @@ from ..services.common import aware, quand
 
 router = APIRouter(tags=["americano"])
 
+def is_match(a: Americano) -> bool:
+    return (a.kind or "americano") == "match"
+
+
+SAY = [("à l'americano", "au match"), ("dans l'americano", "dans le match"), ("l'americano", "le match"), ("Cet americano", "Ce match"),
+       ("cet americano", "ce match"), ("un americano", "un match"), ("Nouvel americano", "Nouveau match"), ("Americano", "Match"), ("americano", "match")]
+
+
+def say(a: Americano, text: str) -> str:
+    """Même message, pour un match organisé (« le match ») au lieu d'un americano."""
+    if not is_match(a):
+        return text
+    for old, new in SAY:
+        text = text.replace(old, new)
+    return text
+
+
 MAX_BYTES = 300_000
 MAX_LEVELS = 4  # mélange de 4 niveaux au plus (P250-, P250+, P500-, P500+)
 
@@ -69,7 +86,17 @@ def launched(a: Americano) -> bool:
 def _entry_out(db: Session, e: AmericanoEntry) -> dict:
     p = db.get(Player, e.player_id) if e.player_id else None
     return {"id": e.id, "player_id": e.player_id, "name": p.name if p else e.guest_name, "category": p.category if p else None,
-            "gender": p.gender if p else e.guest_gender, "status": e.status, "via": e.via, "guest": p is None, "created_at": e.created_at}
+            "gender": p.gender if p else e.guest_gender, "status": e.status, "via": e.via, "guest": p is None, "created_at": e.created_at,
+            "paid": bool(e.paid)}
+
+
+def money(db: Session, a: Americano) -> dict:
+    """Match organisé: ce que rapportent les places (prix x inscrits), moins le terrain; déjà payé sur place."""
+    n = confirmed_count(db, a)
+    paid = sum(1 for e in entries(db, a, "confirme") if e.paid)
+    return {"players": n, "paid_players": paid, "expected_millimes": n * (a.price_millimes or 0),
+            "paid_millimes": paid * (a.price_millimes or 0), "court_cost_millimes": a.court_cost_millimes or 0,
+            "net_millimes": n * (a.price_millimes or 0) - (a.court_cost_millimes or 0)}
 
 
 def _summary(db: Session, a: Americano) -> dict:
@@ -80,7 +107,9 @@ def _summary(db: Session, a: Americano) -> dict:
             "requests": len(entries(db, a, "demande")), "confirmed": a.confirmed_at is not None,
             "cancelled": a.cancelled_at is not None, "launched": launched(a),
             "gender_format": a.gender_format or "libre", "team_mode": a.team_mode or "tournant", "gender_counts": gender_counts(db, a),
-            "coach": {"id": coach.id, "name": coach.name}, "join_path": f"/americano/{a.join_token}" if a.join_token else None}
+            "coach": {"id": coach.id, "name": coach.name}, "join_path": f"/americano/{a.join_token}" if a.join_token else None,
+            "kind": a.kind or "americano", "price_millimes": a.price_millimes or 0, "court_cost_millimes": a.court_cost_millimes or 0,
+            **({"money": money(db, a)} if is_match(a) else {})}
 
 
 def _out(db: Session, a: Americano) -> dict:
@@ -124,7 +153,7 @@ def _check_gender(db: Session, a: Americano, gender: str | None) -> None:
     impair): plus de place pour un genre quand il a atteint la moitié des places."""
     fmt = a.gender_format or "libre"
     if fmt in ("hommes", "femmes") and not gender_ok(a, gender):
-        raise HTTPException(409, f"Cet americano est réservé aux {fmt}.")
+        raise HTTPException(409, say(a, f"Cet americano est réservé aux {fmt}."))
     if fmt == "mixte":
         if gender not in ("M", "F"):
             raise HTTPException(422, "Format mixte : indiquez si l'invité est un homme ou une femme.")
@@ -134,7 +163,7 @@ def _check_gender(db: Session, a: Americano, gender: str | None) -> None:
 
 def _check_full(db: Session, a: Americano) -> None:
     if confirmed_count(db, a) >= a.max_players:
-        raise HTTPException(409, "Cet americano est complet.")
+        raise HTTPException(409, say(a, "Cet americano est complet."))
 
 
 def _maybe_confirmed(db: Session, a: Americano) -> None:
@@ -146,9 +175,9 @@ def _maybe_confirmed(db: Session, a: Americano) -> None:
     for e in entries(db, a, "confirme"):
         p = db.get(Player, e.player_id) if e.player_id else None
         if p:
-            app_notify(db, p, f"Americano confirmé : {a.name}", f"Assez de joueurs sont inscrits : l'americano aura bien lieu. {where(a)}",
+            app_notify(db, p, say(a, f"Americano confirmé : {a.name}"), say(a, f"Assez de joueurs sont inscrits : l'americano aura bien lieu. {where(a)}"),
                        "americano", americano_id=a.id)
-    notify_coach(db, a.coach_id, f"Americano confirmé : {a.name}", f"{confirmed_count(db, a)} joueurs sont inscrits : l'americano est confirmé.")
+    notify_coach(db, a.coach_id, say(a, f"Americano confirmé : {a.name}"), say(a, f"{confirmed_count(db, a)} joueurs sont inscrits : l'americano est confirmé."))
 
 
 def _announce(db: Session, a: Americano, skip: set[int]) -> int:
@@ -157,8 +186,8 @@ def _announce(db: Session, a: Americano, skip: set[int]) -> int:
     for p in list(db.scalars(select(Player).where(Player.coach_id == a.coach_id))):
         if p.id in skip or not account_of(db, p).password_hash or not level_ok(a, p.category) or not gender_ok(a, p.gender):
             continue
-        app_notify(db, p, f"Nouvel americano : {a.name}",
-                   f"{coach.name} organise un americano ({level_label(a)}). {where(a)}. Ça pourrait vous intéresser : demandez votre place.",
+        app_notify(db, p, say(a, f"Nouvel americano : {a.name}"),
+                   say(a, f"{coach.name} organise un americano ({level_label(a)}). {where(a)}. Ça pourrait vous intéresser : demandez votre place."),
                    "americano", americano_id=a.id)
         n += 1
     return n
@@ -196,10 +225,20 @@ class AmericanoIn(BaseModel):
     announce: bool = True  # prévenir ses joueurs (notification dans l'appli)
     gender_format: str = "libre"  # libre / hommes / femmes / mixte
     team_mode: str = "tournant"  # tournant / fixe
+    kind: str | None = None  # americano / match (match organisé: sans tournoi, prix par joueur et prix du terrain)
+    price_millimes: int = 0
+    court_cost_millimes: int = 0
 
 
 def _apply(a: Americano, body: AmericanoIn) -> None:
-    a.name = body.name.strip()[:120] or "Americano"
+    kind = body.kind or a.kind or "americano"  # modification sans type: il ne change pas
+    if kind not in ("americano", "match"):
+        raise HTTPException(422, "Type invalide.")
+    a.kind = kind
+    a.name = body.name.strip()[:120] or ("Match" if kind == "match" else "Americano")
+    if body.price_millimes < 0 or body.court_cost_millimes < 0 or body.price_millimes > 1_000_000 or body.court_cost_millimes > 5_000_000:
+        raise HTTPException(422, "Prix invalide.")
+    a.price_millimes, a.court_cost_millimes = body.price_millimes, body.court_cost_millimes
     a.start = body.start
     a.club = body.club.strip()[:120]
     a.courts = max(1, min(20, body.courts))
@@ -234,7 +273,7 @@ def _add_entries(db: Session, coach: Coach, a: Americano, player_ids: list[int],
         _check_gender(db, a, p.gender)
         _add_player(db, a, p, "coach")
         if has_account(account_of(db, p)):
-            app_notify(db, p, f"Vous êtes inscrit à l'americano {a.name}", f"{coach.name} vous a inscrit. {where(a)}.", "americano", americano_id=a.id)
+            app_notify(db, p, say(a, f"Vous êtes inscrit à l'americano {a.name}"), f"{coach.name} vous a inscrit. {where(a)}.", say(a, "americano"), americano_id=a.id)
     for g in guests:
         name, gender = (g, None) if isinstance(g, str) else (g.name, g.gender)
         name = name.strip()[:120]
@@ -328,9 +367,23 @@ def accept_entry(aid: str, eid: int, coach: Coach = Depends(current_coach), db: 
         e.status = "confirme"
         p = db.get(Player, e.player_id) if e.player_id else None
         if p:
-            app_notify(db, p, f"Votre place est validée : {a.name}", f"{coach.name} a validé votre place dans l'americano. {where(a)}.",
+            app_notify(db, p, f"Votre place est validée : {a.name}", say(a, f"{coach.name} a validé votre place dans l'americano. {where(a)}."),
                        "americano", americano_id=a.id)
         _maybe_confirmed(db, a)
+    db.commit()
+    return _out(db, a)
+
+
+class PaidIn(BaseModel):
+    paid: bool
+
+
+@router.post("/americanos/{aid}/entries/{eid}/paid")
+def entry_paid(aid: str, eid: int, body: PaidIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Match organisé: le joueur a payé sa place sur place (ou plus)."""
+    a = _owned(db, coach, aid)
+    e = _entry(db, a, eid)
+    e.paid = body.paid
     db.commit()
     return _out(db, a)
 
@@ -343,7 +396,7 @@ def refuse_entry(aid: str, eid: int, coach: Coach = Depends(current_coach), db: 
         e.status = "refuse"
         p = db.get(Player, e.player_id) if e.player_id else None
         if p:
-            app_notify(db, p, f"Americano {a.name}", "Le coach n'a pas pu vous donner de place cette fois-ci.", "americano", americano_id=a.id)
+            app_notify(db, p, say(a, f"Americano {a.name}"), "Le coach n'a pas pu vous donner de place cette fois-ci.", say(a, "americano"), americano_id=a.id)
     db.commit()
     return _out(db, a)
 
@@ -364,7 +417,7 @@ def cancel_americano(aid: str, coach: Coach = Depends(current_coach), db: Sessio
         for e in entries(db, a):
             p = db.get(Player, e.player_id) if e.player_id else None
             if p and e.status in ("confirme", "demande"):
-                app_notify(db, p, f"Americano annulé : {a.name}", f"{coach.name} a annulé l'americano. {when(a)}", "americano", americano_id=a.id)
+                app_notify(db, p, say(a, f"Americano annulé : {a.name}"), say(a, f"{coach.name} a annulé l'americano. {when(a)}"), say(a, "americano"), americano_id=a.id)
     db.commit()
     return _out(db, a)
 
@@ -442,13 +495,13 @@ def _my_entry(db: Session, player: Player, a: Americano) -> AmericanoEntry | Non
 
 def _open_for(db: Session, a: Americano, row: Player) -> None:
     if a.cancelled_at:
-        raise HTTPException(409, "Cet americano a été annulé.")
+        raise HTTPException(409, say(a, "Cet americano a été annulé."))
     if a.start and aware(a.start) < datetime.now(timezone.utc):
-        raise HTTPException(409, "Cet americano est déjà passé.")
+        raise HTTPException(409, say(a, "Cet americano est déjà passé."))
     if launched(a):
         raise HTTPException(409, "Le tournoi a déjà commencé.")
     if not level_ok(a, row.category):
-        raise HTTPException(409, f"Votre niveau ({row.category}) ne correspond pas à cet americano ({level_label(a)}).")
+        raise HTTPException(409, say(a, f"Votre niveau ({row.category}) ne correspond pas à cet americano ({level_label(a)})."))
     _check_gender(db, a, row.gender)
 
 

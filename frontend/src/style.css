@@ -1412,3 +1412,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 .gcal-on { background: var(--soft); border-radius: 12px; padding: 12px; }
 .flyer-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line, #e5e7eb); }
 .flyer-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.am-money > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.am-money b { font-size: 1rem; }
+.fin-split { display: grid; gap: 6px; } .fin-split .row span { display: inline-flex; align-items: center; gap: 6px; }

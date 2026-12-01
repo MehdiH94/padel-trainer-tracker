@@ -3,7 +3,7 @@
 // La logique du tournoi (tours équilibrés, proposition selon la durée, classement) vient telle quelle d'Americano
 // Treffel (americano/engine.js); ici, seulement les écrans, au style de Padel Boost.
 import { useEffect, useState } from "react";
-import { api, peek, toDate } from "./api.js";
+import { api, peek, tnd, toDate } from "./api.js";
 import Icon from "./Icon.jsx";
 import { confirmDialog, Modal, toast, toastError } from "./feedback.jsx";
 import { Avatar, CategoryBadge, DateSelect, Loading, TimeSelect } from "./ui.jsx";
@@ -94,6 +94,7 @@ export async function copyLink(path, text) {
 
 export default function Americano({ sub, go }) {
   if (sub === "nouveau") return <AmericanoForm go={go} />;
+  if (sub === "nouveau-match") return <AmericanoForm go={go} match />;
   if (sub) return <AmericanoPage key={sub} id={sub} go={go} />;
   return <AmericanoList go={go} />;
 }
@@ -143,7 +144,7 @@ function AmericanoList({ go }) {
       {list?.map((a) => (
         <button key={a.id} className="card am-card" onClick={() => go(`americano/${a.id}`)}>
           <span className="am-card-txt">
-            <b>{a.name}</b>
+            <b>{a.kind === "match" && <span className="am-tag">{tr("Match")}</span>} {a.name}</b>
             <span className="mut small-p cap1">{fmtWhen(a.start)}{a.club ? ` · ${a.club}` : ""}</span>
             <span className="mut small-p">{a.level}{a.requests > 0 && <b className="am-req"> · {plural(a.requests, "{n} demande", "{n} demandes")}</b>}</span>
           </span>
@@ -156,16 +157,22 @@ function AmericanoList({ go }) {
 }
 
 // ---------- Création / modification
-function AmericanoForm({ go, a }) {
+// Prix saisi en dinars (« 25 » ou « 25,5 »), envoyé en millimes
+const toMillimes = (v) => Math.round(parseFloat(String(v).replace(",", ".")) * 1000) || 0;
+const dinars = (m) => (m ? String(m / 1000).replace(".", ",") : "");
+
+function AmericanoForm({ go, a, match: asMatch }) {
+  const match = a ? a.kind === "match" : !!asMatch; // match organisé: inscriptions sans tournoi, prix par joueur et terrain
   const today = new Date().toLocaleDateString("fr-CA", { timeZone: TZ });
   const [prefill] = useState(() => { // ouvert depuis le planning: jour et heure choisis là
     try { const v = JSON.parse(sessionStorage.getItem("americano-prefill") || "{}"); sessionStorage.removeItem("americano-prefill"); return a ? {} : v; } catch { return {}; }
   });
   const [f, setF] = useState(() => ({
-    name: a?.name ?? tr("Americano"), date: a?.start ? ymd(a.start) : prefill.date ?? today, time: a?.start ? hm(a.start) : prefill.time ?? "18:00", club: a?.club ?? "",
-    courts: a?.courts ?? 2, minutes: a?.minutes ?? 120, mode: a?.level_min ? "niveau" : "libre",
-    level_min: a?.level_min ?? "P250-", level_max: a?.level_max ?? "P500+", min_players: a?.min_players ?? 8,
-    max_players: a?.max_players ?? 8, announce: true,
+    name: a?.name ?? (match ? tr("Match") : tr("Americano")), date: a?.start ? ymd(a.start) : prefill.date ?? today, time: a?.start ? hm(a.start) : prefill.time ?? "18:00", club: a?.club ?? "",
+    courts: a?.courts ?? (match ? 1 : 2), minutes: a?.minutes ?? (match ? 90 : 120), mode: a?.level_min ? "niveau" : "libre",
+    level_min: a?.level_min ?? "P250-", level_max: a?.level_max ?? "P500+", min_players: a?.min_players ?? (match ? 4 : 8),
+    max_players: a?.max_players ?? (match ? 4 : 8), announce: true,
+    price: dinars(a?.price_millimes), court: dinars(a?.court_cost_millimes),
     gender_format: a?.gender_format ?? "libre", team_mode: a?.team_mode ?? "tournant",
   }));
   const [maxTouched, setMaxTouched] = useState(!!a);
@@ -191,11 +198,13 @@ function AmericanoForm({ go, a }) {
       name: f.name, start: `${f.date}T${f.time}:00+01:00`, club: f.club, courts: f.courts, minutes: f.minutes,
       level_min: f.mode === "niveau" ? f.level_min : null, level_max: f.mode === "niveau" ? f.level_max : null,
       min_players: f.min_players, max_players: f.max_players, gender_format: f.gender_format, team_mode: f.team_mode,
+      ...(match ? { kind: "match", price_millimes: toMillimes(f.price), court_cost_millimes: toMillimes(f.court) } : {}),
       ...(a ? {} : { player_ids: picked.map((p) => p.id), guests: guestsBody(guests, f.gender_format), announce: f.announce }),
     };
     try {
       const r = await api(a ? `/americanos/${a.id}` : "/americanos", { method: a ? "PUT" : "POST", body });
-      toast(tr(a ? "Americano modifié" : f.announce ? "Americano créé : vos joueurs sont prévenus" : "Americano créé"));
+      toast(match ? tr(a ? "Match modifié" : f.announce ? "Match créé : vos joueurs sont prévenus" : "Match créé")
+        : tr(a ? "Americano modifié" : f.announce ? "Americano créé : vos joueurs sont prévenus" : "Americano créé"));
       go(`americano/${r.id}`);
       if (a) location.reload();
     } catch (x) { toastError(x); setBusy(false); }
@@ -204,7 +213,8 @@ function AmericanoForm({ go, a }) {
   return (
     <form onSubmit={submit} noValidate>
       <Back onClick={() => go(a ? `americano/${a.id}` : "americano")} />
-      <h1 style={{ marginTop: 10 }}>{tr(a ? "Modifier l'americano" : "Nouvel americano")}</h1>
+      <h1 style={{ marginTop: 10 }}>{match ? tr(a ? "Modifier le match" : "Nouveau match") : tr(a ? "Modifier l'americano" : "Nouvel americano")}</h1>
+      {match && !a && <p className="mut small-p" style={{ marginTop: -6 }}>{tr("Un match entre vos joueurs : vous réservez le terrain, chacun paie sa place sur place.")}</p>}
       <div className="card">
         <label className="field"><span className="mut">{tr("Nom")}</span><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
         <div className="grid2">
@@ -216,12 +226,13 @@ function AmericanoForm({ go, a }) {
 
       <h2>{tr("Format")}</h2>
       <div className="card">
-        <div className="am-line"><span>{tr("Terrains")}</span><Stepper label={tr("Terrains")} value={f.courts} min={1} max={20} onChange={(v) => set({ courts: v })} /></div>
+        {!match && <div className="am-line"><span>{tr("Terrains")}</span><Stepper label={tr("Terrains")} value={f.courts} min={1} max={20} onChange={(v) => set({ courts: v })} /></div>}
         <div className="field"><span className="mut">{tr("Durée")}</span>
           <div className="seg mini">{DURATION_OPTIONS.map((v) => <button type="button" key={v} className={v === f.minutes ? "on" : ""} onClick={() => set({ minutes: v })}>{fmtDuration(v)}</button>)}</div>
         </div>
+        {match ? <div className="am-line"><span>{tr("Joueurs")}</span><Stepper label={tr("Joueurs")} value={f.max_players} min={4} max={16} onChange={(v) => { setMaxTouched(true); set({ min_players: v, max_players: v, courts: Math.ceil(v / 4) }); }} /></div> : <>
         <div className="am-line"><span>{tr("Confirmé à partir de")}<small className="mut"> {tr("joueurs")}</small></span><Stepper label={tr("Minimum de joueurs")} value={f.min_players} min={4} max={64} onChange={(v) => set({ min_players: v })} /></div>
-        <div className="am-line"><span>{tr("Places")}<small className="mut"> {tr("au plus")}</small></span><Stepper label={tr("Places")} value={f.max_players} min={f.min_players} max={64} onChange={(v) => { setMaxTouched(true); set({ max_players: v }); }} /></div>
+        <div className="am-line"><span>{tr("Places")}<small className="mut"> {tr("au plus")}</small></span><Stepper label={tr("Places")} value={f.max_players} min={f.min_players} max={64} onChange={(v) => { setMaxTouched(true); set({ max_players: v }); }} /></div></>}
         <div className="field am-choice"><span className="mut">{tr("Format")}</span>
           <div className="seg mini" role="group" aria-label={tr("Format")}>
             {GENDER_FORMATS.map((g) => <button type="button" key={g} aria-pressed={f.gender_format === g} className={f.gender_format === g ? "on" : ""}
@@ -229,14 +240,27 @@ function AmericanoForm({ go, a }) {
           </div>
           <small className="mut">{tr(GENDER_HELP[f.gender_format])}</small>
         </div>
-        <div className="field am-choice"><span className="mut">{tr("Équipes")}</span>
+        {!match && <div className="field am-choice"><span className="mut">{tr("Équipes")}</span>
           <div className="seg mini" role="group" aria-label={tr("Équipes")}>
             <button type="button" aria-pressed={f.team_mode === "tournant"} className={f.team_mode === "tournant" ? "on" : ""} onClick={() => set({ team_mode: "tournant" })}>{tr("Partenaires tournants")}</button>
             <button type="button" aria-pressed={f.team_mode === "fixe"} className={f.team_mode === "fixe" ? "on" : ""} onClick={() => set({ team_mode: "fixe" })}>{tr("Équipes fixes")}</button>
           </div>
           <small className="mut">{tr(TEAM_HELP[f.team_mode])}</small>
-        </div>
+        </div>}
       </div>
+
+      {match && (
+        <>
+          <h2>{tr("Prix")}</h2>
+          <div className="card">
+            <div className="grid2">
+              <label className="field"><span className="mut">{tr("Prix par joueur (TND)")}</span><input inputMode="decimal" value={f.price} placeholder="25" onChange={(e) => set({ price: e.target.value })} /></label>
+              <label className="field"><span className="mut">{tr("Prix du terrain (TND)")}</span><input inputMode="decimal" value={f.court} placeholder="60" onChange={(e) => set({ court: e.target.value })} /></label>
+            </div>
+            <p className="small-p" style={{ margin: 0 }}>{tr("Vous gagnez {net} ({n} × {price} − terrain {court})", { net: tnd(f.max_players * toMillimes(f.price) - toMillimes(f.court)), n: f.max_players, price: tnd(toMillimes(f.price)), court: tnd(toMillimes(f.court)) })}</p>
+          </div>
+        </>
+      )}
 
       <h2>{tr("Niveau")}</h2>
       <div className="card">
@@ -271,7 +295,7 @@ function AmericanoForm({ go, a }) {
           <p className="mut small-p">{tr("Après la création : un lien à partager à n'importe qui pour rejoindre directement.")}</p>
         </>
       )}
-      <button className="am-cta" disabled={busy || !!levelErr}><Icon name={a ? "check" : "sparkles"} size={18} /> {tr(a ? "Enregistrer" : "Créer l'americano")}</button>
+      <button className="am-cta" disabled={busy || !!levelErr}><Icon name={a ? "check" : "sparkles"} size={18} /> {tr(a ? "Enregistrer" : match ? "Créer le match" : "Créer l'americano")}</button>
     </form>
   );
 }
@@ -398,18 +422,26 @@ function Registrations({ a, setA, go, onEdit }) {
   const confirmed = a.entries.filter((e) => e.status === "confirme");
   const missing = Math.max(0, a.min_players - confirmed.length);
   const VIA = { coach: tr("ajouté par vous"), lien: tr("par le lien"), demande: tr("a demandé") };
+  const match = a.kind === "match";
   return (
     <>
-      <Back onClick={() => go("americano")} />
-      <h1 style={{ marginTop: 10, marginBottom: 2 }}>{a.name}</h1>
-      <p className="mut small-p cap1" style={{ marginTop: 0 }}>{fmtWhen(a.start)} · {fmtDuration(a.minutes)}{a.club ? ` · ${a.club}` : ""} · {plural(a.courts, "{n} terrain", "{n} terrains")}</p>
+      <Back onClick={() => go(match ? "planning" : "americano")} />
+      <h1 style={{ marginTop: 10, marginBottom: 2 }}>{match && <span className="am-badge lvl" style={{ verticalAlign: "middle", marginRight: 6 }}>{tr("Match organisé")}</span>}{a.name}</h1>
+      <p className="mut small-p cap1" style={{ marginTop: 0 }}>{fmtWhen(a.start)} · {fmtDuration(a.minutes)}{a.club ? ` · ${a.club}` : ""}{match ? "" : ` · ${plural(a.courts, "{n} terrain", "{n} terrains")}`}</p>
       <div className="row" style={{ gap: 6, justifyContent: "flex-start", flexWrap: "wrap", margin: "6px 0 12px" }}>
         <span className="am-badge lvl">{a.level}</span>
         {a.gender_format && a.gender_format !== "libre" && <span className="am-badge lvl">{tr(GENDER_LABEL[a.gender_format])}</span>}
         {a.team_mode === "fixe" && <span className="am-badge lvl">{tr("Équipes fixes")}</span>}
         <Status a={a} />
       </div>
-      {a.cancelled && <div className="note">{tr("Cet americano est annulé : les inscrits ont été prévenus.")}</div>}
+      {a.cancelled && <div className="note">{tr(match ? "Ce match est annulé : les inscrits ont été prévenus." : "Cet americano est annulé : les inscrits ont été prévenus.")}</div>}
+      {match && a.money && (
+        <div className="card am-money">
+          <div><span className="mut small-p">{tr("Places")}</span><b>{tnd(a.money.expected_millimes)}</b><small className="mut">{a.money.players} × {tnd(a.price_millimes)}</small></div>
+          <div><span className="mut small-p">{tr("Terrain")}</span><b>− {tnd(a.money.court_cost_millimes)}</b></div>
+          <div><span className="mut small-p">{tr("Gagné")}</span><b className="am-ok">{tnd(a.money.net_millimes)}</b><small className="mut">{tr("{n}/{t} ont payé", { n: a.money.paid_players, t: a.money.players })}</small></div>
+        </div>
+      )}
 
       <div className="card am-progress">
         {a.gender_format === "mixte" && <span className="am-mix">{tr("{m} H · {f} F", { m: a.gender_counts?.M ?? confirmed.filter((e) => e.gender === "M").length, f: a.gender_counts?.F ?? confirmed.filter((e) => e.gender === "F").length })}</span>}
@@ -423,7 +455,7 @@ function Registrations({ a, setA, go, onEdit }) {
           <div className="am-share-btns">
             <button className="small" onClick={() => copyLink(a.join_path)}><Icon name="copy" size={15} /> {tr("Copier le lien")}</button>
             <a className="btnlink small sec" target="_blank" rel="noreferrer"
-              href={`https://wa.me/?text=${encodeURIComponent(tr("J'organise un americano de padel « {name} » ({when}). Inscris-toi ici : {url}", { name: a.name, when: `${fmtWhen(a.start)}${a.club ? `, ${a.club}` : ""}`, url: `${location.origin}${a.join_path}` }))}`}>
+              href={`https://wa.me/?text=${encodeURIComponent(tr(match ? "J'organise un match de padel « {name} » ({when}). Inscris-toi ici : {url}" : "J'organise un americano de padel « {name} » ({when}). Inscris-toi ici : {url}", { name: a.name, when: `${fmtWhen(a.start)}${a.club ? `, ${a.club}` : ""}`, url: `${location.origin}${a.join_path}` }))}`}>
               <Icon name="whatsapp" size={15} /> WhatsApp</a>
           </div>
         </div>
@@ -451,6 +483,7 @@ function Registrations({ a, setA, go, onEdit }) {
           <div key={e.id} className="am-entry-row">
             <Avatar name={e.name} size={30} />
             <span className="am-entry-name"><b>{e.name}</b> {a.gender_format === "mixte" && e.gender && <span className="am-tag">{sexLetter(e.gender)}</span>}{e.category ? <CategoryBadge category={e.category} /> : <span className="am-tag">{tr("invité")}</span>}<small className="mut"> {VIA[e.via]}</small></span>
+            {match && !a.cancelled && <button className={"small " + (e.paid ? "" : "sec")} aria-pressed={e.paid} onClick={() => act(`/entries/${e.id}/paid`, { method: "POST", body: { paid: !e.paid } })}>{e.paid ? <><Icon name="check" size={14} /> {tr("Payé")}</> : tr("Pas payé")}</button>}
             {!a.cancelled && <button className="link small-p" aria-label={tr("Retirer {name}", { name: e.name })} onClick={async () => (await confirmDialog({ title: tr("Retirer {name} ?", { name: e.name }), confirm: tr("Retirer"), danger: true })) && act(`/entries/${e.id}`, { method: "DELETE" })}><Icon name="x" size={15} /></button>}
           </div>
         ))}
@@ -458,11 +491,11 @@ function Registrations({ a, setA, go, onEdit }) {
 
       {!a.cancelled && (
         <>
-          <button className="am-cta" disabled={confirmed.length < 4} onClick={() => setLaunch(true)}><Icon name="ball" size={18} /> {tr("Lancer le tournoi")}</button>
-          {confirmed.length < 4 && <p className="mut small-p center">{tr("Il faut au moins 4 inscrits pour lancer le tournoi.")}</p>}
+          {!match && <button className="am-cta" disabled={confirmed.length < 4} onClick={() => setLaunch(true)}><Icon name="ball" size={18} /> {tr("Lancer le tournoi")}</button>}
+          {!match && confirmed.length < 4 && <p className="mut small-p center">{tr("Il faut au moins 4 inscrits pour lancer le tournoi.")}</p>}
           <div className="am-menu" style={{ marginTop: 14 }}>
-            <button className="sec" onClick={onEdit}><Icon name="edit" size={16} /> {tr("Modifier (date, format, niveau)")}</button>
-            <button className="sec danger" onClick={async () => (await confirmDialog({ title: tr("Annuler « {name} » ?", { name: a.name }), message: tr("Les inscrits seront prévenus."), confirm: tr("Annuler l'americano"), cancel: tr("Retour"), danger: true })) && act("/cancel", undefined, tr("Americano annulé, inscrits prévenus"))}><Icon name="x" size={16} /> {tr("Annuler l'americano")}</button>
+            <button className="sec" onClick={onEdit}><Icon name="edit" size={16} /> {tr(match ? "Modifier (date, prix, niveau)" : "Modifier (date, format, niveau)")}</button>
+            <button className="sec danger" onClick={async () => (await confirmDialog({ title: tr("Annuler « {name} » ?", { name: a.name }), message: tr("Les inscrits seront prévenus."), confirm: tr(match ? "Annuler le match" : "Annuler l'americano"), cancel: tr("Retour"), danger: true })) && act("/cancel", undefined, tr(match ? "Match annulé, inscrits prévenus" : "Americano annulé, inscrits prévenus"))}><Icon name="x" size={16} /> {tr(match ? "Annuler le match" : "Annuler l'americano")}</button>
           </div>
         </>
       )}

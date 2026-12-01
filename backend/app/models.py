@@ -523,6 +523,10 @@ class Americano(Base):
     # libre / hommes / femmes / mixte (autant d'hommes que de femmes, chaque équipe = un homme + une femme)
     gender_format: Mapped[str] = mapped_column(String(10), default="libre")
     team_mode: Mapped[str] = mapped_column(String(10), default="tournant")  # tournant / fixe (équipes fixes, classement par équipe)
+    # Match organisé par le coach (kind="match"): mêmes inscriptions qu'un americano, sans tournoi; payé sur place
+    kind: Mapped[str] = mapped_column(String(10), default="americano")  # americano / match
+    price_millimes: Mapped[int] = mapped_column(Integer, default=0)  # prix par joueur
+    court_cost_millimes: Mapped[int] = mapped_column(Integer, default=0)  # terrain(s) payé(s) par le coach
 
 
 class AmericanoEntry(Base):
@@ -538,4 +542,5 @@ class AmericanoEntry(Base):
     guest_gender: Mapped[str | None] = mapped_column(String(1), nullable=True)  # invité: M / F (format mixte)
     status: Mapped[str] = mapped_column(String(12), default="confirme")
     via: Mapped[str] = mapped_column(String(10), default="coach")
+    paid: Mapped[bool] = mapped_column(default=False)  # match organisé: a payé sa place (sur place)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

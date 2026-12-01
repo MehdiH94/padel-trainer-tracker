@@ -2,7 +2,7 @@
 // et la page du lien partagé par un coach (/americano/<jeton>: rejoindre directement, compte créé d'abord au besoin).
 import { useEffect, useState } from "react";
 import { Matches, Ranking } from "./Americano.jsx";
-import { api, enterPlayerMode, getRole, getToken, setNext, toDate } from "./api.js";
+import { api, enterPlayerMode, getRole, getToken, setNext, tnd, toDate } from "./api.js";
 import { QuickFields } from "./PlayerSetup.jsx";
 import Icon from "./Icon.jsx";
 import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
@@ -48,7 +48,7 @@ export function AmericanoNews() {
       <span className="feed-ico"><Icon name="trophy" size={18} /></span>
       <div className="feed-body">
         <div className="feed-head"><b>{a.name}</b><span className="am-badge live">{t("En cours")}</span></div>
-        <span className="mut small-p">{t("Americano")} · {a.coach.name}{a.club ? ` · ${a.club}` : ""}</span>
+        <span className="mut small-p">{a.kind === "match" ? t("Match organisé") : t("Americano")} · {a.coach.name}{a.club ? ` · ${a.club}` : ""}</span>
         <button className="small" style={{ marginTop: 8 }} onClick={() => setLive(a)}><Icon name="ball" size={14} /> {t("Mes matchs et le classement")}</button>
       </div>
     </div>
@@ -57,7 +57,7 @@ export function AmericanoNews() {
       <span className="feed-ico"><Icon name="trophy" size={18} /></span>
       <div className="feed-body">
         <div className="feed-head"><b>{a.name}</b>{a.my_status === "confirme" && <span className="am-badge done"><Icon name="check" size={12} /> {t("Inscrit")}</span>}</div>
-        <span className="mut small-p">{t("Americano")} · {a.coach.name}</span>
+        <span className="mut small-p">{a.kind === "match" ? t("Match organisé") : t("Americano")} · {a.coach.name}{a.kind === "match" && a.price_millimes ? ` · ${tnd(a.price_millimes)}` : ""}</span>
         <div className="feed-chips">
           <span className="cap1"><Icon name="calendar" size={12} /> {short(a.start)}</span>
           {a.club && <span><Icon name="pin" size={12} /> {a.club}</span>}
@@ -164,9 +164,9 @@ export function AmericanoLink({ token }) {
           <>
             <section className="hero am-hero">
               <div>
-                <span className="pill">{t("Americano")}</span>
+                <span className="pill">{a.kind === "match" ? t("Match organisé") : t("Americano")}</span>
                 <h1>{a.name}</h1>
-                <p>{a.team_mode === "fixe"
+                <p>{a.kind === "match" ? t("Organisé par {name}. Prix : {price} par joueur, à régler sur place.", { name: a.coach.name, price: tnd(a.price_millimes) }) : a.team_mode === "fixe"
                   ? t("Organisé par {name}. Équipes fixes : vous jouez avec le même partenaire tout le tournoi, classement par équipe.", { name: a.coach.name })
                   : t("Organisé par {name}. Les partenaires changent à chaque tour, chacun additionne ses points.", { name: a.coach.name })}
                   {a.gender_format === "mixte" && ` ${t("Format mixte : chaque équipe est un homme et une femme.")}`}</p>
@@ -178,10 +178,10 @@ export function AmericanoLink({ token }) {
             </div>
             {mine ? (
               <div className="note ok" role="status"><Icon name="checkCircle" size={16} /> {t("C'est bon, vous êtes inscrit. {name} vous retrouvera dans ses joueurs.", { name: a.coach.name.split(" ")[0] })} <a className="link" href="/">{t("Ouvrir mon espace")}</a></div>
-            ) : ended ? <p className="note">{a.cancelled ? t("Cet americano a été annulé.") : t("Le tournoi a déjà commencé.")}</p>
-              : full ? <p className="note">{t("Cet americano est complet.")}</p>
+            ) : ended ? <p className="note">{a.cancelled ? t(a.kind === "match" ? "Ce match a été annulé." : "Cet americano a été annulé.") : t(a.kind === "match" ? "Le match a déjà commencé." : "Le tournoi a déjà commencé.")}</p>
+              : full ? <p className="note">{t(a.kind === "match" ? "Ce match est complet." : "Cet americano est complet.")}</p>
                 : player ? (
-                  <button className="am-cta" disabled={busy} onClick={join}><Icon name="userPlus" size={18} /> {t("Rejoindre l'americano")}</button>
+                  <button className="am-cta" disabled={busy} onClick={join}><Icon name="userPlus" size={18} /> {t(a.kind === "match" ? "Rejoindre le match" : "Rejoindre l'americano")}</button>
                 ) : logged ? (
                   <CoachJoin />
                 ) : (
