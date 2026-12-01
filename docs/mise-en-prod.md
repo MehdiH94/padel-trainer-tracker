@@ -1,3 +1,12 @@
+## Mise en prod du 2026-12-01 (2) : connexion à Google Agenda
+Ce qui change pour les utilisateurs :
+- Planning (joueur et coach) : « Ajouter à Google Agenda » › « Connecter Google Agenda » : écran de Google, puis un agenda « Padel Boost » est créé dans son compte Google et tenu à jour toutes les 5 minutes (séances, matchs, americanos ; non confirmées en gris, « À confirmer »). Déconnexion possible (l'agenda est retiré). L'export par lien (iPhone, Outlook) reste disponible.
+Tickets inclus : aucun (1b07ff1..)
+Migrations de données : aucune (colonnes déjà ajoutées par la mise en prod précédente).
+Risques et retour arrière : faible. Nouveau réglage facultatif GOOGLE_CLIENT_SECRET (rempli par Mehdi) ; sans lui, l'option reste masquée. Droit Google limité aux agendas créés par l'appli (calendar.app.created, non sensible). Sauvegarde de la base et retour à 1b07ff1 gérés par le déployeur.
+Vérifications : usine tester OK ; sandbox : connexion de Google Agenda, création de l'agenda et des événements vérifiées.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-01 : liens d'affiliation, flyers, matchs organisés, Google Agenda, tournois FTT par niveau
 Ce qui change pour les utilisateurs :
 - Liens d'affiliation : un joueur inscrit par le lien d'un coach ne voit que ce coach (Réserver, coachs, clubs) ; par le lien d'un club (/inscription/club/<nom>), seulement les coachs de ce club et ce club ; il entre dans la liste de joueurs de chacun d'eux. Un joueur déjà inscrit qui ouvre un autre lien confirme l'ajout (« déjà associé » si c'est le cas). Sans lien (lien public) : tous les coachs. Les comptes existants ne changent pas (tous les coachs).
