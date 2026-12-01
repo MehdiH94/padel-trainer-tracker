@@ -368,6 +368,8 @@ def public_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
     db.add(p)
     db.flush()
     coachlink.free_email(db, email, p.id)
+    if club:  # lien d'un club: dans la liste de joueurs de chacun de ses coachs
+        affiliation.attach_club(db, p, club)
     p.email = email
     verification.send_link(db, p, body.base)
     signups.submitted(db, p, body.base)  # compte validé tout de suite (anti-robots + e-mail)

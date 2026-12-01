@@ -118,12 +118,40 @@ def covered(db: Session, p: Player, kind: str, target) -> str | None:
     s = scope(db, p)
     acc = account_for_access(db, p)
     if kind == "coach":
-        if any(r.coach_id == target.id for r in linked(db, acc)) or target.id in _ids(acc.access_coaches):
+        if target.id in _ids(acc.access_coaches):
             return "coach"
-        if s is not None and target.id in s:
-            return next((c for c in _names(acc.access_clubs) if target.id in {x.id for x in coaches_at(db, c)}), "coach")
+        club = next((c for c in _names(acc.access_clubs) if target.id in {x.id for x in coaches_at(db, c)}), None)
+        if club and s is not None:
+            return club
+        if any(r.coach_id == target.id for r in linked(db, acc)) or (s is not None and target.id in s):
+            return "coach"
         return None
     return "club" if any(clubs_svc.core(c) == clubs_svc.core(target) for c in _names(acc.access_clubs)) else None
+
+
+def club_players(db: Session, club: str) -> list[Player]:
+    """Comptes arrivés par le lien de ce club (ou qui l'ont ajouté)."""
+    return [p for p in db.scalars(select(Player).where(Player.access_clubs.is_not(None), Player.access_clubs != ""))
+            if any(clubs_svc.core(x) == clubs_svc.core(club) for x in _names(p.access_clubs))]
+
+
+def attach_club(db: Session, p: Player, club: str) -> None:
+    """Joueur venu par le lien d'un club: dans la liste de joueurs de chaque coach du club (ils peuvent l'inviter)."""
+    from .accounts import row_for_coach
+    acc = account_for_access(db, p)
+    for c in coaches_at(db, club):
+        if c.player_id != acc.id:  # pas chez lui-même (coach joueur)
+            row_for_coach(db, acc, c)
+
+
+def sync_coach_club(db: Session, coach: Coach) -> None:
+    """Coach qui entraîne (désormais) dans un club: les joueurs venus par le lien du club rejoignent sa liste."""
+    from .accounts import row_for_coach
+    from .marketplace import coach_clubs
+    for club in coach_clubs(db, coach):
+        for p in club_players(db, club):
+            if coach.player_id != p.id:
+                row_for_coach(db, p, coach)
 
 
 def restrict_new(db: Session, p: Player, kind: str, target) -> None:
@@ -147,8 +175,10 @@ def join(db: Session, p: Player, kind: str, target) -> None:
         if acc.access == RESTRICTED and target.id not in _ids(acc.access_coaches):
             acc.access_coaches = ",".join(str(i) for i in [*_ids(acc.access_coaches), target.id])
         return
-    if acc.access == RESTRICTED and not covered(db, p, "club", target):
+    if not covered(db, p, "club", target):  # joueur public aussi: retenu (il reste public), pour les coachs du club
         acc.access_clubs = "|".join([*_names(acc.access_clubs), target])
+    db.flush()
+    attach_club(db, acc, target)  # dans la liste de joueurs des coachs du club
     favs = _names(acc.fav_clubs)
     if target not in favs:
         acc.fav_clubs = "|".join([target, *favs])

@@ -185,6 +185,8 @@ def google_signup(body: GoogleSignupIn, request: Request, db: Session = Depends(
     elif p.coach_id and not p.access:  # fiche créée par son coach (invité): ce coach seulement
         affiliation.restrict_new(db, p, "coach", db.get(Coach, p.coach_id))
     db.flush()
+    if club:  # lien d'un club: dans la liste de joueurs de chacun de ses coachs
+        affiliation.attach_club(db, p, club)
     signups.submitted(db, p, body.base)
     coachlink.merge_verified_email(db, p)  # adresse vérifiée par Google: fiches de son coach à cette adresse rattachées
     if coach:

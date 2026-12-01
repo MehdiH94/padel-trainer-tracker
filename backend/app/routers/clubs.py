@@ -105,6 +105,9 @@ def select_clubs(body: SelectionIn, coach: Coach = Depends(current_coach), db: S
             db.add(Club(coach_id=coach.id, name=name, phone=phone))
         elif k in extra and extra[k].phone and not own[k].phone:
             own[k].phone = extra[k].phone
+    db.flush()
+    from ..services.affiliation import sync_coach_club
+    sync_coach_club(db, coach)  # joueurs venus par le lien de ses clubs: dans sa liste
     db.commit()
     return clubs_catalog(coach, db)
 
@@ -116,6 +119,9 @@ def create_club(body: ClubIn, coach: Coach = Depends(current_coach), db: Session
     body.name = by_core.get(clubs_svc.core(body.name)) or clubs_svc.standard(body.name)  # même club: même nom partout
     c = Club(coach_id=coach.id, **body.model_dump())
     db.add(c)
+    db.flush()
+    from ..services.affiliation import sync_coach_club
+    sync_coach_club(db, coach)  # joueurs venus par le lien de ce club: dans sa liste
     db.commit()
     return club_out(c)
 

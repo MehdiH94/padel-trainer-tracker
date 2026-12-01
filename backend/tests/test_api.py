@@ -4290,11 +4290,19 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     assert info["kind"] == "club" and info["club_name"] == "Club De Gammarth" and info["coaches"] == ["Coach A", "Coach B"]
     pg = _link_signup("club:club-de-gammarth", "ng@x.tn", "20 111 002")
     assert names(pg) == ["Coach A", "Coach B"] and pg.get("/me/clubs").json() == ["Club De Gammarth"]
-    assert [x["clubs"] for x in pg.get("/me/coaches").json()] == [["Club De Gammarth"], ["Club De Gammarth"]]
+    # tous les coachs du club l'ont dans leur liste (ils peuvent l'inviter), sans séance avant
+    assert "Nour Lien" in [x["name"] for x in client.get("/players").json()] and "Nour Lien" in [x["name"] for x in b.get("/players").json()]
+    assert "Nour Lien" not in [x["name"] for x in c.get("/players").json()]
+    # un coach qui entraîne ensuite à Gammarth le récupère aussi, et le joueur le voit (à Gammarth seulement)
+    d = register("d@b.tn")
+    d.post("/clubs", json={"name": "Club de Gammarth", "phone": "71 000 004"})
+    assert [x["name"] for x in d.get("/players").json()] == ["Nour Lien"]
+    assert len(pg.get("/me/coaches").json()) == 3 and pg.get("/me/clubs").json() == ["Club De Gammarth"]
+    assert [x["clubs"] for x in pg.get("/me/coaches").json()] == [["Club De Gammarth"]] * 3
     # sans lien: tous
     pub = TestClient(app).post("/auth/signup", json={"name": "Pub", "phone": "20 111 003", "email": "pub@x.tn", "password": "secret1", "accept_terms": True}).json()
     pub = login_as(TestClient(app), pub["token"])
-    assert names(pub) == ["Coach A", "Coach B", "Coach C"] and pub.get("/me").json()["access"] == {"restricted": False}
+    assert names(pub) == ["Coach A", "Coach B", "Coach C", "Coach Test"] and pub.get("/me").json()["access"] == {"restricted": False}
     # le joueur du coach A ouvre le lien du coach C: confirmation, puis A et C
     chk = pa.get(f"/auth/join/{c_key}/me").json()
     assert chk["already"] is False and chk["name"] == "Coach C"
@@ -4307,7 +4315,7 @@ def test_affiliation_links_restrict_what_the_player_sees(client):
     assert chk["already"] is True and "Club De Gammarth" in chk["message"]
     # un joueur public qui ouvre le lien de C reste public et devient son élève
     pub.post(f"/auth/join/{c_key}")
-    assert names(pub) == ["Coach A", "Coach B", "Coach C"] and "Pub" in [x["name"] for x in c.get("/players").json()]
+    assert names(pub) == ["Coach A", "Coach B", "Coach C", "Coach Test"] and "Pub" in [x["name"] for x in c.get("/players").json()]
     # réserver chez un coach qui n'est pas le sien: refusé
     open_week(c)
     r = pg.post("/me/book", json={"kind": "individuel", "start": _in(3, 9), "coach_id": cid})
