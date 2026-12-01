@@ -144,11 +144,25 @@ with SessionLocal() as _db:
         if not _db.get(_AS, "video_hatem_v1"):
             for _c in _db.scalars(select(Coach)):
                 if {"hatem", "zarrouk"} <= set((_c.name or "").lower().split()) and not _c.video_url:
-                    _c.video_url = "/videos/hatem-zarrouk.mp4"
+                    _c.video_url = "/videos/hatem-zarrouk-v2.mp4"
             _db.add(_AS(key="video_hatem_v1", value="1"))
             _db.commit()
     except Exception:
         _db.rollback()
+    # Vidéos de présentation hébergées sur le site (nouvelle version sous-titrée…): posées une fois, sans remplacer
+    # une vidéo choisie par le coach lui-même (seulement vide, ou une ancienne version posée ici)
+    _VIDEOS = [("video_hatem_v2", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4", {"/videos/hatem-zarrouk.mp4"})]
+    for _key, _who, _path, _old in _VIDEOS:
+        try:
+            from .models import AppSetting as _AS
+            if not _db.get(_AS, _key):
+                for _c in _db.scalars(select(Coach)):
+                    if _who <= set((_c.name or "").lower().split()) and (not _c.video_url or _c.video_url in _old):
+                        _c.video_url = _path
+                _db.add(_AS(key=_key, value="1"))
+                _db.commit()
+        except Exception:
+            _db.rollback()
     # Photo de Hatem Zarrouk (image de sa vidéo, recadrée), une fois, sans remplacer une photo déjà choisie
     try:
         from .models import AppSetting as _AS

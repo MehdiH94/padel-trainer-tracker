@@ -157,4 +157,8 @@ export default {
   "L'évolution s'affichera au prochain changement du classement.": "The trend will show at the next ranking update.",
   "4 joueurs · 1 h 30. Il peut avoir lieu en même temps que vos séances ou d'autres matchs.": "4 players · 1h30. It can take place at the same time as your sessions or other matches.",
   "Un match, c'est 4 joueurs : retirez-en {n}.": "A match is 4 players: remove {n}.",
+  "Dictée des coachs": "Coach dictation",
+  " : quand un coach dicte une note au micro, l'enregistrement est envoyé à OpenAI pour être transcrit en texte. Padel Boost ne garde pas l'enregistrement, seulement le texte, que le coach relit avant d'enregistrer.": ": when a coach dictates a note with the mic, the recording is sent to OpenAI to be turned into text. Padel Boost does not keep the recording, only the text, which the coach reviews before saving.",
+  "Google Agenda": "Google Calendar",
+  " : si vous connectez Google Agenda, Padel Boost crée son propre agenda « Padel Boost » dans votre compte Google et y écrit votre planning. Il ne lit pas le reste de votre agenda. Vous pouvez le déconnecter à tout moment depuis le planning.": ": if you connect Google Calendar, Padel Boost creates its own “Padel Boost” calendar in your Google account and writes your schedule there. It does not read the rest of your calendar. You can disconnect it at any time from the schedule.",
 };

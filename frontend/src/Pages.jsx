@@ -85,6 +85,8 @@ export function Terms() {
           <li><b>{t("Pourquoi")}</b>{t(" : faire fonctionner le service (réservations, rappels, suivi de progression, comptes avec vos coachs). Pas de publicité, pas de revente.")}</li>
           <li><b>{t("Qui les voit")}</b>{t(" : vos coachs (seulement leurs propres joueurs) et les administrateurs du service. Les autres joueurs ne voient que votre prénom et votre niveau dans les séances partagées.")}</li>
           <li><b>{t("Où")}</b>{t(" : sur un serveur hébergé chez OVH (Europe). Les e-mails passent par un service d'envoi (Brevo).")}</li>
+          <li><b>{t("Dictée des coachs")}</b>{t(" : quand un coach dicte une note au micro, l'enregistrement est envoyé à OpenAI pour être transcrit en texte. Padel Boost ne garde pas l'enregistrement, seulement le texte, que le coach relit avant d'enregistrer.")}</li>
+          <li><b>{t("Google Agenda")}</b>{t(" : si vous connectez Google Agenda, Padel Boost crée son propre agenda « Padel Boost » dans votre compte Google et y écrit votre planning. Il ne lit pas le reste de votre agenda. Vous pouvez le déconnecter à tout moment depuis le planning.")}</li>
           <li><b>{t("Combien de temps")}</b>{t(" : tant que votre compte existe ; il peut ensuite être supprimé avec son historique.")}</li>
           <li><b>{t("Vos droits")}</b>{t(" : accès, correction et suppression de vos données, conformément à la loi organique n° 2004-63 du 27 juillet 2004 sur la protection des données à caractère personnel. Écrivez-nous à l'adresse de contact ci-dessus.")}</li>
           <li><b>{t("Stockage sur votre téléphone")}</b>{t(" : l'application garde votre connexion et quelques préférences d'affichage dans votre navigateur. Aucun cookie publicitaire.")}</li>
