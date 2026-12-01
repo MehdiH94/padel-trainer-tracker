@@ -4416,7 +4416,7 @@ def test_ftt_tournaments_shown_to_players_only_at_their_level(client):
         db.commit()
     _, pc = player_client(client, category="P500-", gender="M")
     got = {t["slug"]: t["tables"] for t in pc.get("/me/ftt").json()["next_tournaments"]}
-    assert got == {"spiga": ["P1000", "P500 Mixte"], "champ": ["Seniors", "Dames", "U14 Garçons"], "x": []}
+    assert got == {"spiga": ["P1000", "P500 Mixte"], "champ": ["Seniors"], "x": []}
     _, pf = player_client(client, name="Lina", category="P500+", gender="F")
     assert {t["slug"] for t in pf.get("/me/ftt").json()["next_tournaments"]} == {"spiga", "dames", "champ", "x"}
     assert len(client.get("/coach/ftt").json()["next_tournaments"]) == 5

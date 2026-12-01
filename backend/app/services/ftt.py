@@ -225,6 +225,21 @@ def tables_for(labels: list[str] | None, category: str | None, gender: str | Non
     return [x for x, t in parsed if t and t[0] in ok and t[1] in ("X", "F" if gender == "F" else "M")]
 
 
+def other_tables(labels: list[str], gender: str | None, birth_year: int | None) -> list[str]:
+    """Tournoi sans tableaux P (championnat…): ceux de son genre et de son âge (U12…U18 pour les jeunes seulement)."""
+    from .common import TUNIS
+    age = datetime.now(TUNIS).year - birth_year if birth_year else None
+    other = ("dame", "fille", "femme") if gender != "F" else ("garçon", "garcon", "messieur", "homme")
+    out = []
+    for x in labels:
+        low = x.lower()
+        u = re.match(r"^u\s*(\d+)", low)
+        if any(w in low for w in other) or (u and (age is None or age >= int(u.group(1)))) or ("vétéran" in low and (age is None or age < 35)):
+            continue
+        out.append(x)
+    return out
+
+
 def upcoming(db: Session, limit: int = 3, player: Player | None = None) -> list[dict]:
     """Prochains tournois; pour un joueur, seulement ceux qui ont un tableau à son niveau (ou juste au-dessus)."""
     day = today()
@@ -235,8 +250,8 @@ def upcoming(db: Session, limit: int = 3, player: Player | None = None) -> list[
         mine = tables_for(labels, player.category, player.gender) if player is not None else None
         if player is not None and mine is not None and not mine:
             continue  # aucun tableau pour lui
-        out.append({**{k: t.get(k) for k in ("name", "club", "start", "end", "url", "slug")},
-                    "tables": mine if mine is not None else (labels or [])})
+        shown = mine if mine is not None else (other_tables(labels or [], player.gender, player.birth_year) if player is not None else labels or [])
+        out.append({**{k: t.get(k) for k in ("name", "club", "start", "end", "url", "slug")}, "tables": shown})
         if len(out) >= limit:
             break
     return out
