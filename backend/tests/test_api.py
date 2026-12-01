@@ -3345,6 +3345,12 @@ def test_public_slots_preview_without_account(client):
     r = TestClient(app).get(f"/public/coaches/{coach_id}/slots").json()  # sans compte
     assert r["days"] and all({"day", "windows", "price_from"} <= set(d) for d in r["days"])
     assert all(d["price_from"] >= 20000 and d["windows"] for d in r["days"])
+    # le jour même aussi: même prix de départ que l'écran Réserver (formules à deux / en groupe comprises)
+    from app.services.pricing import grid
+    from app.models import Coach
+    with TestSession() as db:
+        lowest = min(pr for by in grid(db.get(Coach, coach_id)).values() for pr in by.values())
+    assert r["days"][0]["price_from"] == lowest
     for d in r["days"]:  # plages fusionnées, dans l'ordre, sans chevauchement
         w = d["windows"]
         assert all(x["start"] < x["end"] for x in w) and all(w[i]["end"] < w[i + 1]["start"] for i in range(len(w) - 1))
@@ -4451,10 +4457,19 @@ def test_presentation_videos_set_once_for_hatem_and_omar(client):
             if db.get(AppSetting, k):
                 db.delete(db.get(AppSetting, k))
         db.commit()
-    from app.main import seed_videos
+    from app.main import seed_photos, seed_videos
     with TestSession() as db:
+        for k in ("photo_hatem_v1", "photo_omar_v1"):
+            if db.get(AppSetting, k):
+                db.delete(db.get(AppSetting, k))
+        db.scalar(select(Coach).where(Coach.email == "o2@x.tn")).photo = "data:image/png;base64,AAAA"
+        db.commit()
         seed_videos(db)
         seed_videos(db)  # une seule fois
+        seed_photos(db)
         v = {c.email: c.video_url for c in db.scalars(select(Coach))}
+        photos = {c.email: (c.photo or "")[:23] for c in db.scalars(select(Coach))}
+    assert photos["o@x.tn"] == "data:image/jpeg;base64," and photos["h@x.tn"] == "data:image/jpeg;base64,"
+    assert photos["o2@x.tn"] == "data:image/png;base64,A"  # sa propre photo: gardée
     assert v["h@x.tn"] == "/videos/hatem-zarrouk-v2.mp4" and v["o@x.tn"] == "/videos/omar-ben-mansour.mp4"
     assert v["o2@x.tn"] == "https://youtu.be/abc"

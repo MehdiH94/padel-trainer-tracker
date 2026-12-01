@@ -35,6 +35,28 @@ VIDEOS = [("video_hatem_v2", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4
           ("video_omar_v1", {"omar", "mansour"}, "/videos/omar-ben-mansour.mp4", set())]
 
 
+# Photos de profil (image de leur vidéo, recadrée en carré): posées une fois, sans remplacer une photo déjà choisie
+PHOTOS = [("photo_hatem_v1", {"hatem", "zarrouk"}, "hatem-zarrouk.jpg"),
+          ("photo_omar_v1", {"omar", "mansour"}, "omar-ben-mansour.jpg")]
+
+
+def seed_photos(db) -> None:
+    import base64
+    from .models import AppSetting
+    for key, who, name in PHOTOS:
+        try:
+            if not db.get(AppSetting, key):
+                with open(os.path.join(os.path.dirname(__file__), "assets", name), "rb") as fh:
+                    data = "data:image/jpeg;base64," + base64.b64encode(fh.read()).decode()
+                for c in db.scalars(select(Coach)):
+                    if who <= set((c.name or "").lower().split()) and not c.photo:
+                        c.photo = data
+                db.add(AppSetting(key=key, value="1"))
+                db.commit()
+        except Exception:
+            db.rollback()
+
+
 def seed_videos(db) -> None:
     from .models import AppSetting
     for key, who, path, old in VIDEOS:
@@ -170,21 +192,7 @@ with SessionLocal() as _db:
     except Exception:
         _db.rollback()
     seed_videos(_db)
-    # Photo de Hatem Zarrouk (image de sa vidéo, recadrée), une fois, sans remplacer une photo déjà choisie
-    try:
-        from .models import AppSetting as _AS
-        if not _db.get(_AS, "photo_hatem_v1"):
-            import base64 as _b64
-            _img = os.path.join(os.path.dirname(__file__), "assets", "hatem-zarrouk.jpg")
-            with open(_img, "rb") as _fh:
-                _data = "data:image/jpeg;base64," + _b64.b64encode(_fh.read()).decode()
-            for _c in _db.scalars(select(Coach)):
-                if {"hatem", "zarrouk"} <= set((_c.name or "").lower().split()) and not _c.photo:
-                    _c.photo = _data
-            _db.add(_AS(key="photo_hatem_v1", value="1"))
-            _db.commit()
-    except Exception:
-        _db.rollback()
+    seed_photos(_db)
     # Mode joueur d'un coach: plus de fiche chez lui-même (une erreur ici n'empêche jamais le démarrage)
     try:
         from .services.admin_ops import remove_coach_self_rows

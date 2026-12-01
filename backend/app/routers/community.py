@@ -178,7 +178,8 @@ def public_slots(coach_id: int, days: int = 7, db: Session = Depends(get_db)):
                 if start.astimezone(TUNIS).date() <= last:
                     feasible.setdefault(start, set()).add(minutes)
     for start, mins in feasible.items():
-        opts = [(m, price) for k, by in g.items() for m, price in by.items() if m in mins and grp.can_open(k, start)]
+        # mêmes formules que l'écran Réserver (à deux, en groupe aussi le jour même: d'autres joueurs peuvent rejoindre)
+        opts = [(m, price) for k, by in g.items() for m, price in by.items() if m in mins]
         if opts:
             spans.append((start, start + timedelta(minutes=max(m for m, _ in opts)), min(pr for _, pr in opts)))
     for s in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == c.id, TrainingSession.status == "prevue",
