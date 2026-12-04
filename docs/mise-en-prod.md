@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-04 : prix des séances réservées (VIP, solo devenu duo)
+Ce qui change pour les utilisateurs :
+- Coach qui ajoute un joueur à sa liste VIP (ou l'en retire) : ses séances déjà réservées et pas encore jouées prennent le prix VIP (ou standard), dans la Finance et dans sa réservation ; ses demandes en attente aussi. Déjà payé avec les crédits : différence rendue ou débitée.
+- Séance réservée seul (en acceptant aussi à deux) que le coach complète avec un autre joueur : chacun doit le prix « à deux » dans la Finance (avant : le prix seul, pour chacun). Remises de réservation et prix VIP gardés.
+Tickets inclus : aucun (8a85578..)
+Migrations de données : aucune. Les séances déjà réservées ne sont recalculées qu'au prochain changement (joueur ajouté, liste VIP modifiée).
+Risques et retour arrière : moyen (calcul des montants dus). Seules les séances pas encore jouées sont recalculées ; les séances effectuées et les paiements ne changent pas. Sauvegarde de la base et retour à 8a85578 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (228 tests backend, dont les deux cas) ; sandbox relancée.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-02 (2) : prix de départ sur la page d'un coach, photo d'Omar
 Ce qui change pour les utilisateurs :
 - Page publique d'un coach (sans compte) : le prix « dès … / joueur » du premier jour (aujourd'hui) était trop haut (formules à deux et en groupe oubliées le jour même) ; il est maintenant le même que dans Réserver.
