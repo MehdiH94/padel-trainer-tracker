@@ -165,4 +165,7 @@ export default {
   "Premier match contre {names}": "First match against {names}",
   "Contre le vainqueur de {a} / {b}": "Against the winner of {a} / {b}",
   "Horaire pas encore publié": "Time not published yet",
+  "Horaire à venir": "Time to come",
+  "Contre {names}": "Against {names}",
+  "Contre le gagnant de {a} / {b}": "Against the winner of {a} / {b}",
 };

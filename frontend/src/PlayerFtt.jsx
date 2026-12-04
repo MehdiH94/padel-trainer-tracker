@@ -14,33 +14,24 @@ export const matchStart = (m) => `${m.date}T${m.time}:00+01:00`;
 export const courtNo = (c) => (c || "").match(/\d+/)?.[0] ?? c;
 
 // Prochain match (ou inscription sans match programmé)
+// « Omar Ben Mansour » -> « O. Ben Mansour »; « 39ème Etape FTT - Spiga Padel Cup » -> « Spiga Padel Cup »
+const shortName = (n) => { const [f, ...r] = (n || "").split(" "); return r.length ? `${f[0]}. ${r.join(" ")}` : n; };
+const shortTournament = (n) => (n || "").replace(/^.*?\bFTT\s*[-–]\s*/i, "");
+const shortLabel = (l) => (l || "").replace(" · Qualifications", " · qualifs").replace(" · Tableau final", "");
+
 export function NextMatch({ m }) {
   if (!m) return null;
-  const vs = m.opponents?.length ? m.opponents.join(" & ") : "";
+  const vs = (m.opponents ?? []).map(shortName).join(" & ");
+  const winner = m.winner_of?.length === 2 ? m.winner_of.map((x) => x.map(shortName).join(" & ")) : null;
   return (
     <a className="ftt-match" href={m.url} target="_blank" rel="noopener noreferrer">
       <span className="ftt-match-ico"><Icon name="trophy" size={18} /></span>
       <span className="ftt-match-body">
-        <small>{m.date ? t("Prochain match") : t("Inscrit au tournoi")}</small>
-        <b>{m.tournament}</b>
-        {m.date ? (
-          <>
-            <span className="ftt-match-when cap1">{t("{day} à {time}", { day: dayLabel(matchStart(m)), time: hhmm(matchStart(m)) })} · {t("Court {n}", { n: courtNo(m.court) })}</span>
-            <span>
-              {m.partner && t("avec {name}", { name: m.partner })}
-              {m.partner && vs && " "}
-              {vs && t("contre {names}", { names: vs })}
-            </span>
-          </>
-        ) : (
-          <>
-            <span>{[m.label, m.partner && t("avec {name}", { name: m.partner })].filter(Boolean).join(" · ")}</span>
-            {vs ? <span>{m.bye ? t("Exempt au 1er tour, puis contre {names}", { names: vs }) : t("Premier match contre {names}", { names: vs })}</span>
-              : m.winner_of?.length === 2 ? <span>{t("Contre le vainqueur de {a} / {b}", { a: m.winner_of[0].join(" & "), b: m.winner_of[1].join(" & ") })}</span> : null}
-            <span className="mut">{t("Horaire pas encore publié")}</span>
-          </>
-        )}
-        {m.date && m.label && <span className="ftt-match-tag">{m.label}</span>}
+        <small>{t("Prochain match")} · {shortTournament(m.tournament)}</small>
+        {m.date ? <b className="cap1">{t("{day} à {time}", { day: dayLabel(matchStart(m)), time: hhmm(matchStart(m)) })} · {t("Court {n}", { n: courtNo(m.court) })}</b>
+          : <b>{t("Horaire à venir")}</b>}
+        {vs ? <span>{t("Contre {names}", { names: vs })}</span> : winner ? <span>{t("Contre le gagnant de {a} / {b}", { a: winner[0], b: winner[1] })}</span> : null}
+        <span className="mut">{[shortLabel(m.label), m.partner && t("avec {name}", { name: shortName(m.partner) })].filter(Boolean).join(" · ")}</span>
       </span>
       <Icon name="link" size={14} />
     </a>
