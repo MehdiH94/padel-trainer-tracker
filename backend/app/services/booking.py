@@ -738,6 +738,7 @@ def refresh(db: Session, s: TrainingSession) -> None:
     if groups.is_dynamic(s):
         for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.status.in_(("attente_joueurs", "acceptee", "confirmee")))):
             _reprice(db, coach, s, b)
+        sync_prices(db, coach, s)  # ce que la Finance facture suit la formule réellement jouée (seul -> à deux…)
     newly = []
     for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.status.in_(("attente_joueurs", "acceptee", "confirmee")))):
         new = "attente_joueurs" if not complete else "acceptee" if state not in (None, "confirmee") else "confirmee"
@@ -752,6 +753,78 @@ def refresh(db: Session, s: TrainingSession) -> None:
             p.name, f"Bonne nouvelle : {others} joueur{'s ont' if others > 1 else ' a'} rejoint votre séance de padel, "
             f"elle est {'confirmée' if state in (None, 'confirmee') else 'presque prête : votre coach doit encore la confirmer'}.", _details(s, coach),
             sign=coach.name))
+
+
+def sync_prices(db: Session, coach: Coach, s: TrainingSession) -> None:
+    """Séance pas encore jouée, prix par joueur: prix de la formule réellement jouée (taille et durée), et pour chaque
+    joueur le prix de sa réservation (remise obtenue, prix VIP) ou son prix VIP s'il est dans la liste VIP du coach.
+    C'est ce que la Finance facture (finance.share)."""
+    if s.status != "prevue" or s.price_mode != "par_joueur":
+        return
+    dynamic = groups.is_dynamic(s)
+    played = groups.played_minutes(s) if dynamic else s.duration_min
+    bookings = {b.player_id: b for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.status.in_(ACTIVE)))
+                .all() if b.price_millimes}
+    from .pricing import grid_price
+    vgrid = grid_price(coach, s.kind, played, vip=True)
+    std = price_for(coach, s.kind, played) if dynamic else s.price_millimes
+    if dynamic:  # séance formée par les joueurs: prix de référence = celui de la première réservation (formule jouée)
+        first = min(bookings.values(), key=lambda b: b.id, default=None)
+        s.price_millimes = first.price_millimes if first else std
+    for a in s.attendances:
+        b = bookings.get(a.player_id)
+        if b is not None:
+            own = b.price_millimes  # remise de la réservation, prix VIP: déjà dedans
+        elif vip(db, coach, a.player_id) and vgrid is not None:
+            own = min(vgrid, std)
+        else:
+            own = std
+        a.price_millimes = own if own != s.price_millimes else None
+
+
+def vip_changed(db: Session, coach: Coach, p: Player) -> int:
+    """Le coach ajoute un joueur à sa liste VIP (ou l'en retire): ses séances et demandes pas encore jouées prennent
+    le prix VIP (ou standard). Déjà payé avec les crédits: la différence est rendue ou débitée. Rend le nombre touché."""
+    from .accounts import account_of, linked
+    ids = {r.id for r in linked(db, account_of(db, p)) if r.coach_id == coach.id} | {p.id}
+    now = datetime.now(timezone.utc)
+    n = 0
+    for s in db.scalars(select(TrainingSession).join(Attendance, Attendance.session_id == TrainingSession.id)
+                        .where(TrainingSession.coach_id == coach.id, TrainingSession.status == "prevue", Attendance.player_id.in_(ids))):
+        if aware(s.start) <= now:
+            continue
+        for b in db.scalars(select(Booking).where(Booking.session_id == s.id, Booking.player_id.in_(ids), Booking.status.in_(ACTIVE))):
+            if groups.is_dynamic(s):
+                _reprice(db, coach, s, b)
+            else:  # séance du coach: prix de la séance (ou prix VIP), remise de la réservation gardée
+                v = grid_price_or(coach, s.kind, s.duration_min, vip(db, coach, b.player_id), s.price_millimes)
+                _set_booking_price(db, s, b, reduced(min(v, s.price_millimes), b.discount_pct, b.discount_millimes))
+        sync_prices(db, coach, s)
+        n += 1
+    for b in db.scalars(select(Booking).where(Booking.coach_id == coach.id, Booking.player_id.in_(ids), Booking.session_id.is_(None),
+                                              Booking.status.in_(ACTIVE + ("en_formation", "invitation")))):
+        if aware(b.start) > now:  # demande pas encore traitée: prix VIP (ou standard)
+            b.price_millimes = reduced(price_for(coach, b.kind, b.duration_min, vip(db, coach, b.player_id)), b.discount_pct, b.discount_millimes)
+            n += 1
+    return n
+
+
+def grid_price_or(coach: Coach, kind: str, minutes: int, is_vip: bool, default: int) -> int:
+    from .pricing import grid_price
+    v = grid_price(coach, kind, minutes, vip=is_vip)
+    return v if v is not None else default
+
+
+def _set_booking_price(db: Session, s: TrainingSession, b: Booking, price: int) -> None:
+    if price == b.price_millimes:
+        return
+    b.price_millimes = price
+    if b.charged_millimes and price != b.charged_millimes:  # déjà payé avec les crédits: différence rendue ou débitée
+        db.add(CreditTx(coach_id=b.coach_id, player_id=b.player_id, amount_millimes=b.charged_millimes - price, reason="ajustement", booking_id=b.id))
+        b.charged_millimes = price
+        for a in s.attendances:
+            if a.player_id == b.player_id:
+                a.credit_paid_millimes = price
 
 
 def _reprice(db: Session, coach: Coach, s: TrainingSession, b: Booking) -> None:

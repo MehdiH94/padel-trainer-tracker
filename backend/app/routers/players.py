@@ -127,9 +127,15 @@ class VipIn(BaseModel):
 
 @router.put("/{player_id}/vip", response_model=PlayerOut)
 def set_vip(player_id: int, body: VipIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
-    """Ajoute le joueur à la liste VIP du coach (prix VIP) ou l'en retire. Vaut pour ses prochaines réservations."""
+    """Ajoute le joueur à la liste VIP du coach (prix VIP) ou l'en retire: ses prochaines réservations, et ses séances
+    déjà réservées pas encore jouées."""
     p = get_owned_player(db, coach, player_id)
+    changed = p.vip != body.vip
     p.vip = body.vip
+    if changed:  # séances déjà réservées, pas encore jouées: prix VIP (ou standard) aussi
+        from ..services.booking import vip_changed
+        db.flush()
+        vip_changed(db, coach, p)
     _save(db)
     return player_out(p, credit_balance(db, p.id))
 

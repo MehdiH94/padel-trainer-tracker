@@ -4473,3 +4473,55 @@ def test_presentation_videos_set_once_for_hatem_and_omar(client):
     assert photos["o2@x.tn"] == "data:image/png;base64,A"  # sa propre photo: gardée
     assert v["h@x.tn"] == "/videos/hatem-zarrouk-v2.mp4" and v["o@x.tn"] == "/videos/omar-ben-mansour.mp4"
     assert v["o2@x.tn"] == "https://youtu.be/abc"
+
+
+def _dues(sid):
+    from app.models import TrainingSession
+    from app.services.finance import share
+    with TestSession() as db:
+        s = db.get(TrainingSession, sid)
+        return [share(s, i) for i in range(len(s.attendances))]
+
+
+def test_vip_change_reprices_booked_sessions_not_yet_played(client):
+    """Séance réservée au prix standard (150), puis le joueur passe VIP (120): la séance pas encore jouée suit (Finance
+    et réservation); retiré de la liste: retour au prix standard. Une séance déjà jouée ne change pas."""
+    open_week(client)
+    st = client.get("/booking/settings").json()
+    client.put("/booking/settings", json={**st, "price_grid": {"individuel": {"60": 150000}, "duo": {"60": 90000}, "groupe": {"90": 60000}},
+                                          "vip_price_grid": {"individuel": {"60": 120000}}})
+    p, pc = player_client(client, name="Sami")
+    slot = pc.get("/me/slots").json()[5]
+    free_court(client, slot)
+    assert pc.post("/me/book", json={"kind": "individuel", "start": slot}).json()["price_millimes"] == 150000
+    sid = next(x["id"] for x in client.get("/sessions").json() if x["status"] == "prevue")
+    assert _dues(sid) == [150000]
+    client.put(f"/players/{p['id']}/vip", json={"vip": True})
+    from app.models import Booking
+    from sqlalchemy import select
+    with TestSession() as db:
+        assert db.scalar(select(Booking.price_millimes).where(Booking.session_id == sid)) == 120000
+    assert _dues(sid) == [120000]
+    client.put(f"/players/{p['id']}/vip", json={"vip": False})
+    assert _dues(sid) == [150000]
+
+
+def test_solo_session_becoming_duo_charges_the_duo_price(client):
+    """Réservée seul (en acceptant aussi à deux), le coach ajoute un joueur: la séance passe à deux et chacun doit le
+    prix « à deux » (90), plus le prix seul (150) — la Finance comme la réservation."""
+    open_week(client)
+    st = client.get("/booking/settings").json()
+    client.put("/booking/settings", json={**st, "price_grid": {"individuel": {"60": 150000}, "duo": {"60": 90000}, "groupe": {"90": 60000}}})
+    p, pc = player_client(client, name="Sami")
+    q = mkplayer(client, name="Ali")
+    slot = pc.get("/me/slots").json()[5]
+    free_court(client, slot)
+    assert pc.post("/me/book", json={"kind": "individuel", "kinds": ["individuel", "duo"], "start": slot}).status_code == 201
+    sid = next(x["id"] for x in client.get("/sessions").json() if x["status"] == "prevue")
+    assert _dues(sid) == [150000]
+    assert client.post(f"/sessions/{sid}/players", json={"player_id": q["id"]}).status_code == 200
+    s = next(x for x in client.get("/sessions").json() if x["id"] == sid)
+    assert s["kind"] == "duo" and _dues(sid) == [90000, 90000]
+    client.patch(f"/sessions/{sid}", json={"status": "effectuee"})
+    dues = {x["player_id"]: x["due_millimes"] for x in next(x for x in client.get("/sessions").json() if x["id"] == sid)["payments"]}
+    assert dues == {p["id"]: 90000, q["id"]: 90000}
