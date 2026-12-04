@@ -439,6 +439,79 @@ def parse_schedule(tirage: str, day: str) -> list[dict]:
     return out
 
 
+# --- Tableaux (tirages) publiés en PDF: équipes de chaque tableau et premier adversaire ----------------------
+
+def parse_draw_pdf(data: bytes) -> list[dict]:
+    """Tableaux d'un PDF de la fédération: une page par tableau (« Tableau de Qualification (Partie Haut) », « P500
+    Hommes »…). Chaque ligne numérotée (colonne « St ») est une équipe de deux joueurs (NOM Prénom), ou BYE (exempt).
+    Rend [{stage, category, teams: [[nom1, nom2] | None (BYE)]}], les parties haut et bas réunies."""
+    import io
+    import pdfplumber
+    draws: dict[tuple, dict] = {}
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page in pdf.pages:
+            words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5)
+            lines = (page.extract_text() or "").split("\n")
+            if len(lines) < 2 or not lines[0].lower().startswith("tableau"):
+                continue
+            stage = "Qualifications" if "qualif" in lines[0].lower() else "Tableau final"
+            cat = _draw_category(lines[1])
+            if not cat:
+                continue
+            head = next((w for w in words if w["text"] == "Nom"), None)
+            club = next((w for w in words if w["text"] == "Club"), None)
+            if not head or not club:
+                continue
+            x_lo, x_hi, top0 = head["x0"] - 2, club["x0"] - 1, head["top"] + 5
+            # numéros de ligne (colonne St, à gauche du nom)
+            rows = sorted(((int(w["text"]), w["top"]) for w in words if w["x0"] < head["x0"] - 30 and w["top"] > top0
+                           and w["text"].isdigit()), key=lambda r: r[1])
+            names = [w for w in words if x_lo <= w["x0"] < x_hi and w["top"] > top0]
+            key = (stage, cat)
+            d = draws.setdefault(key, {"stage": stage, "category": cat, "rows": {}})
+            for i, (n, top) in enumerate(rows):
+                bottom = rows[i + 1][1] - 1 if i + 1 < len(rows) else top + 14
+                mine = sorted((w for w in names if top - 3 <= w["top"] < bottom), key=lambda w: (round(w["top"]), w["x0"]))
+                people: list[str] = []
+                for t in sorted({round(w["top"]) for w in mine}):
+                    people.append(" ".join(w["text"] for w in mine if round(w["top"]) == t).strip())
+                people = [x for x in people if x][:2]
+                d["rows"][n] = None if not people or all(x.upper() == "BYE" for x in people) else people
+    out = []
+    for d in draws.values():
+        size = max(d["rows"]) if d["rows"] else 0
+        out.append({"stage": d["stage"], "category": d["category"], "teams": [d["rows"].get(i) for i in range(1, size + 1)]})
+    return out
+
+
+def _draw_category(line: str) -> str | None:
+    """« P500 Hommes » -> P500, « P100 Femmes » -> P100F, « P250 Mixtes » -> P250 Mixte."""
+    m = re.match(r"\s*P\s*(\d+)\s*(\w*)", line or "")
+    if not m:
+        return None
+    w = m.group(2).lower()
+    return f"P{m.group(1)}" + ("F" if w.startswith(("fem", "dam")) else " Mixte" if w.startswith("mix") else "")
+
+
+def draw_opponent(teams: list, index: int) -> dict:
+    """Premier adversaire de l'équipe n° index, exemptions (BYE) comprises: une équipe, ou « vainqueur de A / B »
+    (match pas encore joué). Les résultats ne sont pas lus: le tour du premier vrai match."""
+    slots: list = list(teams)
+    pos, rnd = index, 1
+    while len(slots) > 1:
+        other = slots[pos ^ 1] if (pos ^ 1) < len(slots) else None
+        if other is not None:
+            if isinstance(other, tuple):  # vainqueur d'un match à venir
+                return {"round": rnd, "winner_of": [list(other[0]), list(other[1])]}
+            return {"round": rnd, "team": list(other)}
+        nxt = []
+        for i in range(0, len(slots), 2):
+            a, b = slots[i], slots[i + 1] if i + 1 < len(slots) else None
+            nxt.append(a if b is None else b if a is None else (a, b))
+        slots, pos, rnd = nxt, pos // 2, rnd + 1
+    return {"round": rnd}
+
+
 def _key(prefix: str, slug: str) -> str:
     if len(prefix + slug) <= 60:
         return prefix + slug
@@ -460,6 +533,45 @@ def followed(db: Session) -> list[dict]:
     return sorted(out, key=lambda t: (t["start"], t["name"]))
 
 
+def fetch_draws(slug: str, known: str | None) -> tuple[str, list[dict]] | None:
+    """PDF des tableaux du tournoi (lien dans un onglet de /tournoi/<slug>/tableaux), lu s'il a changé. None: rien de
+    nouveau (ou site muet)."""
+    page = fetch(f"/tournoi/{slug}/tableaux")
+    tabs = re.findall(r'data-action="([^"]*/tableau/\d+)"', page or "")
+    if not tabs:
+        return None
+    raw = ajax(tabs[0].replace(BASE, "", 1) if tabs[0].startswith(BASE) else tabs[0])
+    try:
+        html_part = json.loads(raw).get("tirage") or "" if raw else ""
+    except ValueError:
+        return None
+    pdf = re.search(r'href="(https?://[^"]+\.pdf)"', html_part)
+    if not pdf or pdf.group(1) == known:
+        return None
+    content = fetch_pdf(pdf.group(1))
+    if not content:
+        return None
+    try:
+        return pdf.group(1), parse_draw_pdf(content)
+    except Exception:
+        log.exception("Tableaux FTT illisibles (%s)", slug)
+        return None
+
+
+def fetch_pdf(url: str) -> bytes | None:
+    """PDF des tableaux (site de la fédération seulement, 15 Mo au plus). Remplacée dans les tests."""
+    if not url.startswith(BASE + "/"):
+        return None
+    import httpx
+    try:
+        r = httpx.get(url, headers=HEADERS, timeout=30, follow_redirects=True)
+        if r.status_code == 200 and r.content.startswith(b"%PDF") and len(r.content) <= 15_000_000:
+            return r.content
+    except Exception as e:
+        log.warning("PDF des tableaux injoignable (%s): %s", url, e)
+    return None
+
+
 def tournament_data(db: Session, t: dict) -> dict:
     """Équipes inscrites (6 h) et ordre de jeu des prochains jours (2 h) d'un tournoi, gardés en base. Site muet:
     l'ancien contenu reste, nouvel essai après le délai (jamais de lectures en rafale)."""
@@ -479,6 +591,9 @@ def tournament_data(db: Session, t: dict) -> dict:
                 except (ValueError, AttributeError):
                     continue
             data["teams"] = teams
+        draws = fetch_draws(slug, data.get("draws_pdf"))
+        if draws is not None:
+            data["draws_pdf"], data["draws"] = draws
         oop = fetch(f"/tournoi/{slug}/order-of-play")
         if oop is not None:
             data["days"] = parse_days(oop)
@@ -547,6 +662,19 @@ def next_match(db: Session, licence: str | None, names: list[str]) -> dict | Non
                     best = {**info, "date": m["date"], "time": m["time"], "court": m["court"], "label": m["label"],
                             "partner": next((pretty(n) for n in mine_side if _ws(n) not in me_sets), ""),
                             "opponents": [pretty(n) for n in other]}
+        if registered is None:  # dans un tableau publié (PDF): son premier adversaire
+            for d in data.get("draws") or []:
+                i = next((k for k, tm in enumerate(d["teams"]) if tm and _me_in(tm, me_sets, partners)), None)
+                if i is None:
+                    continue
+                tm, opp = d["teams"][i], draw_opponent(d["teams"], i)
+                vs = opp.get("team") or []
+                registered = {**info, "date": None, "time": None, "court": None, "label": f"{d['category']} · {d['stage']}",
+                              "partner": next((pretty(n) for n in tm if _ws(n) not in me_sets), ""),
+                              "opponents": [pretty(n) for n in vs],
+                              "winner_of": [[pretty(n) for n in x] for x in opp.get("winner_of") or []],
+                              "bye": opp.get("round", 1) > 1}
+                break
         if mine and registered is None:
             tm = mine[0]
             registered = {**info, "date": None, "time": None, "court": None, "label": tm["category"], "opponents": [],

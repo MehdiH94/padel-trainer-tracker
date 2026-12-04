@@ -161,4 +161,8 @@ export default {
   " : quand un coach dicte une note au micro, l'enregistrement est envoyé à OpenAI pour être transcrit en texte. Padel Boost ne garde pas l'enregistrement, seulement le texte, que le coach relit avant d'enregistrer.": ": when a coach dictates a note with the mic, the recording is sent to OpenAI to be turned into text. Padel Boost does not keep the recording, only the text, which the coach reviews before saving.",
   "Google Agenda": "Google Calendar",
   " : si vous connectez Google Agenda, Padel Boost crée son propre agenda « Padel Boost » dans votre compte Google et y écrit votre planning. Il ne lit pas le reste de votre agenda. Vous pouvez le déconnecter à tout moment depuis le planning.": ": if you connect Google Calendar, Padel Boost creates its own “Padel Boost” calendar in your Google account and writes your schedule there. It does not read the rest of your calendar. You can disconnect it at any time from the schedule.",
+  "Exempt au 1er tour, puis contre {names}": "Bye in round 1, then against {names}",
+  "Premier match contre {names}": "First match against {names}",
+  "Contre le vainqueur de {a} / {b}": "Against the winner of {a} / {b}",
+  "Horaire pas encore publié": "Time not published yet",
 };

@@ -33,7 +33,12 @@ export function NextMatch({ m }) {
             </span>
           </>
         ) : (
-          <span>{[m.label, m.partner && t("avec {name}", { name: m.partner })].filter(Boolean).join(" · ")} · {t("horaire pas encore publié")}</span>
+          <>
+            <span>{[m.label, m.partner && t("avec {name}", { name: m.partner })].filter(Boolean).join(" · ")}</span>
+            {vs ? <span>{m.bye ? t("Exempt au 1er tour, puis contre {names}", { names: vs }) : t("Premier match contre {names}", { names: vs })}</span>
+              : m.winner_of?.length === 2 ? <span>{t("Contre le vainqueur de {a} / {b}", { a: m.winner_of[0].join(" & "), b: m.winner_of[1].join(" & ") })}</span> : null}
+            <span className="mut">{t("Horaire pas encore publié")}</span>
+          </>
         )}
         {m.date && m.label && <span className="ftt-match-tag">{m.label}</span>}
       </span>

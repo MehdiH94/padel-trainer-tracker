@@ -4566,3 +4566,31 @@ def test_every_format_change_changes_what_each_player_owes(client):
         with TestSession() as db:
             assert db.scalar(select(Booking.price_millimes).where(Booking.session_id == sid, Booking.player_id == ids[0],
                                                                   Booking.status != "annulee")) == each
+
+
+def test_ftt_draw_pdf_gives_first_opponent(client, monkeypatch):
+    """Tableaux publiés seulement en PDF (liste des inscrits « indisponible »): le joueur est retrouvé par son nom,
+    avec son tableau, son partenaire et son premier adversaire (exempt au 1er tour: celui du 2e tour)."""
+    import json as _json
+    from app.services import ftt
+    from pathlib import Path
+    pdf = (Path(__file__).parent / "fixtures" / "ftt_tableaux_p500.pdf").read_bytes()
+    draws = ftt.parse_draw_pdf(pdf)
+    assert [(d["category"], d["stage"], len(d["teams"])) for d in draws] == [("P500", "Qualifications", 32), ("P500", "Tableau final", 32)]
+    q = draws[0]["teams"]
+    assert q[0] == ["DAMAK Khalil", "ABDELMOULA Yosri"] and q[1] is None and q[20] == ["BEN SALAH Mhamed", "HADDAD Mehdi"]
+    assert ftt.draw_opponent(q, 20) == {"round": 2, "team": ["BEN MANSOUR Omar", "ROSA VADILLO Marc"]}
+    assert ftt.draw_opponent(q, 2) == {"round": 1, "team": ["KEBAILI Mounir", "KOTRANE Youssef"]}
+    assert ftt.draw_opponent([["A a", "B b"], ["C c", "D d"], ["E e", "F f"], None], 2) == {"round": 2, "winner_of": [["A a", "B b"], ["C c", "D d"]]}
+    calls = _fake_tournament(monkeypatch, {})
+    pages = {"/tournoi/t38/tableaux": '<a data-action="https://fttlp.com/tournoi/t38/tableau/567">P500</a>'}
+    real_fetch = ftt.fetch
+    monkeypatch.setattr(ftt, "fetch", lambda path, params=None: pages.get(path) or real_fetch(path, params))
+    monkeypatch.setattr(ftt, "ajax", lambda path: _json.dumps({"error": False, "tirage": '<a href="https://fttlp.com/uploads/files/T.pdf">PDF</a>'})
+                        if "/tableau/" in path else _json.dumps({"error": False, "players": "<p>La liste des joueurs est indisponible.</p>"}))
+    monkeypatch.setattr(ftt, "fetch_pdf", lambda url: pdf if url == "https://fttlp.com/uploads/files/T.pdf" else None)
+    with TestSession() as db:
+        m = ftt.next_match(db, None, ["Mehdi Haddad"])
+    assert m["date"] is None and m["label"] == "P500 · Qualifications" and m["bye"] is True
+    assert m["partner"] == "Mhamed Ben Salah" or "Ben Salah" in m["partner"]
+    assert len(m["opponents"]) == 2 and any("Ben Mansour" in o or "BEN MANSOUR" in o.upper() for o in m["opponents"])
