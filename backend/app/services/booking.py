@@ -999,6 +999,47 @@ def notify_waitlist(db: Session, s: TrainingSession | None) -> int:
     return sent
 
 
+FREED_MAX = 15  # joueurs prévenus au plus quand une place se libère
+
+
+def offer_freed_place(db: Session, s: TrainingSession | None, leaver_id: int | None = None) -> int:
+    """Un joueur quitte une séance à deux ou en groupe où d'autres restent: les joueurs du coach dont le niveau
+    convient à la séance (et libres à ce moment-là) reçoivent une proposition dans l'appli et un e-mail; le premier
+    qui accepte prend la place. Ceux déjà inscrits, déjà sollicités pour cette séance ou celui qui part: non."""
+    from .accounts import account_of, has_account
+    from .isolation import same_world
+    if not s or s.status != "prevue" or aware(s.start) <= datetime.now(timezone.utc) + timedelta(hours=2):
+        return 0
+    db.flush()
+    if not s.attendances or groups.capacity(s) < 2 or spots_left(db, s) <= 0:
+        return 0
+    coach = db.get(Coach, s.coach_id)
+    inside = {account_of(db, db.get(Player, a.player_id)).id for a in s.attendances}
+    if leaver_id:
+        inside.add(account_of(db, db.get(Player, leaver_id)).id)
+    asked = set(db.scalars(select(Proposal.player_id).where(Proposal.session_id == s.id)))
+    trained = set(db.scalars(select(Attendance.player_id).join(TrainingSession, TrainingSession.id == Attendance.session_id)
+                             .where(TrainingSession.coach_id == coach.id, TrainingSession.status == "effectuee")))
+    chosen = []
+    for p in db.scalars(select(Player).where(Player.coach_id == coach.id, Player.plays.is_not(False)).order_by(Player.id)):
+        if (p.id in asked or account_of(db, p).id in inside or not has_account(p) or not same_world(db, coach, p)
+                or not fits_session(db, p, s)[0] or player_clash(db, p, s.start, s.duration_min)):
+            continue
+        chosen.append(p)
+    chosen.sort(key=lambda p: p.id not in trained)  # ceux qui se sont déjà entraînés chez lui d'abord
+    chosen = chosen[:FREED_MAX]
+    if not chosen:
+        return 0
+    for p in chosen:
+        db.add(Proposal(coach_id=coach.id, session_id=s.id, player_id=p.id))
+    s.open = True
+    what = {"duo": " à deux", "groupe": " en groupe"}.get(s.kind, "")
+    return notify(db, chosen, "Une place s'est libérée pour vous", lambda p: letter(
+        p.name, f"Une place vient de se libérer dans une séance de padel{what} à votre niveau :", _details(s, coach),
+        "Pour la prendre, ouvrez l'application : la proposition est sur votre page d'accueil. La première personne qui "
+        "accepte prend la place.", sign=coach.name), "invitation")
+
+
 def cancel_booking(db: Session, coach: Coach, b: Booking) -> bool:
     """Annulation par le joueur, dans les délais: les crédits sont remboursés. Retourne True (remboursé)."""
     if b.status not in ACTIVE:
@@ -1013,12 +1054,17 @@ def cancel_booking(db: Session, coach: Coach, b: Booking) -> bool:
     if not was_pending:
         _release(db, b)
     _refund(db, b)
-    if not was_pending and b.session_id:  # une place se libère: la liste d'attente est prévenue
-        notify_waitlist(db, db.get(TrainingSession, b.session_id))
+    offered = 0
+    if not was_pending and b.session_id:  # une place se libère: la liste d'attente, puis les joueurs de ce niveau
+        s = db.get(TrainingSession, b.session_id)
+        notify_waitlist(db, s)
+        offered = offer_freed_place(db, s, b.player_id)
     t = aware(b.start).astimezone(TUNIS)
     who = db.get(Player, b.player_id).name
     notify_coach(db, b.coach_id, f"{who} a annulé", f"{who} a annulé {'sa demande pour ' if was_pending else ''}cette séance :",
-                 [("Quand", quand(b.start, b.duration_min)), ("Formule", KIND_FR.get(b.kind, ""))])
+                 [("Quand", quand(b.start, b.duration_min)), ("Formule", KIND_FR.get(b.kind, ""))],
+                 *([f"La place a été proposée à {offered} joueur{'s' if offered > 1 else ''} de ce niveau (appli et e-mail) : "
+                    "le premier qui accepte la prend."] if offered else []))
     return True
 
 

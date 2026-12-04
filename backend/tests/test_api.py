@@ -4594,3 +4594,27 @@ def test_ftt_draw_pdf_gives_first_opponent(client, monkeypatch):
     assert m["date"] is None and m["label"] == "P500 · Qualifications" and m["bye"] is True
     assert m["partner"] == "Mhamed Ben Salah" or "Ben Salah" in m["partner"]
     assert len(m["opponents"]) == 2 and any("Ben Mansour" in o or "BEN MANSOUR" in o.upper() for o in m["opponents"])
+
+
+def test_freed_place_is_offered_to_players_of_that_level(client):
+    """Un joueur quitte une séance à deux: les joueurs du coach de niveau compatible (avec compte, libres) reçoivent
+    une proposition dans l'appli et un e-mail; un niveau trop éloigné, non. Le coach le sait; le premier accepte."""
+    open_week(client)
+    (a, ac), (b, bc) = player_client(client, name="Sami", category="P250+"), player_client(client, name="Ali", category="P250+")
+    (c, cc), (d, dc) = player_client(client, name="Chedi", category="P250-"), player_client(client, name="Dali", category="P1000+")
+    far = datetime.now(timezone.utc) + timedelta(days=4)
+    slot = next(x for x in ac.get("/me/slots").json() if datetime.fromisoformat(x) > far)
+    free_court(client, slot, minutes=120)
+    assert ac.post("/me/book", json={"kind": "duo", "kinds": ["duo"], "start": slot}).status_code == 201
+    sid = next(x["id"] for x in client.get("/sessions").json() if x["status"] == "prevue")
+    assert bc.post("/me/book", json={"kind": "duo", "kinds": ["duo"], "start": slot, "session_id": sid}).status_code == 201
+    bid = next(x["booking_id"] for x in bc.get("/me/sessions").json()["upcoming"])
+    r = bc.post(f"/me/bookings/{bid}/cancel")
+    assert r.status_code == 200, r.text
+    props = cc.get("/me/proposals").json()
+    assert [p["session_id"] for p in props] == [sid]
+    assert any(n["title"] == "Une place s'est libérée pour vous" for n in cc.get("/me/notifications").json()["items"])
+    assert dc.get("/me/proposals").json() == [] and bc.get("/me/proposals").json() == [] and ac.get("/me/proposals").json() == []
+    assert cc.post(f"/me/proposals/{props[0]['id']}/accept").status_code == 200
+    s = next(x for x in client.get("/sessions").json() if x["id"] == sid)
+    assert sorted(s["player_ids"]) == sorted([a["id"], c["id"]])
