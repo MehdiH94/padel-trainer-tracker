@@ -1444,3 +1444,4 @@ html, body { max-width: 100%; overflow-x: clip; }
 .ftt-chip .ftt-trend { font-size: .72rem; }
 .ftt-chip-line { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
 .hero .sheet, .hero .overlay { color: var(--txt); text-align: left; } /* fenêtre ouverte depuis l'en-tête (texte blanc) */
+.ftt-match .ftt-match-body .mut { color: inherit; opacity: .85; }
