@@ -4525,3 +4525,44 @@ def test_solo_session_becoming_duo_charges_the_duo_price(client):
     client.patch(f"/sessions/{sid}", json={"status": "effectuee"})
     dues = {x["player_id"]: x["due_millimes"] for x in next(x for x in client.get("/sessions").json() if x["id"] == sid)["payments"]}
     assert dues == {p["id"]: 90000, q["id"]: 90000}
+
+
+def _price_grid(client):
+    open_week(client)
+    st = client.get("/booking/settings").json()
+    client.put("/booking/settings", json={**st, "price_grid": {"individuel": {"60": 150000}, "duo": {"60": 90000, "90": 120000},
+                                                                "groupe": {"60": 50000, "90": 60000}}})
+
+
+def _kind_dues(client, sid):
+    s = next(x for x in client.get("/sessions").json() if x["id"] == sid)
+    return s["kind"], s["duration_min"], _dues(sid)
+
+
+def test_every_format_change_changes_what_each_player_owes(client):
+    """Tous les changements de formule (seul, à deux, en groupe, et durée) changent ce que doit chaque joueur:
+    joueurs qui rejoignent depuis l'appli, et coach qui modifie la séance (réservation du joueur comprise)."""
+    _price_grid(client)
+    pcs = [player_client(client, name=n) for n in ("Sami", "Ali", "Bilel", "Chedi")]
+    slot = pcs[0][1].get("/me/slots").json()[40]
+    free_court(client, slot, minutes=120)
+    pcs[0][1].post("/me/book", json={"kind": "duo", "kinds": ["duo", "groupe"], "start": slot})
+    sid = next(x["id"] for x in client.get("/sessions").json() if x["status"] == "prevue")
+    seen = [_kind_dues(client, sid)]
+    for _, pc in pcs[1:]:
+        assert pc.post("/me/book", json={"kind": "groupe", "kinds": ["duo", "groupe"], "start": slot, "session_id": sid}).status_code == 201
+        seen.append(_kind_dues(client, sid))
+    assert seen == [("duo", 60, [90000]), ("duo", 60, [90000] * 2), ("groupe", 60, [50000] * 3), ("groupe", 60, [50000] * 4)]
+    # le coach change la formule et la durée: chacun doit le prix de la nouvelle formule, la réservation suit
+    s = next(x for x in client.get("/sessions").json() if x["id"] == sid)
+    ids = [p["id"] for p, _ in pcs]
+    from app.models import Booking
+    from sqlalchemy import select
+    for kind, n, dur, each in (("individuel", 1, 60, 150000), ("groupe", 3, 90, 60000), ("duo", 2, 90, 120000), ("duo", 2, 60, 90000), ("groupe", 4, 60, 50000)):
+        r = client.post(f"/sessions/{sid}/edit", json={"start": s["start"], "club_id": s.get("club_id"), "court": s.get("court") or "",
+                                                       "player_ids": ids[:n], "kind": kind, "duration_min": dur})
+        assert r.status_code == 200, r.text
+        assert _kind_dues(client, sid) == (kind, dur, [each] * n)
+        with TestSession() as db:
+            assert db.scalar(select(Booking.price_millimes).where(Booking.session_id == sid, Booking.player_id == ids[0],
+                                                                  Booking.status != "annulee")) == each
