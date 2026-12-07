@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Padel Boost</string>
+    <string name="title_activity_main">Padel Boost</string>
+    <string name="package_name">net.padelboost.app</string>
+    <string name="custom_url_scheme">net.padelboost.app</string>
+</resources>

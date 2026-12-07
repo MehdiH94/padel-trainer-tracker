@@ -1,0 +1,10 @@
+# Android build environment (JDK + SDK command-line tools), used by build-android.sh
+FROM eclipse-temurin:21-jdk
+ENV ANDROID_HOME=/opt/android-sdk
+RUN apt-get update && apt-get install -y --no-install-recommends unzip curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p $ANDROID_HOME/cmdline-tools && cd $ANDROID_HOME/cmdline-tools \
+ && curl -fsSL -o t.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+ && unzip -q t.zip && mv cmdline-tools latest && rm t.zip
+ENV PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
+RUN yes | sdkmanager --sdk_root=$ANDROID_HOME --licenses >/dev/null || true
+RUN sdkmanager --sdk_root=$ANDROID_HOME "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
