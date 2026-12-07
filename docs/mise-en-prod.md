@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-07 : place libérée proposée, tableaux FTT en PDF, dépendances figées
+Ce qui change pour les utilisateurs :
+- Joueur qui annule sa place dans une séance à deux ou en groupe où d'autres restent : les joueurs du coach de niveau compatible (avec compte, libres à ce moment-là, 15 au plus, déjà entraînés chez lui d'abord) reçoivent une proposition dans l'appli et un e-mail ; le premier qui accepte prend la place. Le coach en est informé dans le message d'annulation.
+- Prochain match FTT : les tableaux publiés seulement en PDF sont lus (tableau, partenaire, premier adversaire, exemptions comprises) ; carte « Prochain match » en lignes courtes (nom court du tournoi, noms abrégés).
+Tickets inclus : aucun (42aad93..)
+Migrations de données : aucune.
+Risques et retour arrière : moyen. Versions des dépendances Python figées (une nouvelle version d'opentelemetry-api cassait FastAPI au démarrage) ; nouvelle dépendance pdfplumber (lecture des PDF de la fédération, relus seulement s'ils changent). E-mails envoyés à des joueurs quand une place se libère (15 au plus par annulation). Sauvegarde de la base et retour à 42aad93 gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (231 tests backend) ; sandbox : tableaux de la 39e étape lus (17 tableaux), prochain match d'un joueur retrouvé par son nom, place libérée proposée et acceptée (test).
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-04 : prix des séances réservées (VIP, solo devenu duo)
 Ce qui change pour les utilisateurs :
 - Coach qui ajoute un joueur à sa liste VIP (ou l'en retire) : ses séances déjà réservées et pas encore jouées prennent le prix VIP (ou standard), dans la Finance et dans sa réservation ; ses demandes en attente aussi. Déjà payé avec les crédits : différence rendue ou débitée.
