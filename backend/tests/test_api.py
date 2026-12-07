@@ -2889,6 +2889,20 @@ def test_player_deletes_own_account(client):
     assert (mine["name"], mine["phone"], mine["email"]) == ("Joueur supprimé", "", None)
 
 
+def test_coach_deletes_own_account(client):
+    """Suppression de son compte par un coach (exigée par les boutiques d'applications)."""
+    other = register("partant@b.tn")
+    mkplayer(other, name="Élève Partant")
+    assert other.post("/me/coach/delete", json={"password": "mauvais"}).status_code == 403
+    other.post("/sessions", json={"start": "2999-11-02T08:00:00Z", "player_ids": [], "price_millimes": 60000})
+    if other.get("/sessions").json():  # séance à venir: refusé
+        assert other.post("/me/coach/delete", json={"password": "secret1"}).status_code == 409
+        for s in other.get("/sessions").json():
+            other.patch(f"/sessions/{s['id']}", json={"status": "annulee"})
+    assert other.post("/me/coach/delete", json={"password": "secret1"}).json() == {"ok": True}
+    assert TestClient(app).post("/auth/login", json={"email": "partant@b.tn", "password": "secret1"}).status_code == 401
+
+
 def test_reviews_and_public_coach_directory(client):
     assert TestClient(app).get("/public/coaches").json() == []  # pas encore de tarif: pas dans l'annuaire
     open_week(client)  # tarifs réglés

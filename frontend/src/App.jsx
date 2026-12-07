@@ -23,7 +23,7 @@ import { FeedbackHost, Modal, toast, toastError } from "./feedback.jsx";
 import { guideHidden, loadGuide, newlyDone } from "./guide.js";
 import { useRoute } from "./router.js";
 import { Avatar, CategoryBadge, OfflineBar, PhoneTN, tnPhoneProblem } from "./ui.jsx";
-import { Faq, Help, PageLinks, Terms, TermsCheck } from "./Pages.jsx";
+import { Faq, Help, PageLinks, Privacy, Terms, TermsCheck } from "./Pages.jsx";
 import { CoachLanding, CoachPublic, Coaches, Landing, ResetPassword } from "./Public.jsx";
 import { AmericanoLink } from "./PlayerAmericano.jsx";
 import GuestBook from "./GuestBook.jsx";
@@ -350,6 +350,7 @@ export default function App() {
   else if (path === "/coach" || path === "/coach/") page = <CoachLanding />; // page des coachs (lien envoyé directement)
   else if (path.startsWith("/coachs/")) page = <CoachPublic id={path.split("/")[2]} />; // page publique d'un coach
   else if (path.startsWith("/coachs")) page = <Coaches />;
+  else if (path.startsWith("/confidentialite")) page = <Privacy />;
   else if (path.startsWith("/conditions")) page = <Terms />; // pages publiques: conditions, FAQ, aide et démos
   else if (location.pathname.startsWith("/faq")) page = <Faq />;
   else if (location.pathname.startsWith("/aide")) page = <Help />;

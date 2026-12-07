@@ -7,9 +7,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import current_account, hash_password, verify_password
+from ..auth import current_account, current_coach, hash_password, verify_password
 from ..db import get_db
-from ..models import Booking, Coach, Notification, Player, PlayerEvent
+from ..models import Booking, Coach, Notification, Player, PlayerEvent, TrainingSession
 from ..notify import letter, send_email
 from ..services import antibot
 from ..services.accounts import account_of, linked
@@ -133,5 +133,27 @@ def delete_kid(kid_id: int, body: DeleteIn, parent: Player = Depends(current_acc
     if not kid or kid.guardian_id != parent.id:
         raise HTTPException(404, "Profil introuvable")
     _erase(db, linked(db, kid), {kid.id}, "son profil")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/me/coach/delete")
+def delete_coach_account(body: DeleteIn, coach: Coach = Depends(current_coach), db: Session = Depends(get_db)):
+    """Le coach supprime son compte (exigé par les boutiques d'applications): ses séances, joueurs (fiches chez lui),
+    terrains, clubs, paiements et réglages sont effacés; son profil joueur éventuel est effacé comme un compte joueur.
+    Refusé pour un administrateur, avec des séances à venir, ou sans le bon mot de passe."""
+    from ..services import admin_ops, signups
+    if not verify_password(body.password, coach.password_hash):
+        raise HTTPException(403, "Mot de passe incorrect.")
+    if signups.is_admin(coach):
+        raise HTTPException(409, "Un administrateur ne peut pas supprimer son compte ici : demandez à un autre administrateur.")
+    now = datetime.now(timezone.utc)
+    if any(aware(s.start) > now for s in db.scalars(select(TrainingSession).where(TrainingSession.coach_id == coach.id, TrainingSession.status == "prevue"))):
+        raise HTTPException(409, "Il reste des séances à venir : annulez-les d'abord, puis supprimez votre compte.")
+    me_player = db.get(Player, coach.player_id) if coach.player_id else None
+    if me_player is not None:
+        members = linked(db, me_player)
+        _erase(db, members, {me_player.id}, "le compte")  # 409 s'il reste des séances à venir comme joueur
+    admin_ops.delete_coach(db, coach)
     db.commit()
     return {"ok": True}

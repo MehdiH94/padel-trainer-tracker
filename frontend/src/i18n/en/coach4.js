@@ -1,5 +1,9 @@
 // Traductions anglaises (coach4). Clé = texte français exact, valeur = anglais.
 export default {
+  "Politique de confidentialité": "Privacy policy",
+  "Supprimer votre compte": "Delete your account",
+  "Depuis l'application : Mon compte › Supprimer mon compte (joueurs), Réglages › Supprimer mon compte (coachs). Vous pouvez aussi nous écrire à l'adresse de contact des conditions d'utilisation : votre compte et vos données personnelles seront supprimés.": "In the app: My account › Delete my account (players), Settings › Delete my account (coaches). You can also write to the contact address in the terms of use: your account and personal data will be deleted.",
+  "Votre compte coach, vos joueurs, séances, terrains, paiements et réglages sont effacés définitivement, ainsi que votre profil de joueur s'il existe. Annulez d'abord vos séances à venir.": "Your coach account, players, sessions, courts, payments and settings are permanently erased, along with your player profile if you have one. Cancel your upcoming sessions first.",
   // Courts.jsx: clubs
   "Nom du club": "Club name",
   "Téléphone du club (reçoit le SMS)": "Club phone (receives the SMS)",

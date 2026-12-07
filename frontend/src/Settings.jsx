@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, peek, tnd } from "./api.js";
+import { api, peek, setToken, tnd } from "./api.js";
 import Icon from "./Icon.jsx";
 import CriteriaEditor from "./CriteriaEditor.jsx";
 import { toastError } from "./feedback.jsx";
@@ -60,6 +60,31 @@ function problem(x) {
     }
   }
   return null;
+}
+
+// Suppression du compte coach (exigée par les boutiques d'applications): mot de passe demandé
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api("/me/coach/delete", { method: "POST", body: { password: pw } });
+      setToken(null);
+      location.href = "/";
+    } catch (x) { toastError(x); setBusy(false); }
+  };
+  return !open ? (
+    <button className="link danger-txt" style={{ marginTop: 18 }} onClick={() => setOpen(true)}>{t("Supprimer mon compte")}</button>
+  ) : (
+    <div className="card warn-card" style={{ marginTop: 18 }}>
+      <b>{t("Supprimer mon compte")}</b>
+      <p className="small-p">{t("Votre compte coach, vos joueurs, séances, terrains, paiements et réglages sont effacés définitivement, ainsi que votre profil de joueur s'il existe. Annulez d'abord vos séances à venir.")}</p>
+      <label className="field"><span className="mut">{t("Votre mot de passe, pour confirmer")}</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
+      <div className="actions"><button className="sec" onClick={() => setOpen(false)}>{t("Annuler")}</button><button className="danger" disabled={!pw || busy} onClick={remove}>{t("Supprimer définitivement")}</button></div>
+    </div>
+  );
 }
 
 export default function Settings({ onBack, sub }) {
@@ -386,6 +411,7 @@ export default function Settings({ onBack, sub }) {
 
       <h2 id="araignee">{t("Araignée : critères d'évaluation")}</h2>
       <CriteriaEditor url="/criteria" intro={t("Ce que vous notez de 0 à 10 pour vos joueurs (3 à 12 critères). Chaque joueur peut aussi avoir les siens, depuis sa fiche.")} reset={t("Revenir aux standards")} />
+      <DeleteAccount />
     </div>
   );
 }
