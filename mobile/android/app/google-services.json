@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "377507137981",
+    "project_id": "padel-boost-161dc",
+    "storage_bucket": "padel-boost-161dc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:377507137981:android:a6bf36eb280ac29cfdead4",
+        "android_client_info": {
+          "package_name": "net.padelboost.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARG4QDlGuqOdGbaIvkQ9FMcd4vRB5JzSw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
