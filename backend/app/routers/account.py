@@ -96,8 +96,8 @@ def _erase(db: Session, rows: list[Player], account_ids: set[int], what: str) ->
         db.delete(e)
     for n in db.scalars(select(Notification).where(Notification.account_id.in_(account_ids))):
         db.delete(n)
-    from ..models import PushSubscription, Review, Waitlist  # noqa: F401 (tables ajoutées avec ces fonctions)
-    for model, col in ((PushSubscription, PushSubscription.player_id), (Review, Review.account_id), (Waitlist, Waitlist.player_id)):
+    from ..models import DeviceToken, PushSubscription, Review, Waitlist  # noqa: F401 (tables ajoutées avec ces fonctions)
+    for model, col in ((PushSubscription, PushSubscription.player_id), (DeviceToken, DeviceToken.player_id), (Review, Review.account_id), (Waitlist, Waitlist.player_id)):
         for x in db.scalars(select(model).where(col.in_(ids))):
             db.delete(x)
     for p in rows:

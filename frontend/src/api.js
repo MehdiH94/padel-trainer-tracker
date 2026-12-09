@@ -196,7 +196,34 @@ export const emailProblem = (v) => (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.tr
 const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
 export const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 export const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+// Application Android ou iOS (coquille Capacitor, `mobile/`): notifications natives (Firebase), pas de Web Push.
+const nativePush = () => (window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.PushNotifications ?? null : null);
+const DEVICE_KEY = "native-push-token";
+const devicePlatform = () => (window.Capacitor?.getPlatform?.() === "ios" ? "ios" : "android");
+let nativeListening = false;
+function listenNative(P) {
+  if (nativeListening) return;
+  nativeListening = true;
+  P.addListener("registration", (r) => {
+    try { localStorage.setItem(DEVICE_KEY, r.value); } catch { /* stockage indisponible */ }
+    api("/push/device", { method: "POST", body: { token: r.value, platform: devicePlatform() } }).catch(() => {});
+  });
+  P.addListener("pushNotificationActionPerformed", (a) => { // toucher une notification ouvre la page prévue
+    const url = a?.notification?.data?.url;
+    if (url && url.startsWith("/")) location.href = url;
+  });
+}
+async function nativeState(P) {
+  const perm = (await P.checkPermissions()).receive;
+  if (perm === "denied") return "denied";
+  if (perm !== "granted") return "off";
+  listenNative(P);
+  await P.register(); // renvoie le jeton: rattaché au compte connecté (même appareil, autre compte)
+  return localStorage.getItem(DEVICE_KEY) ? "on" : "off";
+}
 export async function pushState() {
+  const P = nativePush();
+  if (P) return nativeState(P);
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return isIos() && !isStandalone() ? "ios-install" : "unsupported";
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration();
@@ -204,6 +231,13 @@ export async function pushState() {
   return sub ? "on" : "off";
 }
 export async function enablePush() {
+  const P = nativePush();
+  if (P) {
+    listenNative(P);
+    if ((await P.requestPermissions()).receive !== "granted") throw new Error(t("Notifications refusées : autorisez-les dans les réglages du téléphone."));
+    await P.register();
+    return;
+  }
   const perm = await Notification.requestPermission();
   if (perm !== "granted") throw new Error(t("Notifications refusées : autorisez-les dans les réglages du téléphone."));
   const reg = await navigator.serviceWorker.ready;
@@ -212,6 +246,13 @@ export async function enablePush() {
   await api("/push/subscribe", { method: "POST", body: sub.toJSON() });
 }
 export async function disablePush() {
+  const P = nativePush();
+  if (P) {
+    const token = localStorage.getItem(DEVICE_KEY);
+    if (token) await api("/push/device/remove", { method: "POST", body: { token, platform: devicePlatform() } }).catch(() => {});
+    try { localStorage.removeItem(DEVICE_KEY); } catch { /* stockage indisponible */ }
+    return;
+  }
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg && (await reg.pushManager.getSubscription());
   if (sub) { await api("/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }

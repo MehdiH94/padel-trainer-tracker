@@ -280,3 +280,41 @@ def unsubscribe(body: UnsubIn, db: Session = Depends(get_db)):
         db.delete(s)
     db.commit()
     return {"ok": True}
+
+
+# --- Notifications des applications Android et iOS (jeton Firebase de l'appareil) ----------------------------
+
+class DeviceIn(BaseModel):
+    token: str
+    platform: str = "android"
+
+
+@router.post("/push/device")
+def register_device(body: DeviceIn, creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)):
+    """Enregistre (ou rattache au compte connecté) le jeton de l'appareil."""
+    from ..models import DeviceToken
+    data = _decode(creds)
+    token = body.token.strip()
+    if not 20 <= len(token) <= 400:
+        raise HTTPException(422, "Jeton d'appareil invalide.")
+    row = db.scalar(select(DeviceToken).where(DeviceToken.token == token)) or DeviceToken(token=token)
+    row.platform = "ios" if body.platform == "ios" else "android"
+    if data.get("role") == "coach":
+        row.coach_id, row.player_id = int(data["sub"]), None
+    else:
+        p = db.get(Player, int(data["sub"]))
+        if not p:
+            raise HTTPException(401, "Jeton invalide")
+        row.player_id, row.coach_id = account_of(db, p).id, None
+    db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/push/device/remove")
+def remove_device(body: DeviceIn, db: Session = Depends(get_db)):
+    from ..models import DeviceToken
+    for d in db.scalars(select(DeviceToken).where(DeviceToken.token == body.token.strip())):
+        db.delete(d)
+    db.commit()
+    return {"ok": True}

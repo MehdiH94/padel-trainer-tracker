@@ -2903,6 +2903,33 @@ def test_coach_deletes_own_account(client):
     assert TestClient(app).post("/auth/login", json={"email": "partant@b.tn", "password": "secret1"}).status_code == 401
 
 
+def test_native_app_push_tokens(client, monkeypatch):
+    """Notifications des applications Android/iOS: jeton enregistré, notification envoyée par Firebase, jeton mort supprimé."""
+    from app.services import fcm, push
+    from app.models import DeviceToken
+    from sqlalchemy import select
+    p, pc = player_client(client)
+    tok = "T" * 40
+    assert pc.post("/push/device", json={"token": "court"}).status_code == 422
+    assert pc.post("/push/device", json={"token": tok, "platform": "ios"}).json() == {"ok": True}
+    sent = []
+    monkeypatch.setenv("PUSH_DISABLED", "0")
+    monkeypatch.setattr(fcm, "enabled", lambda: True)
+    monkeypatch.setattr(fcm, "send_one", lambda t, title, body, url="/": sent.append((t, title, url)) or t != "D" * 40)
+    with TestSession() as db:
+        n = push.send(db, "Bonjour", "Corps", "/x", player_ids=[p["id"]])
+    assert n == 1
+    import time
+    for _ in range(50):
+        if sent:
+            break
+        time.sleep(0.05)
+    assert sent == [(tok, "Bonjour", "/x")]
+    pc.post("/push/device/remove", json={"token": tok})
+    with TestSession() as db:
+        assert db.scalar(select(DeviceToken)) is None
+
+
 def test_reviews_and_public_coach_directory(client):
     assert TestClient(app).get("/public/coaches").json() == []  # pas encore de tarif: pas dans l'annuaire
     open_week(client)  # tarifs réglés

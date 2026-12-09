@@ -492,6 +492,18 @@ class PushSubscription(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class DeviceToken(Base):
+    """Jeton de notification (Firebase) d'un téléphone où l'application Android ou iOS est installée."""
+
+    __tablename__ = "device_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id"), nullable=True, index=True)  # fiche compte
+    coach_id: Mapped[int | None] = mapped_column(ForeignKey("coaches.id"), nullable=True, index=True)
+    token: Mapped[str] = mapped_column(String(400), unique=True)
+    platform: Mapped[str] = mapped_column(String(10), default="android")  # android / ios
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class AppSetting(Base):
     """Réglage interne de l'application (ex. clés VAPID des notifications, créées une fois au premier besoin)."""
 

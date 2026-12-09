@@ -30,7 +30,8 @@ def _hand_over_account(db: Session, p: Player) -> None:
         e.account_id = heir.id
     for n in db.scalars(select(Notification).where(Notification.account_id == p.id)):  # ses notifications aussi
         n.account_id = heir.id
-    from ..models import PushSubscription, Review, Waitlist
+    from ..models import DeviceToken, PushSubscription, Review, Waitlist
+    db.execute(update(DeviceToken).where(DeviceToken.player_id == p.id).values(player_id=heir.id))
     db.execute(update(Review).where(Review.account_id == p.id).values(account_id=heir.id))  # ses avis
     db.execute(update(PushSubscription).where(PushSubscription.player_id == p.id).values(player_id=heir.id))
     db.execute(update(Waitlist).where(Waitlist.player_id == p.id).values(player_id=heir.id))
@@ -53,7 +54,7 @@ def delete_player(db: Session, p: Player) -> None:
     """Supprime cette fiche et tout ce qui la concerne (séances suivies, paiements, crédits, réservations…).
     Les références des autres lignes (notifications, crédits d'un remplaçant) vers ses réservations sont d'abord
     détachées, sinon la base refuse la suppression."""
-    from ..models import AmericanoEntry, PushSubscription, Review, Waitlist
+    from ..models import AmericanoEntry, DeviceToken, PushSubscription, Review, Waitlist
     sessions = set(db.scalars(select(Attendance.session_id).where(Attendance.player_id == p.id)))
     _hand_over_account(db, p)
     mine = select(Booking.id).where(Booking.player_id == p.id)
@@ -65,7 +66,7 @@ def delete_player(db: Session, p: Player) -> None:
     db.execute(delete(PlayerEvent).where(PlayerEvent.account_id == p.id))
     db.execute(delete(Notification).where(Notification.account_id == p.id))
     db.execute(delete(Review).where(Review.account_id == p.id))
-    for table in (AmericanoEntry, PushSubscription, Waitlist):
+    for table in (AmericanoEntry, PushSubscription, DeviceToken, Waitlist):
         db.execute(delete(table).where(table.player_id == p.id))
     db.execute(update(Player).where(Player.account_id == p.id).values(account_id=None))  # sécurité: plus aucune fiche reliée
     db.delete(p)
@@ -126,7 +127,9 @@ def delete_coach(db: Session, coach: Coach) -> None:
     for table in (Payment, CreditTx, Booking, ReminderLog, Proposal, SessionReminder):  # restes liés à ses séances
         db.execute(delete(table).where(table.coach_id == coach.id))
     db.execute(delete(Attendance).where(Attendance.session_id.in_(sessions)))
-    from ..models import Americano, AmericanoEntry
+    from ..models import Americano, AmericanoEntry, DeviceToken, PushSubscription
+    for table in (PushSubscription, DeviceToken):  # téléphones du coach
+        db.execute(delete(table).where(table.coach_id == coach.id))
     db.execute(delete(AmericanoEntry).where(AmericanoEntry.americano_id.in_(select(Americano.id).where(Americano.coach_id == coach.id))))
     for table in (Promotion, CourtBooking, HappyHour, Availability, TimeOff, Exercise, TrainingSession, Club, Americano):
         db.execute(delete(table).where(table.coach_id == coach.id))

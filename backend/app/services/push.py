@@ -11,7 +11,7 @@ import threading
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import AppSetting, PushSubscription
+from ..models import AppSetting, DeviceToken, PushSubscription
 
 log = logging.getLogger(__name__)
 CONTACT = "mailto:noreply@padel-boost.net"
@@ -55,9 +55,14 @@ def send(db: Session, title: str, body: str, url: str = "/", player_ids=None, co
     else:
         q = q.where(PushSubscription.player_id.in_(list(player_ids or [])))
     subs = [(s.endpoint, s.p256dh, s.auth) for s in db.scalars(q) if allowed_endpoint(s.endpoint)]
-    if not subs or os.getenv("PUSH_DISABLED") == "1":
+    # Applications Android et iOS (Firebase), seulement si le compte de service est réglé
+    dq = select(DeviceToken.token)
+    dq = dq.where(DeviceToken.coach_id == coach_id) if coach_id is not None else dq.where(DeviceToken.player_id.in_(list(player_ids or [])))
+    from . import fcm
+    devices = list(db.scalars(dq)) if fcm.enabled() else []
+    if (not subs and not devices) or os.getenv("PUSH_DISABLED") == "1":
         return 0
-    pem, _ = keys(db)
+    pem, _ = keys(db) if subs else ("", "")
     data = json.dumps({"title": title[:120], "body": body[:240], "url": url})
 
     def run():
@@ -75,6 +80,18 @@ def send(db: Session, title: str, body: str, url: str = "/", player_ids=None, co
                     log.warning("Notification non envoyée: %s", e)
             except Exception:  # réseau, clé…: jamais bloquant
                 log.exception("Notification non envoyée")
+        dead = []
+        for tok in devices:
+            try:
+                if not fcm.send_one(tok, title, body, url):
+                    dead.append(tok)
+            except Exception:  # réseau, clé…: jamais bloquant
+                log.exception("Notification native non envoyée")
+        if dead:
+            with SessionLocal() as s:
+                for x in s.scalars(select(DeviceToken).where(DeviceToken.token.in_(dead))):
+                    s.delete(x)
+                s.commit()
         if gone:
             with SessionLocal() as s:
                 for x in s.scalars(select(PushSubscription).where(PushSubscription.endpoint.in_(gone))):
@@ -82,4 +99,4 @@ def send(db: Session, title: str, body: str, url: str = "/", player_ids=None, co
                 s.commit()
 
     threading.Thread(target=run, daemon=True).start()
-    return len(subs)
+    return len(subs) + len(devices)
