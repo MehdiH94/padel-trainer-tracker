@@ -196,7 +196,9 @@ export const emailProblem = (v) => (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.tr
 const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
 export const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 export const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
-// Application Android ou iOS (coquille Capacitor, `mobile/`): notifications natives (Firebase), pas de Web Push.
+// Application Android ou iOS (coquille Capacitor, `mobile/`): connexion Google masquée (Google refuse ses écrans dans une
+// WebView; e-mail et mot de passe seulement, donc pas de « Se connecter avec Apple » exigé), notifications natives (Firebase), pas de Web Push.
+export const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 const nativePush = () => (window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.PushNotifications ?? null : null);
 const DEVICE_KEY = "native-push-token";
 const devicePlatform = () => (window.Capacitor?.getPlatform?.() === "ios" ? "ios" : "android");

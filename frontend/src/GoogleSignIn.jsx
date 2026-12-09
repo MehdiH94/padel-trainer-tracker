@@ -2,7 +2,7 @@
 // cette adresse, ou profil à compléter pour un nouveau joueur (téléphone tunisien, genre, niveau…, conditions).
 // iPhone avec l'appli installée: Google ouvre sa page puis revient sur /google-retour (mode « redirection »).
 import { useEffect, useRef, useState } from "react";
-import { api, forgetCoach, isIos, isStandalone, linkPath, setSession, viaCoach } from "./api.js";
+import { api, forgetCoach, isIos, isNative, isStandalone, linkPath, setSession, viaCoach } from "./api.js";
 import { lang, t } from "./i18n.js";
 import { PARENT_KEY, QuickFields, WhoFor } from "./PlayerSetup.jsx";
 import { PageLinks, TermsCheck } from "./Pages.jsx";
@@ -36,6 +36,7 @@ async function signIn(credential, coachToken, onProfile) {
 }
 
 export function GoogleButton({ coachToken: given, onProfile, onError }) {
+  if (isNative()) return null; // application Android/iOS: Google refuse sa connexion dans la coquille
   const coachToken = given || viaCoach(); // arrivé par le lien ou la page d'un coach
   const box = useRef(null);
   const [failed, setFailed] = useState(false);
@@ -62,6 +63,7 @@ export function GoogleButton({ coachToken: given, onProfile, onError }) {
 }
 
 export function OrLine() {
+  if (isNative()) return null;
   return <div className="or-line"><span>{t("ou avec votre e-mail")}</span></div>;
 }
 

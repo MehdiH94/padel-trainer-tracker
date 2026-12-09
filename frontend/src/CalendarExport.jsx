@@ -2,7 +2,7 @@
 // Google Agenda: « Connecter Google Agenda » (écran de Google, depuis l'appli): un agenda « Padel Boost » est créé
 // dans le compte Google et tenu à jour par le serveur. Autres agendas (iPhone, Outlook…): adresse d'abonnement (iCal).
 import { useEffect, useState } from "react";
-import { api } from "./api.js";
+import { api, isNative } from "./api.js";
 import Icon from "./Icon.jsx";
 import { confirmDialog, Modal, toast, toastError } from "./feedback.jsx";
 import { t } from "./i18n.js";
@@ -21,7 +21,7 @@ export default function CalendarExport({ coach }) {
   const [path, setPath] = useState(null); // adresse iCal (autres agendas)
   const [other, setOther] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = () => api(`${base}/google-calendar`).then(setG).catch(() => setG({ available: false }));
+  const load = () => api(`${base}/google-calendar`).then((x) => setG(isNative() ? { ...x, available: false } : x)).catch(() => setG({ available: false }));
   useEffect(() => {
     load();
     // retour de l'écran de Google: /?gcal=ok#/planning
