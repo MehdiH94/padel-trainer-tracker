@@ -1,3 +1,14 @@
+## Mise en prod du 2026-12-09 : applications Android et iOS (notifications natives), suppression de compte coach, politique de confidentialité
+Ce qui change pour les utilisateurs :
+- Coachs : bouton « Supprimer mon compte » en bas de Réglages (mot de passe demandé ; refusé s'il reste des séances à venir ou pour un administrateur). Efface leurs joueurs, séances, terrains, paiements et réglages.
+- Page publique « Politique de confidentialité » (`/confidentialite`), exigée par Google Play et l'App Store.
+- Dans les applications Android et iOS (à venir sur les boutiques) : notifications natives et connexion par e-mail seulement (le bouton Google et la connexion Google Agenda y sont masqués). Le site web ne change pas pour ceux qui l'utilisent dans un navigateur.
+Tickets inclus : aucun (a52b26f..)
+Migrations de données : aucune ; une nouvelle table `device_tokens` (jetons des téléphones) est créée au démarrage.
+Risques et retour arrière : faible. Suppression d'un compte coach : irréversible une fois confirmée (mot de passe). Les notifications natives n'envoient rien tant que `FIREBASE_SERVICE_ACCOUNT_JSON` n'est pas dans les réglages de prod (root) : sans elle, rien d'autre ne change. Sauvegarde de la base et retour à a52b26f gérés par le déployeur.
+Vérifications : usine tester OK (233 tests backend, build du front) ; sandbox : notification Firebase reçue sur un téléphone Android avec l'APK de test, jeton d'appareil enregistré.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-07 : place libérée proposée, tableaux FTT en PDF, dépendances figées
 Ce qui change pour les utilisateurs :
 - Joueur qui annule sa place dans une séance à deux ou en groupe où d'autres restent : les joueurs du coach de niveau compatible (avec compte, libres à ce moment-là, 15 au plus, déjà entraînés chez lui d'abord) reçoivent une proposition dans l'appli et un e-mail ; le premier qui accepte prend la place. Le coach en est informé dans le message d'annulation.
