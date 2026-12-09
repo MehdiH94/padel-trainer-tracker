@@ -1,3 +1,12 @@
+## Mise en prod du 2026-12-09 (2) : notifications natives des applications activées
+Ce qui change pour les utilisateurs :
+- Les applications Android et iOS reçoivent maintenant les notifications (confirmations, places libérées, rappels). Rien ne change pour le site dans un navigateur.
+Tickets inclus : aucun (5d83fec..)
+Migrations de données : aucune.
+Risques et retour arrière : faible. Même code que la mise en prod précédente ; seul changement : la clé Firebase vient d'être ajoutée aux réglages de prod par root (`FIREBASE_SERVICE_ACCOUNT_JSON`), lue au redémarrage. Sauvegarde de la base et retour à 5d83fec gérés par le déployeur.
+Vérifications : mêmes tests que la version précédente (aucun code changé) ; en sandbox, notification Firebase reçue sur un téléphone Android avec la même clé.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-09 : applications Android et iOS (notifications natives), suppression de compte coach, politique de confidentialité
 Ce qui change pour les utilisateurs :
 - Coachs : bouton « Supprimer mon compte » en bas de Réglages (mot de passe demandé ; refusé s'il reste des séances à venir ou pour un administrateur). Efface leurs joueurs, séances, terrains, paiements et réglages.
