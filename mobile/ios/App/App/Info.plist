@@ -33,6 +33,12 @@
 	<array>
 		<string>armv7</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Le micro sert à dicter vos notes de séance. L'enregistrement est transcrit en texte puis supprimé.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>La caméra sert à prendre la photo de votre page de coach.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vos photos servent à choisir la photo de votre page de coach.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

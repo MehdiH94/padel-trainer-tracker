@@ -69,7 +69,7 @@ export function Privacy() {
     <Layout title={t("Politique de confidentialité")}>
       <section className="legal">
         <PrivacyList />
-        <h2>{t("Supprimer votre compte")}</h2>
+        <h2 id="suppression">{t("Supprimer votre compte")}</h2>
         <p>{t("Depuis l'application : Mon compte › Supprimer mon compte (joueurs), Réglages › Supprimer mon compte (coachs). Vous pouvez aussi nous écrire à l'adresse de contact des conditions d'utilisation : votre compte et vos données personnelles seront supprimés.")}</p>
         <p><a href="/conditions">{t("Conditions d'utilisation")}</a></p>
       </section>
