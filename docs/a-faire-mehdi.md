@@ -20,8 +20,7 @@ Liste à cocher, mise à jour par Claude. Rien ici ne demande de coder : ce sont
       de préparer une copie quotidienne vers un stockage externe (à installer par toi, en root).
 
 ## 3. Conditions d'utilisation
-- [ ] Compléter sur `/conditions` : nom ou raison sociale de l'éditeur, adresse, e-mail de contact
-      (à donner à Claude, qui remplace l'encadré gris).
+- [x] Éditeur et contact de `/conditions` : fait (Mohamed Mehdi Haddad, e-mail de contact). Adresse postale non affichée.
 - [ ] Faire relire le texte (Claude n'est pas juriste).
 
 ## 4. Si des robots s'inscrivent malgré tout — Cloudflare Turnstile (gratuit)

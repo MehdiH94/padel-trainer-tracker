@@ -82,7 +82,7 @@ Available in French and English.
 - Politique de confidentialité : https://padel-boost.net/confidentialite
 - Conditions d'utilisation : https://padel-boost.net/conditions
 - Site / assistance : https://padel-boost.net/faq
-- E-mail de contact (public) : À COMPLÉTER (le même que dans les conditions)
+- Éditeur / contact public : Mohamed Mehdi Haddad, mohamedmehdihaddad@gmail.com (affiché dans les conditions et la politique de confidentialité)
 - Suppression de compte : dans l'application (Mon compte › Supprimer mon compte ; coachs : Réglages › Supprimer mon compte),
   ou par e-mail ; page de référence : https://padel-boost.net/confidentialite#suppression
 

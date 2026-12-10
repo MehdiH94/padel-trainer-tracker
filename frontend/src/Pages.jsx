@@ -45,6 +45,7 @@ export function TermsCheck({ checked, onChange, trap, onTrap }) {
   );
 }
 
+const CONTACT = "mohamedmehdihaddad@gmail.com"; // éditeur (conditions, politique de confidentialité, boutiques)
 const UPDATED = "18 novembre 2026";
 
 // Ce que l'application fait des données personnelles (conditions, § 7, et page /confidentialite exigée par les boutiques)
@@ -71,7 +72,7 @@ export function Privacy() {
         <PrivacyList />
         <h2 id="suppression">{t("Supprimer votre compte")}</h2>
         <p>{t("Depuis l'application : Mon compte › Supprimer mon compte (joueurs), Réglages › Supprimer mon compte (coachs). Vous pouvez aussi nous écrire à l'adresse de contact des conditions d'utilisation : votre compte et vos données personnelles seront supprimés.")}</p>
-        <p><a href="/conditions">{t("Conditions d'utilisation")}</a></p>
+        <p>{t("Contact :")} <a href={`mailto:${CONTACT}`}>{CONTACT}</a> · <a href="/conditions">{t("Conditions d'utilisation")}</a></p>
       </section>
     </Layout>
   );
@@ -84,7 +85,7 @@ export function Terms() {
       <section className="legal">
         <h2>{t("1. Le service")}</h2>
         <p>{t("Padel Boost (padel-boost.net) met en relation des coachs de padel et leurs joueurs : réservation de séances, suivi des séances, des crédits et de la progression. Padel Boost est un outil : les séances sont données par les coachs, sous leur responsabilité.")}</p>
-        <p className="todo">{t("Éditeur du service : [nom ou raison sociale, adresse, e-mail de contact — à compléter].")}</p>
+        <p>{t("Éditeur du service : Mohamed Mehdi Haddad (Tunisie).")} {t("Contact :")} <a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
 
         <h2>{t("2. Votre compte")}</h2>
         <ul>
