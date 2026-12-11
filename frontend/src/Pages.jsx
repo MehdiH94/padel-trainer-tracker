@@ -71,7 +71,16 @@ export function Privacy() {
       <section className="legal">
         <PrivacyList />
         <h2 id="suppression">{t("Supprimer votre compte")}</h2>
-        <p>{t("Depuis l'application : Mon compte › Supprimer mon compte (joueurs), Réglages › Supprimer mon compte (coachs). Vous pouvez aussi nous écrire à l'adresse de contact des conditions d'utilisation : votre compte et vos données personnelles seront supprimés.")}</p>
+        <p>{t("Application : Padel Boost (éditeur : Mohamed Mehdi Haddad). Vous pouvez supprimer votre compte et vos données personnelles à tout moment.")}</p>
+        <ol>
+          <li>{t("Joueur : ouvrez l'application, touchez l'icône de votre profil › « Supprimer mon compte », saisissez votre mot de passe et confirmez.")}</li>
+          <li>{t("Coach : Réglages › tout en bas « Supprimer mon compte », saisissez votre mot de passe et confirmez (annulez d'abord vos séances à venir).")}</li>
+          <li>{t("Sans accès à l'application : écrivez-nous depuis l'adresse e-mail du compte, à l'adresse de contact ci-dessous. Nous répondons sous 30 jours.")}</li>
+        </ol>
+        <ul>
+          <li><b>{t("Supprimé tout de suite")}</b>{t(" : nom, e-mail, téléphone, objectifs, préférences, planning personnel, avis, notifications, jetons de notification des appareils. Vous ne pouvez plus vous connecter. Pour un coach : aussi ses joueurs, séances, terrains, clubs, paiements et réglages.")}</li>
+          <li><b>{t("Conservé")}</b>{t(" : l'historique des séances chez vos coachs, sans votre nom (« Joueur supprimé »), car il sert à leur comptabilité. Des sauvegardes techniques du serveur, utilisées seulement pour rétablir le service après une panne, peuvent contenir vos données jusqu'à leur remplacement.")}</li>
+        </ul>
         <p>{t("Contact :")} <a href={`mailto:${CONTACT}`}>{CONTACT}</a> · <a href="/conditions">{t("Conditions d'utilisation")}</a></p>
       </section>
     </Layout>

@@ -99,7 +99,7 @@ Suppression de compte : Mon compte › Supprimer mon compte.
 
 ### Google Play — Sécurité des données (Data safety)
 - Collecte de données : oui. Partage avec des tiers : non (les prestataires qui traitent les données pour nous : OVH hébergement, Brevo e-mails, OpenAI transcription de la dictée des coachs, Google/Firebase notifications — « traitement pour le compte du développeur », pas un partage).
-- Données collectées : Nom ; Adresse e-mail ; Numéro de téléphone ; Informations personnelles (genre, niveau, main forte, objectifs) ; Informations de paiement : non (l'appli ne traite aucun paiement ; les montants saisis sont un suivi comptable) ; Historique des réservations (activité dans l'appli) ; Fichiers audio vocaux (dictée des coachs, non conservés) ; Photos (photo de page de coach, facultative) ; Identifiants d'appareil ou autres (jeton de notification).
+- Données collectées : Nom ; Adresse e-mail ; Numéro de téléphone ; Informations personnelles (genre, niveau, main forte, objectifs) ; Informations financières : « autres informations financières » (montants payés et dus entre joueur et coach ; l'appli ne traite aucun paiement) ; Historique des réservations (activité dans l'appli) ; Fichiers audio vocaux (dictée des coachs, non conservés) ; Photos (photo de page de coach, facultative) ; Identifiants d'appareil ou autres (jeton de notification).
 - Localisation : non collectée. Contacts, SMS, calendrier, santé : non.
 - Finalités : fonctionnement de l'application, communications du développeur (rappels). Pas de publicité, pas d'analyse tierce.
 - Chiffrement en transit : oui (HTTPS). Suppression des données : oui, sur demande et dans l'appli.
@@ -114,4 +114,4 @@ Suppression de compte : Mon compte › Supprimer mon compte.
 ### Autres
 - Pas de connexion sociale dans les applications (Google masqué dans la coquille) : pas de « Se connecter avec Apple » exigé.
 - Export : conformité à la loi organique tunisienne 2004-63 (citée dans la politique de confidentialité).
-- Contenu généré par les utilisateurs (avis, notes) : modération par l'administrateur ; signalement : par e-mail de contact. À mentionner dans le formulaire Google Play (UGC).
+- Contenu généré par les utilisateurs (avis des joueurs sur les coachs) : PAS de signalement ni de modération dans l'appli à ce jour (réponses Google Play : bloquer = non, signaler = non). À construire avant la soumission iOS (guideline 1.2 d'Apple) : bouton « Signaler cet avis » + suppression par l'administrateur.
