@@ -114,4 +114,4 @@ Suppression de compte : Mon compte › Supprimer mon compte.
 ### Autres
 - Pas de connexion sociale dans les applications (Google masqué dans la coquille) : pas de « Se connecter avec Apple » exigé.
 - Export : conformité à la loi organique tunisienne 2004-63 (citée dans la politique de confidentialité).
-- Contenu généré par les utilisateurs (avis des joueurs sur les coachs) : PAS de signalement ni de modération dans l'appli à ce jour (réponses Google Play : bloquer = non, signaler = non). À construire avant la soumission iOS (guideline 1.2 d'Apple) : bouton « Signaler cet avis » + suppression par l'administrateur.
+- Contenu généré par les utilisateurs (avis des joueurs sur les coachs) : bouton « Signaler » sous chaque avis (e-mail aux administrateurs) et suppression par l'administrateur (Administration › Avis), en prod depuis la mise en prod du 2026-12-11. Réponses du questionnaire Google Play déclarées avant : signaler = non, bloquer = non (à passer à « signaler = oui » dans la classification du contenu). Apple (guideline 1.2) : contact de l'éditeur publié dans les conditions.

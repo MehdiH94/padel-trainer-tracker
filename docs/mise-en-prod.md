@@ -1,3 +1,15 @@
+## Mise en prod du 2026-12-11 : signalement des avis, page de suppression de compte complète
+Ce qui change pour les utilisateurs :
+- Chaque avis d'un joueur sur un coach a un bouton « Signaler » (ouvert à tous) : les administrateurs reçoivent l'avis par e-mail.
+- Administration : nouvel onglet « Avis » pour supprimer un avis abusif.
+- Page `/confidentialite` : procédure détaillée de suppression de compte, données supprimées et conservées (exigé par Google Play).
+- Conditions : une phrase sur le signalement des avis.
+Tickets inclus : aucun (6d21d47..)
+Migrations de données : aucune.
+Risques et retour arrière : faible. Le signalement n'efface rien : seul un administrateur supprime un avis (définitif). E-mails envoyés aux administrateurs (au plus 10 signalements par heure et par adresse IP). Sauvegarde de la base et retour à d6b341f gérés par le déployeur. Réglages de prod inchangés.
+Vérifications : usine tester OK (234 tests backend, build du front), dont signalement et suppression d'un avis.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-10 : éditeur et contact dans les conditions, comptes de démonstration invisibles du public
 Ce qui change pour les utilisateurs :
 - Conditions d'utilisation et politique de confidentialité : nom de l'éditeur et adresse e-mail de contact.
@@ -45,26 +57,4 @@ Tickets inclus : aucun (8a85578..)
 Migrations de données : aucune. Les séances déjà réservées ne sont recalculées qu'au prochain changement (joueur ajouté, liste VIP modifiée).
 Risques et retour arrière : moyen (calcul des montants dus). Seules les séances pas encore jouées sont recalculées ; les séances effectuées et les paiements ne changent pas. Sauvegarde de la base et retour à 8a85578 gérés par le déployeur. Réglages de prod inchangés.
 Vérifications : usine tester OK (228 tests backend, dont les deux cas) ; sandbox relancée.
-Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
-
-## Mise en prod du 2026-12-02 (2) : prix de départ sur la page d'un coach, photo d'Omar
-Ce qui change pour les utilisateurs :
-- Page publique d'un coach (sans compte) : le prix « dès … / joueur » du premier jour (aujourd'hui) était trop haut (formules à deux et en groupe oubliées le jour même) ; il est maintenant le même que dans Réserver.
-- Photo de profil d'Omar Ben Mansour : image de sa vidéo, recadrée en carré, posée une fois s'il n'en avait pas.
-Tickets inclus : aucun (9603f27..)
-Migrations de données : une fois au démarrage (photo_omar_v1) : photo du coach nommé Omar Ben Mansour, seulement s'il n'en a pas ; une photo choisie par le coach n'est jamais remplacée.
-Risques et retour arrière : faible. Sauvegarde de la base et retour à 9603f27 gérés par le déployeur. Réglages de prod inchangés.
-Vérifications : usine tester OK (226 tests backend) ; sandbox : même prix de départ chaque jour pour le coach démo.
-Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
-
-## Mise en prod du 2026-12-02 : dictée des coachs, vidéos de Hatem et d'Omar
-Ce qui change pour les utilisateurs :
-- Coachs : dictée au micro dans les notes de séance, les notes sur un joueur et les retours de match (texte transcrit en direct, relu avant d'enregistrer). Le micro n'apparaît que si le service de dictée répond.
-- Page de Hatem Zarrouk : nouvelle vidéo de présentation sous-titrée (remplace l'ancienne).
-- Page d'Omar Ben Mansour : sa vidéo de présentation sous-titrée.
-- Conditions d'utilisation (données personnelles) : dictée (audio transcrit par OpenAI, seul le texte est gardé) et Google Agenda (agenda propre à l'appli, le reste n'est pas lu).
-Tickets inclus : aucun (88b242f..)
-Migrations de données : une fois au démarrage (video_hatem_v2, video_omar_v1) : vidéo posée sur la fiche du coach nommé Hatem Zarrouk (si vide ou ancienne version) et Omar Ben Mansour (si vide) ; une vidéo choisie par le coach n'est jamais remplacée.
-Risques et retour arrière : faible. Nouveau réglage DICTEE=1 : le déployeur ajoute un service de dictée privé au projet (réseau interne + sortie Internet vers OpenAI) seulement si la clé est dans /etc/usine-prod/services.env (usine à jour, PR #9). Sans clé : pas de micro, rien d'autre ne change. Vidéos : 4,7 Mo et 3,9 Mo (720p). Sauvegarde de la base et retour à 88b242f gérés par le déployeur.
-Vérifications : usine tester OK ; tests de l'usine OK (déployeur avec dictée, docker simulé) ; sandbox : dictée en direct, vidéos lues.
 Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)

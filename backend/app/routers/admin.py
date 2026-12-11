@@ -11,7 +11,7 @@ from sqlalchemy import delete, func
 from ..auth import create_token, current_coach, hash_password
 from ..constants import CATEGORIES
 from ..db import get_db
-from ..models import Attendance, Club, Coach, CourtBooking, Player, Promotion, TrainingSession
+from ..models import Attendance, Club, Coach, CourtBooking, Player, Promotion, Review, TrainingSession
 from ..services import clubs as clubs_svc
 from ..services.common import aware
 from ..schemas import PlayerIn
@@ -469,5 +469,24 @@ def refuse_club(club_id: int, admin: Coach = Depends(current_admin), db: Session
     c.status = "refuse"
     notify_coach(db, c.coach_id, f"Club non confirmé : {c.name}",
                  f"L'administrateur n'a pas confirmé {c.name} dans vos clubs. Écrivez-lui si c'est une erreur.")
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/reviews")
+def all_reviews(admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    """Derniers avis des joueurs sur les coachs (modération: boutiques d'applications)."""
+    coaches = {c.id: c.name for c in db.scalars(select(Coach))}
+    return [{"id": r.id, "coach": coaches.get(r.coach_id, "?"), "author": (db.get(Player, r.account_id).name if db.get(Player, r.account_id) else "?"),
+             "rating": r.rating, "comment": r.comment, "date": r.updated_at}
+            for r in db.scalars(select(Review).order_by(Review.updated_at.desc()).limit(100))]
+
+
+@router.delete("/reviews/{review_id}")
+def remove_review(review_id: int, admin: Coach = Depends(current_admin), db: Session = Depends(get_db)):
+    r = db.get(Review, review_id)
+    if not r:
+        raise HTTPException(404, "Avis introuvable")
+    db.delete(r)
     db.commit()
     return {"ok": True}

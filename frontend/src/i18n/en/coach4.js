@@ -1,5 +1,13 @@
 // Traductions anglaises (coach4). Clé = texte français exact, valeur = anglais.
 export default {
+  "Avis": "Reviews",
+  "Signaler cet avis ?": "Report this review?",
+  "Un administrateur le relira et le supprimera s'il est abusif.": "An administrator will review it and delete it if it is abusive.",
+  "Signaler": "Report",
+  "Merci : l'avis a été signalé.": "Thank you: the review has been reported.",
+  "Supprimer cet avis ?": "Delete this review?",
+  "Aucun avis pour l'instant.": "No reviews yet.",
+  "Un avis abusif se signale avec le bouton « Signaler » : un administrateur le relit et peut le supprimer.": "An abusive review can be reported with the \"Report\" button: an administrator reads it and can delete it.",
   "Application : Padel Boost (éditeur : Mohamed Mehdi Haddad). Vous pouvez supprimer votre compte et vos données personnelles à tout moment.": "App: Padel Boost (publisher: Mohamed Mehdi Haddad). You can delete your account and personal data at any time.",
   "Joueur : ouvrez l'application, touchez l'icône de votre profil › « Supprimer mon compte », saisissez votre mot de passe et confirmez.": "Player: open the app, tap your profile icon › \"Delete my account\", enter your password and confirm.",
   "Coach : Réglages › tout en bas « Supprimer mon compte », saisissez votre mot de passe et confirmez (annulez d'abord vos séances à venir).": "Coach: Settings › at the bottom \"Delete my account\", enter your password and confirm (cancel your upcoming sessions first).",

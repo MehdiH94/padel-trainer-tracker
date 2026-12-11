@@ -3,7 +3,7 @@ abonnement aux notifications du téléphone."""
 import secrets
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -317,4 +317,29 @@ def remove_device(body: DeviceIn, db: Session = Depends(get_db)):
     for d in db.scalars(select(DeviceToken).where(DeviceToken.token == body.token.strip())):
         db.delete(d)
     db.commit()
+    return {"ok": True}
+
+
+class ReportIn(BaseModel):
+    reason: str = ""
+
+
+@router.post("/public/reviews/{review_id}/report")
+def report_review(review_id: int, body: ReportIn, request: Request, db: Session = Depends(get_db)):
+    """Signalement d'un avis (boutiques d'applications: contenu des utilisateurs). Ouvert à tous, limité par adresse IP;
+    les administrateurs reçoivent l'avis par e-mail et peuvent le supprimer (Administration › Avis)."""
+    from ..notify import send_email
+    from ..services import antibot, signups
+    antibot.limit(request, "signalement", 10, 3600)
+    r = db.get(Review, review_id)
+    if r is None:
+        raise HTTPException(404, "Avis introuvable")
+    coach = db.get(Coach, r.coach_id)
+    who = db.get(Player, r.account_id)
+    text = (f"Un avis a été signalé.\n\nCoach : {coach.name if coach else '?'}\nAuteur : {who.name if who else '?'}\n"
+            f"Note : {r.rating}/5\nAvis : {r.comment or '(sans commentaire)'}\n"
+            f"Motif indiqué : {(body.reason or '').strip()[:300] or '(aucun)'}\n\n"
+            "Pour le supprimer : Administration › Avis.")
+    for to in sorted(signups.admin_recipients(db)):
+        send_email(to, "Padel Boost : avis signalé", text)
     return {"ok": True}

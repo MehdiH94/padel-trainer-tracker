@@ -538,6 +538,26 @@ function AdminClubs() {
   );
 }
 
+// Avis des joueurs sur les coachs: l'administrateur peut supprimer un avis abusif (signalé par e-mail)
+function AdminReviews() {
+  const [list, setList] = useState(null);
+  const load = () => api("/admin/reviews").then(setList).catch(toastError);
+  useEffect(() => { load(); }, []);
+  const remove = async (r) => {
+    if (!(await confirmDialog({ title: t("Supprimer cet avis ?"), message: `${r.author} → ${r.coach}`, confirm: t("Supprimer"), danger: true }))) return;
+    api(`/admin/reviews/${r.id}`, { method: "DELETE" }).then(load).catch(toastError);
+  };
+  if (list === null) return <div className="skel" style={{ height: 80 }} />;
+  if (!list.length) return <p className="mut">{t("Aucun avis pour l'instant.")}</p>;
+  return list.map((r) => (
+    <div key={r.id} className="card">
+      <div className="row"><b>{r.author} → {r.coach}</b><span>{"★".repeat(r.rating)}</span></div>
+      {r.comment && <p>{r.comment}</p>}
+      <button className="small danger" onClick={() => remove(r)}><Icon name="trash" size={14} /> {t("Supprimer")}</button>
+    </div>
+  ));
+}
+
 export default function Admin({ refreshSummary, summary }) {
   const [tab, setTab] = useState("signups");
   const [coaches, setCoaches] = useState(() => peek("/admin/coaches") ?? null);
@@ -548,7 +568,7 @@ export default function Admin({ refreshSummary, summary }) {
     <>
       <h1 style={{ margin: 0 }}>{t("Administration")}</h1>
       <div className="seg" style={{ margin: "10px 0" }}>
-        {[["signups", t("Inscriptions")], ["players", t("Joueurs")], ["coaches", t("Coachs")], ["clubs", t("Clubs")]].map(([k, l]) => (
+        {[["signups", t("Inscriptions")], ["players", t("Joueurs")], ["coaches", t("Coachs")], ["clubs", t("Clubs")], ["reviews", t("Avis")]].map(([k, l]) => (
           <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
             {l}{k === "signups" && summary?.signups > 0 && <b className="pillcount">{summary.signups}</b>}
           </button>
@@ -558,6 +578,7 @@ export default function Admin({ refreshSummary, summary }) {
       {tab === "players" && <AdminPlayers coaches={coaches ?? []} />}
       {tab === "coaches" && <AdminCoaches list={coaches} load={loadCoaches} me={me} />}
       {tab === "clubs" && <AdminClubs />}
+      {tab === "reviews" && <AdminReviews />}
     </>
   );
 }

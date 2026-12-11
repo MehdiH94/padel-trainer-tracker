@@ -2930,6 +2930,28 @@ def test_native_app_push_tokens(client, monkeypatch):
         assert db.scalar(select(DeviceToken)) is None
 
 
+def test_report_and_delete_review(client, monkeypatch):
+    """Contenu des utilisateurs (boutiques d'applications): un avis se signale (e-mail aux administrateurs), l'administrateur le supprime."""
+    from app.notify import OUTBOX
+    monkeypatch.setenv("ADMIN_EMAILS", "a@b.tn")
+    open_week(client)
+    p, pc = player_client(client, name="Sami Ben Ali")
+    coach_id = pc.get("/me/coaches").json()[0]["id"]
+    s = client.post("/sessions", json={"start": "2026-11-02T08:00:00Z", "player_ids": [p["id"]], "price_millimes": 60000}).json()[0]
+    client.patch(f"/sessions/{s['id']}", json={"status": "effectuee"})
+    pc.put(f"/me/coaches/{coach_id}/review", json={"rating": 1, "comment": "Avis abusif"})
+    rid = TestClient(app).get(f"/public/coaches/{coach_id}").json()["reviews"][0]["id"]
+    assert TestClient(app).post("/public/reviews/9999/report", json={}).status_code == 404
+    before = len(OUTBOX)
+    assert TestClient(app).post(f"/public/reviews/{rid}/report", json={"reason": "insultes"}).json() == {"ok": True}
+    sent = OUTBOX[before:]
+    assert sent and sent[0][0] == "a@b.tn" and "Avis abusif" in sent[0][2] and "insultes" in sent[0][2]
+    assert pc.get("/admin/reviews").status_code in (401, 403)  # réservé à l'administrateur
+    assert [r["comment"] for r in client.get("/admin/reviews").json()] == ["Avis abusif"]
+    assert client.delete(f"/admin/reviews/{rid}").json() == {"ok": True}
+    assert client.get("/admin/reviews").json() == [] and TestClient(app).get(f"/public/coaches/{coach_id}").json()["reviews"] == []
+
+
 def test_reviews_and_public_coach_directory(client):
     assert TestClient(app).get("/public/coaches").json() == []  # pas encore de tarif: pas dans l'annuaire
     open_week(client)  # tarifs réglés

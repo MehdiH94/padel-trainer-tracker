@@ -114,7 +114,7 @@ export function Terms() {
         <p>{t("Vous payez votre coach directement (espèces ou virement). Padel Boost n'encaisse aucun paiement : l'application tient seulement le compte, chez chaque coach, de ce que vous avez versé et de ce que vous devez (un seul solde par coach).")}</p>
 
         <h2>{t("5. Bon usage")}</h2>
-        <p>{t("Pas de faux comptes, de messages abusifs, d'envois automatisés ni de tentative de contourner le fonctionnement du site. Les comptes concernés peuvent être fermés.")}</p>
+        <p>{t("Pas de faux comptes, de messages abusifs, d'envois automatisés ni de tentative de contourner le fonctionnement du site. Les comptes concernés peuvent être fermés.")} {t("Un avis abusif se signale avec le bouton « Signaler » : un administrateur le relit et peut le supprimer.")}</p>
 
         <h2>{t("6. Disponibilité")}</h2>
         <p>{t("Nous faisons de notre mieux pour que le service fonctionne en continu, sans pouvoir le garantir. Il peut évoluer ou être interrompu pour maintenance.")}</p>

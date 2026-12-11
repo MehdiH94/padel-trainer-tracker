@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, getToken, linkPath, rememberCoach, toDate, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
-import { Modal } from "./feedback.jsx";
+import { confirmDialog, Modal, toast, toastError } from "./feedback.jsx";
 import { PageLinks } from "./Pages.jsx";
 import { GoogleButton, GoogleProfile } from "./GoogleSignIn.jsx";
 import LangSwitch from "./LangSwitch.jsx";
@@ -26,6 +26,12 @@ export function RatingLine({ rating, count }) {
   return <span className="rating-line"><Stars value={rating} /> <b>{dec(rating)}</b> <span className="mut">· {count > 1 ? t("{n} avis", { n: count }) : t("1 avis")}</span></span>;
 }
 
+// « Signaler » un avis abusif: les administrateurs sont prévenus par e-mail (exigé pour le contenu des utilisateurs)
+async function reportReview(id) {
+  if (!(await confirmDialog({ title: t("Signaler cet avis ?"), message: t("Un administrateur le relira et le supprimera s'il est abusif."), confirm: t("Signaler") }))) return;
+  try { await api(`/public/reviews/${id}/report`, { method: "POST", body: {} }); toast(t("Merci : l'avis a été signalé.")); } catch (x) { toastError(x); }
+}
+
 export function ReviewList({ reviews }) {
   if (!reviews?.length) return <p className="mut small-p">{t("Pas encore d'avis : ils apparaissent après les premières séances.")}</p>;
   return (
@@ -35,6 +41,7 @@ export function ReviewList({ reviews }) {
           <div className="row"><b>{r.author}</b><Stars value={r.rating} size={12} /></div>
           {r.comment && <p>{r.comment}</p>}
           <small className="mut">{new Date(r.date).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" })}</small>
+          {" · "}<button type="button" className="link small-p" onClick={() => reportReview(r.id)}>{t("Signaler")}</button>
         </div>
       ))}
     </div>
