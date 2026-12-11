@@ -24,7 +24,7 @@ POUR LES JOUEURS
 • Suivez votre progression : notes de vos coachs, points forts et points à travailler.
 • Une place se libère dans une séance ? Vous êtes prévenu si le niveau vous convient.
 • Rappels de séance et notifications sur votre téléphone.
-• Inscrivez-vous aux americanos et aux tournois de la fédération.
+• Rejoignez les americanos de vos coachs, suivez les prochains tournois de la fédération et votre classement FTT.
 • Gérez le profil de vos enfants depuis votre compte.
 
 POUR LES COACHS
@@ -60,7 +60,7 @@ FOR PLAYERS
 • Track your progress: your coaches' ratings, strengths and areas to work on.
 • A place opens up in a session? You are notified if the level fits.
 • Session reminders and notifications on your phone.
-• Sign up for americanos and federation tournaments.
+• Join your coaches' americanos, follow upcoming federation tournaments and your FTT ranking.
 • Manage your children's profiles from your account.
 
 FOR COACHES
