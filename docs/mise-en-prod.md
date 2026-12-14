@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-14 : horaire du prochain match FTT lu aussi dans l'ordre de jeu PDF
+Ce qui change pour les utilisateurs :
+- Carte « Prochain match » (joueurs et coachs licenciés) : l'horaire s'affiche aussi quand la fédération ne publie l'ordre de jeu qu'en PDF (cas du Championnat de Tunisie reporté au 15/12), au lieu de « Horaire à venir ». Contre un adversaire pas encore connu : « Contre le gagnant de A / B ».
+- L'ordre de jeu est relu toutes les 30 min (au lieu de 2 h) pendant un tournoi.
+Tickets inclus : PR #64 (c2619fc..)
+Migrations de données : aucune.
+Risques et retour arrière : faible. Lecture seule de fttlp.com (un PDF d'une page en plus par jour sans ordre de jeu en ligne, toutes les 30 min au plus). PDF illisible = journalisé, rien ne casse. Sauvegarde de la base et retour à c2619fc gérés par le déployeur.
+Vérifications : 236 tests backend (dont lecture d'un ordre de jeu PDF et cas du report). À vérifier en sandbox : la carte FTT de Mehdi affiche « mardi 15 déc. à 22:00 · Court 3 ».
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-11 : signalement des avis, page de suppression de compte complète
 Ce qui change pour les utilisateurs :
 - Chaque avis d'un joueur sur un coach a un bouton « Signaler » (ouvert à tous) : les administrateurs reçoivent l'avis par e-mail.
