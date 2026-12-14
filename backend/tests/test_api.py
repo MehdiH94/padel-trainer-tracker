@@ -3083,6 +3083,11 @@ def _fixture(name):
         return f.read()
 
 
+def _fixture_bytes(name):
+    with open(os.path.join(FIXTURES, name), "rb") as f:
+        return f.read()
+
+
 def test_ftt_parsers():
     from app.services import ftt
     items = ftt.parse_tournaments(_fixture("ftt_tournois.html"))
@@ -3955,7 +3960,7 @@ def test_ftt_next_match_found_and_notified_once(client, monkeypatch):
     notes = [n for n in pc.get("/me/notifications").json()["items"] if n["kind"] == "ftt"]
     assert len(notes) == 1 and body in notes[0]["body"]
     assert len(mails) == 1 and body in mails[0][1]
-    # ordre de jeu relu au plus toutes les 2 h, une seule notification par match
+    # ordre de jeu relu au plus toutes les 30 min, une seule notification par match
     n = len(calls)
     pc.get("/me/ftt")
     with TestSession() as db:
@@ -3982,6 +3987,55 @@ def test_ftt_next_match_by_licence_registered_not_scheduled(client, monkeypatch)
     r = pc.put("/me/ftt", json={"licence": "bom1111a"}).json()  # trouvé par sa licence dans les équipes inscrites
     assert r["next_match"]["date"] is None and r["next_match"]["tournament"] == "38ème Etape FTT" and r["next_match"]["partner"] == "Bouaben Aymen"
     assert [n for n in pc.get("/me/notifications").json()["items"] if n["kind"] == "ftt"] == []  # pas encore de match: pas de message
+
+
+def test_ftt_next_match_from_pdf_order_of_play(client, monkeypatch):
+    """Tournoi reporté d'un jour: le site range encore le programme sous l'ancien jour (14/12, sans adversaire) et ne
+    publie celui du 15/12 qu'en PDF (« Order of Play au format PDF »). Le PDF fait foi: mardi 15 à 22 h, court 3,
+    contre le gagnant d'un match pas encore joué; le match du 14 n'est pas compté deux fois."""
+    import json as _json
+    from app.services import ftt
+    from app.services.common import TUNIS
+    pdf_url = "https://fttlp.com/uploads/files/ORDER_OF_PLAY_85_2026-12-15.pdf"
+    teams = """<table id="liste-joueurs"><tbody><tr><td><a href="https://fttlp.com/player/HAM6654U">Mehdi <strong>HADDAD</strong></a></td>
+<td><a href="https://fttlp.com/player/TRS1234X">Sami <strong>TRABELSI</strong></a></td></tr></tbody></table>"""
+    players = ('<ul><li><a class="padding-none single__tab__link  player nav-link  active" data-action="https://fttlp.com/tournoi/ct/players-tableau/588" href="#">Seniors</a></li></ul>'
+               '<div id="players">' + teams + "</div>")
+    oop = '<a class="selected_date" data-date="2026-12-14">14</a><a class="selected_date" data-date="2026-12-15">15</a>'
+    link = lambda day: f'<a class="btn btn-warning" href="https://fttlp.com/uploads/files/ORDER_OF_PLAY_85_{day}.pdf" target="_blank">PDF</a>'
+    stale = (link("2026-12-14") + '<table><thead><tr><th>#Horaire</th><th>Court 1</th><th>Court 2</th><th>Court 3</th></tr></thead><tbody>'
+             '<tr><td><b>6</b><br/><br/><b>22:00</b></td><td></td><td></td>'
+             + _ftt_cell(["HADDAD Mehdi", "TRABELSI Sami"], "Seniors / Qualification", []) + "</tr></tbody></table>")
+    schedule = {"2026-12-14": stale, "2026-12-15": link("2026-12-15") + "<div class='alert'>Order Of Play n'est pas disponible pour cette date.</div>"}
+    calls = _fake_ftt(monkeypatch, {"/tournoi/ct/players": players, "/tournoi/ct/order-of-play": oop})
+    monkeypatch.setattr(ftt, "today", lambda: "2026-12-14")
+    monkeypatch.setattr(ftt, "now", lambda: datetime(2026, 12, 14, 12, 0, tzinfo=TUNIS))
+    monkeypatch.setattr(ftt, "ajax", lambda path: None)
+    monkeypatch.setattr(ftt, "post", lambda path, body: _json.dumps({"error": False, "tirage": schedule[path.rsplit("/", 1)[-1]]}))
+    pdfs = []
+    monkeypatch.setattr(ftt, "fetch_pdf", lambda url: pdfs.append(url) or (_fixture_bytes("ftt_order_of_play.pdf") if url == pdf_url else None))
+    ct = {"name": "Championnat de Tunisie de Padel 2026", "club": "Padel Gammarth", "start": "2026-12-14", "end": "2026-12-19",
+          "url": "https://fttlp.com/tournoi/ct", "slug": "ct"}
+    with TestSession() as db:
+        ftt._save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": [], "ongoing": [ct]})
+    _, pc = player_client(client, name="Autre Nom")
+    r = pc.put("/me/ftt", json={"licence": "HAM6654U"}).json()["next_match"]
+    assert (r["date"], r["time"], r["court"], r["label"], r["partner"]) == ("2026-12-15", "22:00", "Court 3", "Q Seniors", "Sami Trabelsi")
+    assert r["opponents"] == [] and r["winner_of"] == [["Ben Ghriba", "Cherif"], ["Jouini", "Bouagina"]]
+    assert pdfs == [pdf_url]  # seulement le jour sans ordre de jeu en ligne
+    with TestSession() as db:
+        kept = ftt._load(db, "ftt_t_ct")["matches"]
+    assert not [m for m in kept if m["date"] == "2026-12-14" and "HADDAD Mehdi" in m["a"]]
+    assert len(calls) > 0
+
+
+def test_ftt_parse_schedule_pdf():
+    from app.services import ftt
+    ms = ftt.parse_schedule_pdf(_fixture_bytes("ftt_order_of_play.pdf"), "2026-12-14")
+    assert len(ms) == 5 and {m["date"] for m in ms} == {"2026-12-15"}  # date écrite dans le PDF
+    assert ms[0] == {"date": "2026-12-15", "time": "17:00", "court": "Court 1", "label": "Q Seniors",
+                     "a": ["GHEDIRA AZIZ", "CHAARI MED ZIED"], "b": ["SASSI IDRISS", "SASSI YOUSSEF"]}
+    assert ms[2]["court"] == "Court 4" and ms[2]["time"] == "19:00"
 
 
 def test_ftt_ranking_trend(client, monkeypatch):

@@ -367,7 +367,7 @@ def disabled() -> bool:
 # --- Prochain match d'un joueur dans un tournoi en cours ou imminent ----
 
 SOON_DAYS = 3  # tournoi suivi à partir de 3 jours avant son début
-SCHEDULE_TTL = timedelta(hours=2)  # ordre de jeu relu au plus toutes les 2 h
+SCHEDULE_TTL = timedelta(minutes=30)  # ordre de jeu relu au plus toutes les 30 min (publié la veille au soir, parfois tard)
 TEAMS_TTL = timedelta(hours=6)  # équipes inscrites et jours du tournoi: toutes les 6 h
 SCHEDULE_DAYS = 3  # ordre de jeu lu pour aujourd'hui et les 2 jours suivants (publié la veille en général)
 PLAYED_AFTER = timedelta(minutes=60)  # un match commencé depuis plus d'1 h n'est plus « le prochain »
@@ -378,8 +378,8 @@ def pretty(name: str) -> str:
     words = (name or "").split()
     last = [w for w in words if w.isupper() and len(w) > 1]
     first = [w for w in words if w not in last]
-    if not last or not first:
-        return " ".join(w[:1].upper() + w[1:] for w in words)
+    if not last or not first:  # tout en majuscules (PDF: « BEN GHRIBA ») ou tout en minuscules
+        return " ".join(w.title() if w.isupper() else w[:1].upper() + w[1:] for w in words)
     return " ".join([w[:1].upper() + w[1:] for w in first] + [w.title() for w in last])
 
 
@@ -437,6 +437,91 @@ def parse_schedule(tirage: str, day: str) -> list[dict]:
             out.append({"date": day, "time": time, "court": courts[i] if i < len(courts) else f"Court {i + 1}",
                         "label": label, "a": teams[0], "b": teams[1]})
     return out
+
+
+MONTHS = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"]
+
+
+def _pdf_date(text: str) -> str | None:
+    """« Programme du Mardi 15 Décembre 2026 » -> 2026-12-15 (première date écrite en toutes lettres du PDF)."""
+    m = re.search(r"\b(\d{1,2}) (" + "|".join(MONTHS) + r") (\d{4})\b", " ".join(re.findall(r"[a-z]+|\d+", _plain(text))))
+    if not m:
+        return None
+    try:
+        return datetime(int(m.group(3)), MONTHS.index(m.group(2)) + 1, int(m.group(1))).date().isoformat()
+    except ValueError:
+        return None
+
+
+def _plain(text: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFD", text or "").encode("ascii", "ignore").decode().lower()
+
+
+def parse_schedule_pdf(data: bytes, day: str) -> list[dict]:
+    """Ordre de jeu publié seulement en PDF (« Programme du Mardi 15 Décembre 2026 »): une colonne par court
+    (« COURT 1 »…), une ligne par horaire (« 17H » à gauche, au milieu de sa case). Dans chaque case: l'équipe A
+    (deux joueurs, « NOM PRÉNOM »), le tableau au milieu (« Q Seniors »), puis l'équipe B, ou deux lignes « NOM / NOM »
+    quand l'adversaire est le gagnant d'un match pas encore joué (winner_of). La date est celle écrite dans le PDF
+    (le jour demandé sinon): après un report, le site peut ranger le programme sous un autre jour."""
+    import io
+    import pdfplumber
+    out = []
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for page in pdf.pages:
+            words = page.extract_words(keep_blank_chars=True, x_tolerance=1.5)
+            date = _pdf_date(page.extract_text() or "") or day
+            courts = sorted(((w["x0"] + w["x1"]) / 2, w, re.match(r"(?i)^\s*court\s*(\d+)\s*$", w["text"]).group(1))
+                            for w in words if re.match(r"(?i)^\s*court\s*(\d+)\s*$", w["text"]))
+            if not courts:
+                continue
+            head = max(w["bottom"] for _, w, _ in courts)
+            left = min(w["x0"] for _, w, _ in courts) - 20
+            hours = sorted(((w["top"] + w["bottom"]) / 2, re.match(r"(?i)^\s*(\d{1,2})\s*[h:]\s*(\d{2})?\s*$", w["text"]))
+                           for w in words if w["top"] > head and w["x1"] < left
+                           and re.match(r"(?i)^\s*(\d{1,2})\s*[h:]\s*(\d{2})?\s*$", w["text"]))
+            if not hours:
+                continue
+            cuts = [(a[0] + b[0]) / 2 for a, b in zip(courts, courts[1:])]
+            col_lo = [left] + cuts
+            col_hi = cuts + [page.width]
+            for k, (mid, m) in enumerate(hours):
+                lo = (hours[k - 1][0] + mid) / 2 if k else head
+                hi = (hours[k + 1][0] + mid) / 2 if k + 1 < len(hours) else mid + (mid - lo)
+                time = f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
+                for i, (_, _, no) in enumerate(courts):
+                    cell = [w for w in words if lo <= (w["top"] + w["bottom"]) / 2 < hi and col_lo[i] <= (w["x0"] + w["x1"]) / 2 < col_hi[i]]
+                    lines: list[tuple[float, str]] = []
+                    for w in sorted(cell, key=lambda w: (w["top"], w["x0"])):
+                        y = (w["top"] + w["bottom"]) / 2
+                        if lines and abs(lines[-1][0] - y) < 3:
+                            lines[-1] = (lines[-1][0], lines[-1][1] + " " + w["text"].strip())
+                        else:
+                            lines.append((y, w["text"].strip()))
+                    lines = [(y, " ".join(t.split())) for y, t in lines if t.strip()]
+                    if len(lines) < 3:
+                        continue
+                    # le tableau est la ligne du milieu de la case (au niveau de l'horaire)
+                    c = min(range(len(lines)), key=lambda j: abs(lines[j][0] - mid))
+                    a, b = [t for _, t in lines[:c]][-2:], [t for _, t in lines[c + 1:]][:2]
+                    match = {"date": date, "time": time, "court": f"Court {no}", "label": lines[c][1], "a": a, "b": b}
+                    if b and all("/" in t for t in b):  # adversaire: gagnant de « A / B » contre « C / D »
+                        match["b"], match["winner_of"] = [], [[x.strip() for x in t.split("/") if x.strip()] for t in b]
+                    if a and all("/" in t for t in a):
+                        match["a"] = []
+                    out.append(match)
+    return out
+
+
+def _match_key(m: dict) -> tuple:
+    """Même match (même heure, même court, mêmes joueurs), quel que soit le jour où le site l'a rangé."""
+    names = frozenset(_ws(n) for n in (m.get("a") or []) + (m.get("b") or []))
+    return m["time"], _court_no(m["court"]), names
+
+
+def _pdf_link(tirage: str) -> str | None:
+    found = re.search(r'href="(https?://[^"]+\.pdf)"', tirage or "")
+    return html.unescape(found.group(1)) if found else None
 
 
 # --- Tableaux (tirages) publiés en PDF: équipes de chaque tableau et premier adversaire ----------------------
@@ -602,7 +687,7 @@ def tournament_data(db: Session, t: dict) -> dict:
         day = today()
         last = (datetime.fromisoformat(day) + timedelta(days=SCHEDULE_DAYS - 1)).date().isoformat()
         old = [m for m in data.get("matches") or [] if m["date"] >= day]
-        matches = []
+        matches, from_pdf = [], []
         for d in [d for d in data.get("days") or [] if day <= d <= last]:
             raw = post(f"/tournoi/order-of-play-date/{slug}/{d}", {"court": "", "categorie": "", "player_licence": "", "affichage": "tableau"})
             try:
@@ -612,7 +697,18 @@ def tournament_data(db: Session, t: dict) -> dict:
             if res is None:
                 matches += [m for m in old if m["date"] == d]  # jour illisible: on garde ce qu'on avait
             elif not res.get("error") and res.get("tirage"):
-                matches += parse_schedule(res["tirage"], d)
+                found = parse_schedule(res["tirage"], d)
+                link = None if found else _pdf_link(res["tirage"])
+                if link:  # programme publié seulement en PDF (« Order of Play au format PDF »)
+                    content = fetch_pdf(link)
+                    try:
+                        from_pdf += parse_schedule_pdf(content, d) if content else []
+                    except Exception:
+                        log.exception("Ordre de jeu FTT illisible (%s)", link)
+                matches += found
+        if from_pdf:  # le PDF fait foi: un match rangé par le site sous un autre jour (report) n'est gardé qu'une fois
+            keys = {_match_key(m) for m in from_pdf}
+            matches = [m for m in matches if _match_key(m) not in keys] + from_pdf
         data["matches"], data["at"], changed = matches, stamp, True
     if changed:
         _save(db, key, data)
@@ -650,6 +746,7 @@ def next_match(db: Session, licence: str | None, names: list[str]) -> dict | Non
                     me_sets.add(_ws(p["name"]))
                 else:
                     partners.add(_ws(p["name"]))
+        known = {_ws(p["name"]): p["name"] for tm in mine for p in tm["players"]}  # « Prénom Nom » des inscriptions
         info = {"tournament": t["name"], "slug": t["slug"], "url": t["url"], "club": t.get("club", "")}
         for m in data.get("matches") or []:
             for mine_side, other in ((m["a"], m["b"]), (m["b"], m["a"])):
@@ -660,8 +757,10 @@ def next_match(db: Session, licence: str | None, names: list[str]) -> dict | Non
                     continue
                 if best is None or (m["date"], m["time"]) < (best["date"], best["time"]):
                     best = {**info, "date": m["date"], "time": m["time"], "court": m["court"], "label": m["label"],
-                            "partner": next((pretty(n) for n in mine_side if _ws(n) not in me_sets), ""),
+                            "partner": next((known.get(_ws(n), pretty(n)) for n in mine_side if _ws(n) not in me_sets), ""),
                             "opponents": [pretty(n) for n in other]}
+                    if m.get("winner_of") and mine_side is m["a"]:  # adversaire pas encore connu (PDF)
+                        best["winner_of"] = [[pretty(n) for n in x] for x in m["winner_of"]]
         if registered is None:  # dans un tableau publié (PDF): son premier adversaire
             for d in data.get("draws") or []:
                 i = next((k for k, tm in enumerate(d["teams"]) if tm and _me_in(tm, me_sets, partners)), None)
