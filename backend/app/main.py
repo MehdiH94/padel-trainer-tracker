@@ -249,7 +249,7 @@ async def _gcal_watch():
 async def _ftt_watch():
     """Fédération (fttlp.com): toutes les 6 h, prochains tournois (un nouveau tournoi = notification aux joueurs);
     toutes les 30 min, prochain match de chaque joueur pendant un tournoi en cours ou imminent (ordre de jeu relu
-    au plus toutes les 2 h, nouveau match ou nouvel horaire = notification, une fois)."""
+    au plus toutes les 30 min, en ligne ou en PDF, nouveau match ou nouvel horaire = notification, une fois)."""
     await asyncio.sleep(120)
     tick = 0
     while True:
