@@ -12,7 +12,7 @@ API = os.getenv("API_URL", "http://127.0.0.1:8000")  # en production: https://<d
 
 random.seed(7)
 c = httpx.Client(base_url=API, timeout=30)
-r = c.post("/auth/register", json={"email": "demo@padel.tn", "password": "demo1234", "name": "Coach Démo"})
+r = c.post("/auth/register", json={"email": "demo@padel.tn", "password": "demo1234", "name": "Coach Démo", "phone": "55000001", "accept_terms": True})
 if r.status_code == 409:
     r = c.post("/auth/login", json={"email": "demo@padel.tn", "password": "demo1234"})
 c.headers["Authorization"] = "Bearer " + r.json()["token"]
@@ -132,7 +132,7 @@ accounts = {"Sami Ben Ali": 200000, "Ines Trabelsi": 120000, "Karim Jlassi": 0, 
 pcs = {}
 for n, credit in accounts.items():
     inv = c.post(f"/players/{ids[n]}/invite").json()["token"]
-    tok = httpx.post(f"{API}/auth/invite/{inv}", json={"email": f"{n.split()[0].lower()}@demo.tn", "password": "demo1234"}).json()["token"]
+    tok = httpx.post(f"{API}/auth/invite/{inv}", json={"email": f"{n.split()[0].lower()}@demo.tn", "password": "demo1234", "accept_terms": True}).json()["token"]
     pcs[n] = httpx.Client(base_url=API, headers={"Authorization": "Bearer " + tok})
     if not pcs[n].get("/me").json().get("can_book", True):
         # vérification d'e-mail exigée (SMTP_HOST ou REQUIRE_EMAIL_VERIFICATION=1): les comptes de démo sont

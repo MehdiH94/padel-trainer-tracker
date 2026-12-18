@@ -8,6 +8,7 @@ import Signup from "./Signup.jsx";
 import Exercises from "./Exercises.jsx";
 import Home from "./Home.jsx";
 import Icon from "./Icon.jsx";
+import SideMenu from "./SideMenu.jsx";
 import Invite from "./Invite.jsx";
 import PlayerApp from "./PlayerApp.jsx";
 import Planning from "./Planning.jsx";
@@ -186,17 +187,15 @@ function CoachApp() {
         ))}
       </nav>
       <div className="topbtns">
-        {summary.admin && (
-          <button onClick={() => go("admin")} title={t("Administration")} aria-label={t("Administration ({n} inscription(s) à confirmer)", { n: summary.signups })} className="navico">
-            <Icon name="shield" size={17} />{summary.signups > 0 && <b className="navbadge">{summary.signups}</b>}
-          </button>
-        )}
-        <button onClick={() => go("americano")} title={t("Americano")} aria-label={t("Americano")} className="topbtn-a">A</button>
-        <button onClick={() => setPlayerMode(true)} title={t("Passer en mode joueur")} aria-label={t("Passer en mode joueur")}><Icon name="user" size={17} /></button>
-        <button onClick={() => setSearch(true)} title={t("Rechercher un joueur")} aria-label={t("Rechercher un joueur")}><Icon name="search" size={17} /></button>
-        <a className="topbtn" href="/aide" title={t("Aide et démos")} aria-label={t("Aide et démos")}><Icon name="help" size={17} /></a>
-        <button onClick={() => go("settings")} title={t("Réglages")} aria-label={t("Réglages")}><Icon name="sliders" size={17} /></button>
-        <button onClick={() => { setToken(null); location.hash = ""; location.reload(); }} title={t("Se déconnecter")} aria-label={t("Se déconnecter")}><Icon name="logout" size={17} /></button>
+        <SideMenu badge={summary.admin ? summary.signups : 0} items={[
+          summary.admin && { icon: "shield", label: t("Administration"), badge: summary.signups, onClick: () => go("admin") },
+          { icon: "trophy", label: t("Americano"), onClick: () => go("americano") },
+          { icon: "user", label: t("Passer en mode joueur"), onClick: () => setPlayerMode(true) },
+          { icon: "search", label: t("Rechercher un joueur"), onClick: () => setSearch(true) },
+          { icon: "sliders", label: t("Réglages"), onClick: () => go("settings") },
+          { icon: "help", label: t("Aide et démos"), href: "/aide" },
+          { icon: "logout", label: t("Se déconnecter"), danger: true, onClick: () => { setToken(null); location.hash = ""; location.reload(); } },
+        ]} />
       </div>
       {bravo && <Bravo step={bravo} steps={guide} onClose={() => setBravo(null)} go={(to) => { setBravo(null); go(to); }} />}
       {playerMode && <PlayerModeSheet onClose={() => setPlayerMode(false)} />}

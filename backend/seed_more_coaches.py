@@ -57,7 +57,7 @@ def at(day_offset: int, hhmm: str) -> str:
 
 def seed_coach(cfg: dict, rng: random.Random) -> bool:
     c = httpx.Client(base_url=API, timeout=30)
-    r = c.post("/auth/register", json={"email": cfg["email"], "password": PASSWORD, "name": cfg["name"]})
+    r = c.post("/auth/register", json={"email": cfg["email"], "password": PASSWORD, "name": cfg["name"], "phone": "55100001", "accept_terms": True})
     if r.status_code == 409:
         print(f"{cfg['name']} existe déjà: rien à faire")
         return False

@@ -78,7 +78,7 @@ nav button.on { color: var(--brand); font-weight: 700; }
 nav button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand); }
 .navico { position: relative; display: inline-flex; }
 .navbadge { position: absolute; top: -6px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font-size: .68rem; display: grid; place-items: center; border: 2px solid var(--card); animation: pulse 1.6s infinite; }
-.topbtns { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; display: flex; gap: 6px; z-index: 5; }
+.topbtns { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; left: 10px; justify-content: space-between; pointer-events: none; display: flex; gap: 6px; z-index: 5; }
 .topbtns button { background: #0f172a55; color: #fff; padding: 7px 9px; min-height: 38px; min-width: 38px; border-radius: 99px; backdrop-filter: blur(6px); }
 
 /* --- Connexion --- */
@@ -138,7 +138,7 @@ nav button.on::before { content: ""; position: absolute; top: 0; left: 28%; righ
 .chip-state.ok-sent { background: var(--green-l); color: var(--ok-txt); }
 
 /* --- Héros / accueil --- */
-.hero { background: var(--hero); color: #fff; margin: -16px -16px 16px; padding: 26px 16px 18px; border-radius: 0 0 28px 28px; box-shadow: 0 10px 28px #0f172a40; position: relative; overflow: hidden; }
+.hero { background: var(--hero); color: #fff; margin: calc(-16px - env(safe-area-inset-top)) -16px 16px; padding: calc(58px + env(safe-area-inset-top)) 16px 18px; border-radius: 0 0 28px 28px; box-shadow: 0 10px 28px #0f172a40; position: relative; overflow: hidden; }
 .hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%; border: 26px solid #f9731622; pointer-events: none; }
 .hero > * { position: relative; }
 .hero-top { color: var(--hero-txt); font-size: .85rem; }
@@ -333,7 +333,7 @@ nav button.on::before { content: ""; position: absolute; top: 0; left: 28%; righ
   button:active { transform: none; }
 }
 /* Les boutons Réglages / Déconnexion (en haut à droite) ne doivent pas recouvrir les en-têtes de page */
-main > .row:first-child { padding-right: 88px; flex-wrap: wrap; }
+main > .row:first-child { padding-left: 46px; padding-right: 46px; flex-wrap: wrap; }
 
 /* --- Retours: messages, fenêtres, chargement, hors-ligne --- */
 .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(440px, calc(100% - 24px)); display: grid; gap: 8px; z-index: 30; pointer-events: none; }
@@ -354,7 +354,7 @@ button.plain { background: none; color: inherit; padding: 0; min-height: 0; font
 button.plain:hover { background: none; }
 .actions > button.iconbtn { flex: none; }
 .skel { border-radius: 16px; margin-bottom: 10px; background: linear-gradient(90deg, var(--soft) 25%, var(--line) 50%, var(--soft) 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
-.skel-hero { height: 150px; margin: -16px -16px 16px; border-radius: 0 0 28px 28px; }
+.skel-hero { height: 150px; margin: calc(-16px - env(safe-area-inset-top)) -16px 16px; border-radius: 0 0 28px 28px; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .offline { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--amber-l); color: var(--warn-txt); font-size: .85rem; font-weight: 600; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; }
 .searchlist { display: grid; gap: 4px; max-height: 55dvh; overflow-y: auto; }
@@ -1470,3 +1470,21 @@ html, body { max-width: 100%; overflow-x: clip; }
 .ftt-chip-line { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
 .hero .sheet, .hero .overlay { color: var(--txt); text-align: left; } /* fenêtre ouverte depuis l'en-tête (texte blanc) */
 .ftt-match .ftt-match-body .mut { color: inherit; opacity: .85; }
+
+/* --- Menu latéral (bouton ☰ en haut à gauche) --- */
+.topbtns > * { pointer-events: auto; }
+.topbtns .menu-btn { background: #0f172a55; color: #fff; min-height: 40px; min-width: 40px; padding: 8px; border-radius: 99px; backdrop-filter: blur(6px); }
+.topbtns .bell { margin-left: auto; }
+.drawer-back { position: fixed; inset: 0; z-index: 80; background: #0f172a66; animation: fade .15s ease-out; }
+.drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(320px, 86vw); background: var(--card); color: var(--txt); box-shadow: 0 0 40px #0f172a55;
+  padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; animation: drawer-in .2s ease-out; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 14px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.drawer-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; text-transform: uppercase; color: var(--brand); }
+.drawer-close { background: none; color: var(--mut); min-height: 40px; min-width: 40px; padding: 8px; }
+.drawer-item { display: flex; align-items: center; gap: 14px; width: 100%; justify-content: flex-start; background: none; color: var(--txt); text-decoration: none;
+  font-size: 1rem; font-weight: 600; padding: 12px 10px; min-height: 52px; border-radius: 12px; box-sizing: border-box; }
+.drawer-item:hover { background: var(--soft); }
+.drawer-item.danger { color: var(--red); margin-top: auto; }
+.drawer-ico { display: inline-flex; position: relative; }
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }

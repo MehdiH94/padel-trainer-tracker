@@ -19,6 +19,12 @@ async function login(page, email, password = "demo1234") {
   await page.getByRole("button", { name: "Se connecter" }).click();
 }
 
+// Actions du menu latéral (bouton ☰ en haut à gauche)
+async function menu(page, name) {
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name }).click();
+}
+
 const nav = (page, name) => page.getByRole("navigation", { name: "Navigation principale" }).getByRole("button", { name });
 
 test("le coach parcourt tous ses écrans", async ({ page }) => {
@@ -80,7 +86,7 @@ test("le coach parcourt tous ses écrans", async ({ page }) => {
   await page.getByRole("button", { name: "Enregistrer les notes" }).click();
   await expect(page.getByText("Notes enregistrées")).toHaveCount(1); // un seul enregistrement
   await expect(page.getByRole("button", { name: "Enregistré" })).toBeVisible();
-  await page.getByRole("button", { name: "Réglages" }).click();
+  await menu(page, "Réglages");
   await expect(page.getByRole("heading", { name: "Réglages" })).toBeVisible();
 });
 
@@ -151,7 +157,7 @@ test("la validation du coach arrive chez le joueur sans recharger la page", asyn
 
 test("l'administrateur ouvre l'espace d'un coach puis revient", async ({ page }) => {
   await login(page, "demo@padel.tn");
-  await page.getByRole("button", { name: /Administration/ }).click();
+  await menu(page, /Administration/);
   await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
   await page.getByRole("button", { name: "Coachs" }).click();
   await page.getByRole("button", { name: "Ouvrir l'espace de Youssef Mansouri" }).click();
@@ -169,7 +175,7 @@ test("rester connecté: coché, on retrouve son espace en rouvrant l'appli; déc
   await expect(again.getByRole("heading", { name: "Bonjour coach" })).toBeVisible();
   await again.close();
 
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
+  await menu(page, "Se déconnecter");
   await page.locator("input[type=email]").fill("demo@padel.tn");
   await page.locator("input[type=password]").fill("demo1234");
   await page.getByLabel("Rester connecté sur cet appareil").uncheck();
@@ -199,7 +205,7 @@ test("inscription par le lien public: compte sans coach, qui choisit ensuite son
   // l'administrateur voit l'inscription (sans coach) et le lien public à partager, et la confirme après coup
   const admin = await (await browser.newContext()).newPage();
   await login(admin, "demo@padel.tn");
-  await admin.getByRole("button", { name: /Administration/ }).click();
+  await menu(admin, /Administration/);
   await expect(admin.getByLabel("Lien d'inscription public")).toHaveValue(/\/inscription$/);
   const card = admin.locator(".card", { hasText: "Yasmine Public" });
   await expect(card.getByText(/Sans coach/)).toBeVisible();
@@ -225,7 +231,7 @@ test("nouveau coach: confirmé par l'administrateur, puis le guide « Bien déma
   await expect(page.getByText("C'est fait.")).toHaveCount(0); // e-mail pas encore vérifié: jamais affiché comme fait
   const admin = await (await browser.newContext()).newPage();
   await login(admin, "demo@padel.tn");
-  await admin.getByRole("button", { name: /Administration/ }).click();
+  await menu(admin, /Administration/);
   const card = admin.locator(".card", { hasText: "Coach Nouveau" });
   await expect(card).toContainText("+21655444333");
   await card.getByRole("button", { name: "Confirmer le coach" }).click();
@@ -834,4 +840,15 @@ test("réglage « éviter les trous » et durée choisie par le coach quand le j
   await expect(durations.getByRole("button", { name: "1 h 30" })).toHaveAttribute("aria-pressed", "true"); // 1 h 30 par défaut
   await durations.getByRole("button", { name: "1 h", exact: true }).click();
   await expect(durations.getByRole("button", { name: "1 h", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("menu latéral: le joueur ouvre son compte, le coach ses réglages", async ({ page }) => {
+  await login(page, "sami@demo.tn");
+  await page.getByRole("button", { name: "Menu" }).click();
+  const drawer = page.getByRole("dialog", { name: "Menu" });
+  await expect(drawer.getByRole("link", { name: "Aide et démos" })).toBeVisible();
+  await page.getByRole("button", { name: "Fermer le menu" }).click();
+  await expect(drawer).toBeHidden();
+  await menu(page, "Mon compte");
+  await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
 });

@@ -4,5 +4,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../backend"
 rm -f e2e.db
-export DATABASE_URL=sqlite:///./e2e.db ADMIN_EMAILS=demo@padel.tn REQUIRE_EMAIL_VERIFICATION=0 SMTP_HOST=
+export ANTIBOT=0 DATABASE_URL=sqlite:///./e2e.db ADMIN_EMAILS=demo@padel.tn REQUIRE_EMAIL_VERIFICATION=0 SMTP_HOST=
 exec "${PYTHON:-python}" -m uvicorn app.web:web --port "${E2E_PORT:-8090}" --log-level warning

@@ -314,4 +314,7 @@ export default {
   "Volée coup droit": "Forehand volley",
   "Volée revers": "Backhand volley",
   "Balles hautes": "High balls",
+  // Menu latéral
+  "Menu": "Menu",
+  "Fermer le menu": "Close menu",
 };

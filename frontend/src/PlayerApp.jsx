@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, dayKey, dayLabel, exitPlayerMode, getProfile, hhmm, inPlayerMode, setProfile, setToken, tnd, toDate, useLive } from "./api.js";
 import Icon from "./Icon.jsx";
+import SideMenu from "./SideMenu.jsx";
 import { Modal, toast, toastError } from "./feedback.jsx";
 import { Book, CoachPage } from "./PlayerBook.jsx";
 import { GroupPage } from "./PlayerGroup.jsx";
@@ -441,12 +442,15 @@ export default function PlayerApp() {
         ))}
       </nav>
       <div className="topbtns">
-        {inPlayerMode() && <button className="coach-mode-btn" onClick={exitPlayerMode} title={t("Revenir en mode coach")} aria-label={t("Revenir en mode coach")}><Icon name="swords" size={15} /> {t("Coach")}</button>}
+        <SideMenu items={[
+          inPlayerMode() && { icon: "swords", label: t("Revenir en mode coach"), onClick: exitPlayerMode },
+          { icon: "user", label: t("Mon compte"), onClick: () => setAccount(true) },
+          { icon: "help", label: t("Aide et démos"), href: "/aide" },
+          { icon: "logout", label: t("Se déconnecter"), danger: true, onClick: () => { setToken(null); location.reload(); } },
+        ]} />
         <button className="bell" onClick={() => setBell(true)} title={t("Notifications")} aria-label={t("Notifications") + (data.notifs.unread ? " " + t("({n} non lues)", { n: data.notifs.unread }) : "")}>
           <Icon name="bell" size={17} />{data.notifs.unread > 0 && <b className="navbadge">{data.notifs.unread}</b>}
         </button>
-        <button onClick={() => setAccount(true)} title={t("Mon compte")} aria-label={t("Mon compte")}><Icon name="user" size={17} /></button>
-        <button onClick={() => { setToken(null); location.reload(); }} title={t("Se déconnecter")} aria-label={t("Se déconnecter")}><Icon name="logout" size={17} /></button>
       </div>
       {account && <AccountSheet me={data.me} onClose={() => setAccount(false)} />}
       {bell && <Notifications data={data.notifs} go={setTab} reload={load} onClose={() => { setBell(false); load(); }} />}

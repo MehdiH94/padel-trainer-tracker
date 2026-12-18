@@ -1,5 +1,6 @@
-## Mise en prod du 2026-12-18 (soir) : barre du haut accessible dans l'appli iPhone
+## Mise en prod du 2026-12-18 (soir) : menu ☰ à gauche, barre du haut accessible dans l'appli iPhone
 Ce qui change pour les utilisateurs :
+- Coachs et joueurs : les petits boutons ronds en haut à droite sont remplacés par un bouton ☰ en haut à gauche qui ouvre un menu latéral (coach : Administration, Americano, mode joueur, rechercher un joueur, Réglages, Aide, Se déconnecter ; joueur : mode coach, Mon compte, Aide, Se déconnecter). La cloche des notifications du joueur reste en haut à droite.
 - Appli iPhone (TestFlight) : la barre du haut (mode joueur, aide, réglages, déconnexion) et le haut des pages ne passent plus sous l'heure et la batterie (marge `env(safe-area-inset-top)`). Rien ne change dans le navigateur ni sur Android.
 Tickets inclus : aucun
 Migrations de données : aucune.
