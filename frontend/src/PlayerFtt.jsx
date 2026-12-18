@@ -1,5 +1,5 @@
 // Fédération tunisienne de padel (fttlp.com) dans « Quoi de neuf »: prochain match dans un tournoi en cours ou
-// imminent, tournois FTT à faire glisser (joueur: ceux de son niveau), classement par n° de licence et son évolution (▲ / ▼ / =).
+// imminent (score en direct pendant le match), dernier résultat, pour le coach les matchs de ses joueurs, tournois FTT à faire glisser (joueur: ceux de son niveau), classement par n° de licence et son évolution (▲ / ▼ / =).
 // Joueur: GET / PUT /me/ftt; coach: GET / PUT /coach/ftt (même carte). Données gardées par le serveur.
 import { useEffect, useState } from "react";
 import { api, dayLabel, hhmm, peek } from "./api.js";
@@ -19,22 +19,77 @@ const shortName = (n) => { const [f, ...r] = (n || "").split(" "); return r.leng
 const shortTournament = (n) => (n || "").replace(/^.*?\bFTT\s*[-–]\s*/i, "");
 const shortLabel = (l) => (l || "").replace(" · Qualifications", " · qualifs").replace(" · Tableau final", "");
 
+// Score « 6-1 3-5 » (jeux du joueur d'abord)
+export const score = (sets) => (sets ?? []).map(([a, b]) => `${a}-${b}`).join(" ");
+
 export function NextMatch({ m }) {
   if (!m) return null;
   const vs = (m.opponents ?? []).map(shortName).join(" & ");
   const winner = m.winner_of?.length === 2 ? m.winner_of.map((x) => x.map(shortName).join(" & ")) : null;
   return (
-    <a className="ftt-match" href={m.url} target="_blank" rel="noopener noreferrer">
+    <a className={"ftt-match" + (m.live ? " live" : "")} href={m.live?.url || m.url} target="_blank" rel="noopener noreferrer">
       <span className="ftt-match-ico"><Icon name="trophy" size={18} /></span>
       <span className="ftt-match-body">
-        <small>{t("Prochain match")} · {shortTournament(m.tournament)}</small>
-        {m.date ? <b className="cap1">{t("{day} à {time}", { day: dayLabel(matchStart(m)), time: hhmm(matchStart(m)) })} · {t("Court {n}", { n: courtNo(m.court) })}</b>
+        <small>{m.live ? t("En direct") : t("Prochain match")} · {shortTournament(m.tournament)}</small>
+        {m.live ? <b>{score(m.live.sets) || t("Match en cours")} · {t("Court {n}", { n: courtNo(m.court) })}</b>
+          : m.date ? <b className="cap1">{t("{day} à {time}", { day: dayLabel(matchStart(m)), time: hhmm(matchStart(m)) })} · {t("Court {n}", { n: courtNo(m.court) })}</b>
           : <b>{t("Horaire à venir")}</b>}
         {vs ? <span>{t("Contre {names}", { names: vs })}</span> : winner ? <span>{t("Contre le gagnant de {a} / {b}", { a: winner[0], b: winner[1] })}</span> : null}
         <span className="mut">{[shortLabel(m.label), m.partner && t("avec {name}", { name: shortName(m.partner) })].filter(Boolean).join(" · ")}</span>
       </span>
       <Icon name="link" size={14} />
     </a>
+  );
+}
+
+// Dernier match joué (2 jours): victoire ou défaite, score, adversaires
+export function LastResult({ r }) {
+  if (!r) return null;
+  const vs = (r.opponents ?? []).map(shortName).join(" & ");
+  const res = r.won ? (r.walkover ? t("Victoire par forfait") : t("Victoire {score}", { score: score(r.sets) }))
+    : r.walkover ? t("Défaite par forfait") : t("Défaite {score}", { score: score(r.sets) });
+  return (
+    <a className={"ftt-result " + (r.won ? "won" : "lost")} href={r.url} target="_blank" rel="noopener noreferrer">
+      <span className="ftt-match-body">
+        <small>{t("Dernier match")} · {shortTournament(r.tournament)}</small>
+        <b>{res}</b>
+        {vs && <span>{t("Contre {names}", { names: vs })}</span>}
+        <span className="mut">{[r.label, r.round, r.partner && t("avec {name}", { name: shortName(r.partner) })].filter(Boolean).join(" · ")}</span>
+      </span>
+      <Icon name="link" size={14} />
+    </a>
+  );
+}
+
+// Coach: « Matchs de mes joueurs », menu déroulant; chaque joueur s'ouvre sur son match (ou son dernier résultat)
+function PlayersMatches() {
+  const [list, setList] = useState(() => peek("/coach/ftt/players") ?? null);
+  const [open, setOpen] = useState(null);
+  useEffect(() => { api("/coach/ftt/players").then(setList).catch(() => {}); }, []);
+  if (!list?.length) return null;
+  const line = (x) => {
+    const m = x.next_match, r = x.last_result;
+    if (m?.live) return t("En direct") + (score(m.live.sets) ? ` · ${score(m.live.sets)}` : "");
+    if (m?.date) return `${dayLabel(matchStart(m))} · ${hhmm(matchStart(m))} · ${t("Court {n}", { n: courtNo(m.court) })}`;
+    if (r && !m) return r.won ? t("Gagné {score}", { score: score(r.sets) }) : t("Perdu {score}", { score: score(r.sets) });
+    return t("Horaire à venir");
+  };
+  return (
+    <details className="ftt-players card">
+      <summary><Icon name="trophy" size={16} /> <b>{t("Matchs de mes joueurs")}</b> <span className="badge">{list.length}</span></summary>
+      <ul>
+        {list.map((x) => (
+          <li key={x.player_id}>
+            <button className="ftt-player-row" aria-expanded={open === x.player_id} onClick={() => setOpen(open === x.player_id ? null : x.player_id)}>
+              <b>{x.name}</b>
+              <span className={"cap1 small-p" + (x.next_match?.live ? " ftt-live-txt" : " mut")}>{line(x)}</span>
+              <Icon name={open === x.player_id ? "chevD" : "chevR"} size={14} />
+            </button>
+            {open === x.player_id && <div className="ftt-player-detail"><NextMatch m={x.next_match} /><LastResult r={x.last_result} /></div>}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -115,6 +170,8 @@ export function FttCard({ heading, endpoint = "/me/ftt", lead = null, rank = fal
     <>
       {heading && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
       {data && <NextMatch m={data.next_match} />}
+      {data && <LastResult r={data.last_result} />}
+      {endpoint === "/coach/ftt" && <PlayersMatches />}
       {/* Inscriptions: americanos et matchs de ses coachs, puis tournois FTT (joueur: ceux de son niveau), à faire glisser */}
       <div className="swipe-row" aria-label={t("Tournois et inscriptions")}>
         {lead}

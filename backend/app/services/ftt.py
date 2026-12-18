@@ -524,6 +524,85 @@ def _pdf_link(tirage: str) -> str | None:
     return html.unescape(found.group(1)) if found else None
 
 
+# --- Résultats (« Affichage Résultats » de l'ordre de jeu) ------------------------------------------------
+
+def _score(cell: str) -> int | None:
+    t = _text(cell)
+    return int(t) if t.isdigit() else None
+
+
+def parse_results(tirage: str, day: str) -> list[dict]:
+    """Matchs d'un jour en « Affichage Résultats » (une table w-100 par match): tableau et tour, les deux équipes
+    (« NOM Prénom »), vainqueur (classe winner), jeux de chaque set, et état: termine (« Terminé », ou un vainqueur:
+    forfait sans score), en_cours (« En cours », lien LIVE), a_venir (seulement l'heure). Un match resté « En cours »
+    alors qu'une équipe a gagné deux sets est terminé (le site oublie parfois de le clore)."""
+    out = []
+    for block in (tirage or "").split('<table class="w-100"')[1:]:
+        block = block[:block.find("</table>")] if "</table>" in block else block
+        rows = re.split(r"<tr\b", block)[1:]
+        teams = [r for r in rows if 'class="team"' in r]
+        if len(teams) < 2:
+            continue
+        cat = re.search(r'class="court-name"[^>]*>(.*?)</span>', block, re.S)
+        rnd = re.search(r'class="round-name[^"]*"[^>]*>.*?<div>(.*?)</div>', block, re.S)
+        sides, sets = [], []
+        for r in teams[:2]:
+            names = [_text(" ".join(re.findall(r"<span[^>]*>(.*?)</span>", d, re.S)))
+                     for d in re.findall(r'<div class="ms-2[^"]*line-thin[^"]*"[^>]*>(.*?)</div>', r, re.S)]
+            sides.append({"names": [n for n in names if n], "winner": bool(re.search(r'class="ms-2 winner', r)),
+                          "games": [_score(c) for c in re.findall(r'<td class="set[^"]*"[^>]*>(.*?)</td>', r, re.S)]})
+        a, b = sides
+        pairs = [[x, y] for x, y in zip(a["games"], b["games"]) if x is not None and y is not None]
+        summary = _text(block[block.find('class="summary"'):]) if 'class="summary"' in block else ""
+        winner = "a" if a["winner"] else "b" if b["winner"] else None
+        won = [sum(1 for x, y in pairs if x > y), sum(1 for x, y in pairs if y > x)]
+        if winner is None and "en cours" in summary.lower() and max(won) >= 2:
+            winner = "a" if won[0] > won[1] else "b"
+        status = "termine" if winner or "termin" in summary.lower() else "en_cours" if "en cours" in summary.lower() else "a_venir"
+        when = re.search(r"\b(\d{1,2}):(\d{2})\b(?!:)", summary) if status == "a_venir" else None
+        court = re.search(r"COURT\s*(\d+)", summary, re.I)
+        live = re.search(r'href="([^"]*/score/match/\d+)"', block)
+        out.append({"date": day, "label": _text(cat.group(1)) if cat else "", "round": _text(rnd.group(1)) if rnd else "",
+                    "a": a["names"], "b": b["names"], "winner": winner, "sets": pairs, "status": status,
+                    "time": f"{int(when.group(1)):02d}:{when.group(2)}" if when else None,
+                    "court": f"Court {court.group(1)}" if court else "", "live_url": html.unescape(live.group(1)) if live and status == "en_cours" else None})
+    return out
+
+
+RESULTS_TTL = timedelta(minutes=30)  # résultats d'un joueur relus au plus toutes les 30 min…
+LIVE_TTL = timedelta(minutes=3)  # … toutes les 3 min pendant son match (ou juste après l'heure prévue)
+
+
+def player_results(db: Session, t: dict, licence: str, days: list[str]) -> list[dict]:
+    """Matchs d'un licencié dans un tournoi (« Affichage Résultats » filtré par sa licence, un petit appel par jour),
+    du premier jour du tournoi à aujourd'hui. Jours passés lus une fois tous leurs matchs terminés."""
+    key = _key("ftt_r_", f"{t['slug']}_{licence}")
+    data = _load(db, key) or {"days": {}}
+    day, now_ = today(), datetime.now(timezone.utc)
+    changed = False
+    for d in [d for d in days if d <= day]:
+        got = data["days"].get(d)
+        if got is not None and d < day and got.get("done"):
+            continue
+        matches = (got or {}).get("items") or []
+        hot = any(m["status"] == "en_cours" or (m["status"] == "a_venir" and m.get("time") and f"{d}T{m['time']}" <= now().strftime("%Y-%m-%dT%H:%M")) for m in matches)
+        if got is not None and _fresh({"at": got.get("at")}, LIVE_TTL if hot else RESULTS_TTL):
+            continue
+        raw = post(f"/tournoi/order-of-play-date/{t['slug']}/{d}", {"court": "", "categorie": "", "player_licence": licence, "affichage": "resultat"})
+        try:
+            res = json.loads(raw) if raw else None
+        except ValueError:
+            res = None
+        if res is None or res.get("error"):
+            continue  # site muet: on garde ce qu'on avait
+        items = parse_results(res.get("tirage") or "", d)
+        data["days"][d] = {"at": now_.isoformat(), "items": items, "done": all(m["status"] == "termine" for m in items)}
+        changed = True
+    if changed:
+        _save(db, key, data)
+    return [m for d in sorted(data["days"]) for m in data["days"][d]["items"]]
+
+
 # --- Tableaux (tirages) publiés en PDF: équipes de chaque tableau et premier adversaire ----------------------
 
 def parse_draw_pdf(data: bytes) -> list[dict]:
@@ -723,15 +802,24 @@ def _me_in(side: list[str], mine: set, partners: set) -> bool:
     return not partners or not others or any(n in partners for n in others)  # partenaire connu: c'est bien son équipe
 
 
+RESULT_DAYS = 2  # dernier résultat montré 2 jours
+
+
 def next_match(db: Session, licence: str | None, names: list[str]) -> dict | None:
+    return player_status(db, licence, names)["next_match"]
+
+
+def player_status(db: Session, licence: str | None, names: list[str]) -> dict:
     """Prochain match du joueur (licence et/ou noms; le site écrit « NOM Prénom »: on compare les mots, sans accents
-    ni ordre) dans les tournois en cours ou imminents. Inscrit sans match programmé: date None."""
+    ni ordre) dans les tournois en cours ou imminents, et son dernier résultat. Inscrit sans match programmé: date
+    None. Un match terminé n'est plus « le prochain »; perdu (éliminé) et rien d'autre de programmé: plus de carte
+    « Horaire à venir » pour ce tournoi, seulement le résultat. Match en cours: score en direct (live)."""
     base = {_ws(n) for n in names if len(_ws(n)) >= 2}
     if not licence and not base:
-        return None
+        return {"next_match": None, "last_result": None}
     cutoff = now() - PLAYED_AFTER
     from .common import TUNIS
-    best, registered = None, None
+    best, registered, last = None, None, None
     for t in followed(db):
         data = tournament_data(db, t)
         teams = data.get("teams") or []
@@ -740,27 +828,62 @@ def next_match(db: Session, licence: str | None, names: list[str]) -> dict | Non
             mine = [tm for tm in teams if any(_ws(p["name"]) in base for p in tm["players"])]
         me_sets = set(base)
         partners = set()
+        lic = licence
         for tm in mine:
             for p in tm["players"]:
                 if (licence and p["licence"] == licence) or _ws(p["name"]) in base:
                     me_sets.add(_ws(p["name"]))
+                    lic = lic or p["licence"]
                 else:
                     partners.add(_ws(p["name"]))
         known = {_ws(p["name"]): p["name"] for tm in mine for p in tm["players"]}  # « Prénom Nom » des inscriptions
         info = {"tournament": t["name"], "slug": t["slug"], "url": t["url"], "club": t.get("club", "")}
-        for m in data.get("matches") or []:
+        side = lambda m: "a" if _me_in(m["a"], me_sets, partners) else "b" if _me_in(m["b"], me_sets, partners) else None  # noqa: E731
+        # résultats du joueur (licence connue: il est inscrit à ce tournoi)
+        results = [r for r in (player_results(db, t, lic, data.get("days") or []) if lic and mine else []) if side(r)]
+        finished = [r for r in results if r["status"] == "termine"]
+        done_by_day: dict[str, int] = {}
+        for r in finished:
+            done_by_day[r["date"]] = done_by_day.get(r["date"], 0) + 1
+        live = next((r for r in results if r["status"] == "en_cours"), None)
+        lost = bool(finished) and finished[-1]["winner"] not in (None, side(finished[-1]))
+        if finished:
+            r = finished[-1]
+            me = side(r)
+            if datetime.fromisoformat(r["date"]).date() >= (datetime.fromisoformat(today()) - timedelta(days=RESULT_DAYS)).date() \
+                    and (last is None or r["date"] >= last["date"]):
+                mine_side, other = (r["a"], r["b"]) if me == "a" else (r["b"], r["a"])
+                last = {**info, "date": r["date"], "label": r["label"], "round": r["round"],
+                        "partner": next((known.get(_ws(n), pretty(n)) for n in mine_side if _ws(n) not in me_sets), ""),
+                        "opponents": [pretty(n) for n in other], "won": r["winner"] == me,
+                        "walkover": not r["sets"], "sets": [x if me == "a" else x[::-1] for x in r["sets"]]}
+        # matchs programmés: les premiers du jour sont ceux déjà joués (autant que de matchs terminés ce jour-là)
+        scheduled: dict[str, list] = {}
+        for m in sorted(data.get("matches") or [], key=lambda m: (m["date"], m["time"])):
             for mine_side, other in ((m["a"], m["b"]), (m["b"], m["a"])):
-                if not _me_in(mine_side, me_sets, partners):
-                    continue
+                if _me_in(mine_side, me_sets, partners):
+                    scheduled.setdefault(m["date"], []).append((m, mine_side, other))
+                    break
+        for d, items in scheduled.items():
+            for m, mine_side, other in items[done_by_day.get(d, 0):]:
                 start = datetime.fromisoformat(f"{m['date']}T{m['time']}").replace(tzinfo=TUNIS)
-                if start < cutoff:
+                if start < cutoff and not (live and live["date"] == m["date"]):
                     continue
+                if lost and live is None:
+                    continue  # éliminé: l'ordre de jeu peut encore le montrer
                 if best is None or (m["date"], m["time"]) < (best["date"], best["time"]):
                     best = {**info, "date": m["date"], "time": m["time"], "court": m["court"], "label": m["label"],
                             "partner": next((known.get(_ws(n), pretty(n)) for n in mine_side if _ws(n) not in me_sets), ""),
                             "opponents": [pretty(n) for n in other]}
                     if m.get("winner_of") and mine_side is m["a"]:  # adversaire pas encore connu (PDF)
                         best["winner_of"] = [[pretty(n) for n in x] for x in m["winner_of"]]
+                    if live and live["date"] == m["date"]:
+                        me = side(live)
+                        best["live"] = {"sets": [x if me == "a" else x[::-1] for x in live["sets"]], "url": live.get("live_url")}
+                        best["opponents"] = [pretty(n) for n in (live["b"] if me == "a" else live["a"])] or best["opponents"]
+                break
+        if lost or live:
+            continue  # éliminé (pas de « Horaire à venir »), ou déjà en jeu
         if registered is None:  # dans un tableau publié (PDF): son premier adversaire
             for d in data.get("draws") or []:
                 i = next((k for k, tm in enumerate(d["teams"]) if tm and _me_in(tm, me_sets, partners)), None)
@@ -774,11 +897,15 @@ def next_match(db: Session, licence: str | None, names: list[str]) -> dict | Non
                               "winner_of": [[pretty(n) for n in x] for x in opp.get("winner_of") or []],
                               "bye": opp.get("round", 1) > 1}
                 break
-        if mine and registered is None:
+        if mine and registered is None and not finished:
             tm = mine[0]
             registered = {**info, "date": None, "time": None, "court": None, "label": tm["category"], "opponents": [],
                           "partner": next((p["name"] for p in tm["players"] if _ws(p["name"]) not in me_sets), "")}
-    return best or registered
+        elif mine and registered is None:  # a gagné son dernier match, le suivant n'est pas encore programmé
+            r = finished[-1]
+            registered = {**info, "date": None, "time": None, "court": None, "label": " · ".join(x for x in (r["label"], r["round"]) if x),
+                          "opponents": [], "partner": last["partner"] if last else ""}
+    return {"next_match": best or registered, "last_result": last}
 
 
 def _court_no(court: str) -> str:
@@ -817,6 +944,52 @@ def notify_match(db: Session, account: Player, m: dict | None) -> bool:
     return True
 
 
+def notify_coaches(db: Session, account: Player, m: dict | None) -> int:
+    """Chaque coach du joueur (une fiche chez lui) est prévenu une fois d'un nouveau match programmé (ou d'un nouvel
+    horaire): e-mail et téléphone. Retourne le nombre de coachs prévenus."""
+    if not m or not m.get("date"):
+        return 0
+    from .accounts import linked
+    from .booking import notify_coach
+    sig = "|".join(str(m.get(k)) for k in ("slug", "date", "time", "court"))
+    sent = 0
+    for coach_id in sorted({p.coach_id for p in linked(db, account) if p.coach_id}):
+        key = f"ftt_cm_{coach_id}_{account.id}"
+        seen = _load(db, key)
+        if seen and seen.get("sig") == sig:
+            continue
+        _save(db, key, {"sig": sig})
+        text = match_text(m).replace("Votre prochain match", f"Prochain match de {account.name}", 1)
+        notify_coach(db, coach_id, f"Match FTT de {account.name}"[:160], text, "Tous les matchs de vos joueurs : accueil › Matchs de mes joueurs.")
+        sent += 1
+    return sent
+
+
+def players_matches(db: Session, coach_id: int) -> list[dict]:
+    """Matchs FTT des joueurs du coach (comptes avec une fiche chez lui): prochain match (ou en cours) et dernier
+    résultat, pour la liste « Matchs de mes joueurs ». Seulement ceux qui ont quelque chose à montrer."""
+    if not followed(db):
+        return []
+    from .accounts import account_of
+    seen, out = set(), []
+    rows = db.scalars(select(Player).where(Player.coach_id == coach_id)).all()
+    for p in rows:
+        acc = account_of(db, p)
+        if acc.id in seen or not acc.password_hash:
+            continue
+        seen.add(acc.id)
+        licence, names = identity(db, acc)
+        try:
+            st = player_status(db, licence, names)
+        except Exception:
+            log.exception("Matchs FTT: échec pour le joueur %s", p.id)
+            continue
+        if st["next_match"] or st["last_result"]:
+            out.append({"player_id": p.id, "name": p.name, "category": p.category, **st})
+    key = lambda x: (x["next_match"] is None, (x["next_match"] or {}).get("date") or "9", (x["next_match"] or {}).get("time") or "", x["name"])  # noqa: E731
+    return sorted(out, key=key)
+
+
 def identity(db: Session, acc: Player, ranking_item: dict | None = None) -> tuple[str | None, list[str]]:
     """Licence et noms d'un compte pour le retrouver sur le site: son nom dans l'appli, et celui du classement."""
     names = [acc.name]
@@ -838,7 +1011,9 @@ def check_matches(db: Session) -> int:
     for acc in db.scalars(select(Player).where(Player.password_hash.is_not(None), Player.account_id.is_(None))).all():
         licence, names = identity(db, acc)
         try:
-            sent += notify_match(db, acc, next_match(db, licence, names))
+            m = next_match(db, licence, names)
+            sent += notify_match(db, acc, m)
+            notify_coaches(db, acc, m)
         except Exception:
             log.exception("Prochain match FTT: échec pour le compte %s", acc.id)
     return sent

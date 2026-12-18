@@ -3965,14 +3965,20 @@ def test_ftt_next_match_found_and_notified_once(client, monkeypatch):
     pc.get("/me/ftt")
     with TestSession() as db:
         assert ftt.check_matches(db) == 0
-    assert len(calls) == n and len(mails) == 1
+    mine_mails = lambda: [m for m in mails if m[0].startswith("Prochain match")]  # noqa: E731
+    coach_mails = lambda: [m for m in mails if m[0].startswith("Match FTT de")]  # noqa: E731
+    assert len(calls) == n and len(mine_mails()) == 1
+    # son coach est prévenu une fois (tâche de fond), e-mail à son adresse
+    assert len(coach_mails()) == 1 and "Prochain match de Mehdi Bouhouch : 38ème Etape FTT, samedi 28 novembre à 17h" in coach_mails()[0][1]
+    with TestSession() as db:
+        assert ftt.notify_coaches(db, None, None) == 0  # pas de match: rien
     assert ("/tournoi/order-of-play-date/t38/2026-11-28", {"court": "", "categorie": "", "player_licence": "", "affichage": "tableau"}) in calls
     # nouvel horaire: prévenu à nouveau (tâche de fond)
     schedule["2026-11-28"] = _ftt_tableau("19:30", mine)
     with TestSession() as db:
         ftt._save(db, "ftt_t_t38", {**ftt._load(db, "ftt_t_t38"), "at": "2000-01-01T00:00:00+00:00"})
         assert ftt.check_matches(db) == 1
-    assert len(mails) == 2 and "à 19h30" in mails[1][1]
+    assert len(mine_mails()) == 2 and "à 19h30" in mine_mails()[1][1] and len(coach_mails()) == 2
     # match commencé depuis plus d'1 h: plus le prochain; inscrit, sans autre match programmé
     from app.services.common import TUNIS
     monkeypatch.setattr(ftt, "now", lambda: datetime(2026, 11, 28, 21, 0, tzinfo=TUNIS))
@@ -4027,6 +4033,103 @@ def test_ftt_next_match_from_pdf_order_of_play(client, monkeypatch):
         kept = ftt._load(db, "ftt_t_ct")["matches"]
     assert not [m for m in kept if m["date"] == "2026-12-14" and "HADDAD Mehdi" in m["a"]]
     assert len(calls) > 0
+
+
+def _ftt_sample(name):
+    import json as _json
+    return _json.loads(_fixture(os.path.join("ftt_samples", name)))["tirage"]
+
+
+def _championnat(monkeypatch, day, hour, results, schedule=None):
+    """Championnat de Tunisie (14-19/12): Mehdi Haddad (HAM6654U) inscrit en Seniors avec Hatem Zarrouk; résultats
+    filtrés par licence (pages enregistrées sur fttlp.com le 18/12), ordre de jeu « tableau » donné."""
+    import json as _json
+    from app.services import ftt
+    from app.services.common import TUNIS
+    teams = """<table id="liste-joueurs"><tbody><tr><td><a href="https://fttlp.com/player/HAM6654U">Mehdi <strong>HADDAD</strong></a></td>
+<td><a href="https://fttlp.com/player/ZAH5037F">Hatem <strong>ZARROUK</strong></a></td></tr></tbody></table>"""
+    players = ('<ul><li><a class="padding-none single__tab__link  player nav-link  active" data-action="https://fttlp.com/tournoi/ct/players-tableau/588" href="#">Seniors</a></li></ul>'
+               '<div id="players">' + teams + "</div>")
+    oop = "".join(f'<a class="selected_date" data-date="2026-12-{d}">{d}</a>' for d in range(15, 20))
+    calls = _fake_ftt(monkeypatch, {"/tournoi/ct/players": players, "/tournoi/ct/order-of-play": oop})
+    monkeypatch.setattr(ftt, "today", lambda: day)
+    monkeypatch.setattr(ftt, "now", lambda: datetime.fromisoformat(f"{day}T{hour}").replace(tzinfo=TUNIS))
+    monkeypatch.setattr(ftt, "ajax", lambda path: None)
+
+    def post(path, body):
+        calls.append((path, body))
+        d = path.rsplit("/", 1)[-1]
+        if body["affichage"] == "resultat":
+            return _json.dumps({"error": False, "tirage": results.get(d, "")}) if body["player_licence"] == "HAM6654U" else None
+        return _json.dumps({"error": False, "tirage": (schedule or {}).get(d, "<div>Order Of Play n'est pas disponible pour cette date.</div>")})
+    monkeypatch.setattr(ftt, "post", post)
+    ct = {"name": "Championnat de Tunisie de Padel 2026", "club": "Padel Gammarth", "start": "2026-12-15", "end": "2026-12-19",
+          "url": "https://fttlp.com/tournoi/ct", "slug": "ct"}
+    with TestSession() as db:
+        ftt._save(db, "ftt_tournaments", {"at": datetime.now(timezone.utc).isoformat(), "items": [], "ongoing": [ct]})
+    return calls
+
+
+def test_ftt_parse_results():
+    from app.services import ftt
+    won = ftt.parse_results(_ftt_sample("oop-2026-12-15-resultat-HAM6654U.json"), "2026-12-15")
+    assert won == [{"date": "2026-12-15", "label": "Seniors", "round": "Tour 16", "a": ["HADDAD Mehdi", "ZARROUK Hatem"],
+                    "b": ["BEN GHRIBA Mahmoud", "CHERIF Mehdi"], "winner": "a", "sets": [[6, 0], [6, 0]], "status": "termine",
+                    "time": None, "court": "Court 3", "live_url": None}]
+    wo = ftt.parse_results(_ftt_sample("oop-2026-12-16-resultat-HAM6654U.json"), "2026-12-16")[0]  # forfait: vainqueur sans score
+    assert (wo["winner"], wo["sets"], wo["status"]) == ("a", [], "termine")
+    lost = ftt.parse_results(_ftt_sample("oop-2026-12-17-resultat-HAM6654U.json"), "2026-12-17")[0]
+    assert (lost["winner"], lost["sets"], lost["b"]) == ("a", [[6, 1], [7, 5]], ["HADDAD Mehdi", "ZARROUK Hatem"])
+    # match resté « En cours » (LIVE) alors qu'une équipe a gagné deux sets: terminé
+    stuck = ftt.parse_results(_ftt_sample("oop-2026-12-17-resultat-court4-U12.json"), "2026-12-17")
+    assert [(m["status"], m["winner"], m["sets"]) for m in stuck] == [("termine", "a", [[6, 1], [6, 2]]), ("termine", "a", [[6, 1], [6, 1]])]
+
+
+def test_ftt_eliminated_no_more_next_match(client, monkeypatch):
+    """Perdu le 17/12 (1-6 5-7): plus de « prochain match » ni de « Horaire à venir », seulement le résultat; avant,
+    un match gagné par forfait le 16 ne reste pas « à venir »."""
+    results = {d: _ftt_sample(f"oop-2026-12-{d[-2:]}-resultat-HAM6654U.json") for d in ("2026-12-15", "2026-12-16", "2026-12-17")}
+    late = _ftt_tableau("17:00", "")  # l'ordre de jeu montre encore son match du 17 (Court 2 à 17 h)
+    late = late.replace(_ftt_cell(["KTARI Ahmed", "CHEBBI Abdelaziz"], "P500 / Tour 32", ["SAFI Mohamed selim", "DRID Ahmed"]),
+                        _ftt_cell(["SASSI Youssef", "NAJJAR Ahmed khalil"], "Seniors / Tour 16", ["HADDAD Mehdi", "ZARROUK Hatem"]))
+    _championnat(monkeypatch, "2026-12-17", "17:30", results, {"2026-12-17": late})
+    _, pc = player_client(client, name="Mahdi Haddad")  # nom de l'appli différent du site: retrouvé par la licence
+    r = pc.put("/me/ftt", json={"licence": "HAM6654U"}).json()
+    assert r["next_match"] is None
+    assert r["last_result"] == {"tournament": "Championnat de Tunisie de Padel 2026", "slug": "ct", "url": "https://fttlp.com/tournoi/ct",
+                                "club": "Padel Gammarth", "date": "2026-12-17", "label": "Seniors", "round": "Tour 16",
+                                "partner": "Hatem Zarrouk", "opponents": ["Youssef Sassi", "Ahmed Khalil Najjar"], "won": False,
+                                "walkover": False, "sets": [[1, 6], [5, 7]]}
+    # coach: la liste « Matchs de mes joueurs » montre ce résultat
+    rows = client.get("/coach/ftt/players").json()
+    assert [(x["name"], x["next_match"], x["last_result"]["won"]) for x in rows] == [("Mahdi Haddad", None, False)]
+
+
+def test_ftt_won_then_waiting_and_live(client, monkeypatch):
+    from app.services import ftt
+    results = {d: _ftt_sample(f"oop-2026-12-{d[-2:]}-resultat-HAM6654U.json") for d in ("2026-12-15", "2026-12-16")}
+    calls = _championnat(monkeypatch, "2026-12-16", "20:00", results)
+    _, pc = player_client(client, name="Mahdi Haddad")
+    r = pc.put("/me/ftt", json={"licence": "HAM6654U"}).json()
+    # gagné par forfait le 16: qualifié, prochain match pas encore programmé
+    assert r["next_match"]["date"] is None and r["next_match"]["label"] == "Seniors · Tour 32" and r["next_match"]["partner"] == "Hatem Zarrouk"
+    assert r["last_result"]["won"] and r["last_result"]["walkover"] and r["last_result"]["opponents"] == ["Selim El Aroui", "Chiheb Ouali"]
+    assert ("/tournoi/order-of-play-date/ct/2026-12-16", {"court": "", "categorie": "", "player_licence": "HAM6654U", "affichage": "resultat"}) in calls
+    # le 17: match en cours (un set partout), score en direct, relu toutes les 3 min
+    import re as _re
+    live = " ".join(_ftt_sample("oop-2026-12-17-resultat-HAM6654U.json").split()).replace("ms-2 winner line-thin", "ms-2 line-thin")
+    live = live.replace('<td class="set set-completed "> 7 </td>', '<td class="set set-completed "> 3 </td>').replace(">Terminé<", ">En cours<")
+    live = _re.sub(r'<span class="mr-4">[^<]*</span>', '', live).replace('<th> </th>', '<th> <a href="https://fttlp.com/score/match/11800" class="badge bg-warning">LIVE</a> </th>', 1)
+    sched = _ftt_tableau("20:00", "").replace(_ftt_cell(["KTARI Ahmed", "CHEBBI Abdelaziz"], "P500 / Tour 32", ["SAFI Mohamed selim", "DRID Ahmed"]),
+                                              _ftt_cell(["SASSI Youssef", "NAJJAR Ahmed khalil"], "Seniors / Tour 16", ["HADDAD Mehdi", "ZARROUK Hatem"]))
+    _championnat(monkeypatch, "2026-12-17", "20:40", {**results, "2026-12-17": live}, {"2026-12-17": sched})
+    with TestSession() as db:
+        ftt._save(db, "ftt_t_ct", {**ftt._load(db, "ftt_t_ct"), "at": "2000-01-01T00:00:00+00:00"})
+    m = pc.get("/me/ftt").json()["next_match"]
+    assert (m["date"], m["time"], m["court"]) == ("2026-12-17", "20:00", "Court 1")
+    assert m["live"] == {"sets": [[1, 6], [5, 3]], "url": "https://fttlp.com/score/match/11800"} and m["opponents"] == ["Youssef Sassi", "Ahmed Khalil Najjar"]
+    rows = client.get("/coach/ftt/players").json()
+    assert rows[0]["next_match"]["live"]["sets"] == [[1, 6], [5, 3]]
 
 
 def test_ftt_parse_schedule_pdf():

@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-18 : matchs de tournoi FTT, résultats et matchs des joueurs pour les coachs
+Ce qui change pour les utilisateurs :
+- Joueurs et coachs licenciés : un match terminé ne reste plus affiché comme « prochain match » ; éliminé, plus de « Horaire à venir ». Pendant le match : score en direct (relu toutes les 3 min). Après : « Dernier match · Victoire 6-0 6-0 » ou « Défaite 1-6 5-7 » (2 jours).
+- Coachs : sur l'accueil, menu déroulant « Matchs de mes joueurs » (prochain match, en direct ou dernier résultat de chacun) et un e-mail + notification du téléphone à chaque nouveau match programmé d'un de leurs joueurs.
+Tickets inclus : aucun (772ba7b..)
+Migrations de données : aucune.
+Risques et retour arrière : faible. Lecture seule de fttlp.com : un petit appel « résultats » par jour du tournoi et par joueur inscrit (13 Ko, jours passés lus une seule fois). Nouveaux e-mails aux coachs (un par match programmé d'un joueur). Sauvegarde de la base et retour à 772ba7b gérés par le déployeur.
+Vérifications : 239 tests backend (dont résultats réels du Championnat de Tunisie : victoire, forfait, défaite, match resté « En cours »), build du front.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-14 : horaire du prochain match FTT lu aussi dans l'ordre de jeu PDF
 Ce qui change pour les utilisateurs :
 - Carte « Prochain match » (joueurs et coachs licenciés) : l'horaire s'affiche aussi quand la fédération ne publie l'ordre de jeu qu'en PDF (cas du Championnat de Tunisie reporté au 15/12), au lieu de « Horaire à venir ». Contre un adversaire pas encore connu : « Contre le gagnant de A / B ».
