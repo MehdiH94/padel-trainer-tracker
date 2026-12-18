@@ -1323,6 +1323,10 @@ button.bk-row:active { transform: none; }
 .ftt-players li { border-top: 1px solid var(--line); }
 .ftt-player-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; width: 100%; padding: 10px 4px;
   background: none; border: 0; box-shadow: none; color: var(--txt); text-align: left; min-height: 44px; }
+.ftt-player-row:hover, .ftt-player-row:active, .ftt-player-row:focus { background: none; color: var(--txt); transform: none; }
+/* Détail d'un joueur dans la liste du coach: sans couleur, juste l'information */
+.ftt-player-detail .ftt-match, .ftt-player-detail .ftt-match.live { background: var(--soft); color: var(--txt); box-shadow: none; }
+.ftt-player-detail .ftt-match-ico, .ftt-player-detail .ftt-match-tag { background: var(--card); }
 .ftt-live-txt { color: var(--red); font-weight: 700; }
 .ftt-player-detail { padding: 0 0 6px; }
 .ftt-player-line { display: flex; align-items: center; gap: 6px; }
