@@ -1,3 +1,12 @@
+## Mise en prod du 2026-12-18 (soir) : barre du haut accessible dans l'appli iPhone
+Ce qui change pour les utilisateurs :
+- Appli iPhone (TestFlight) : la barre du haut (mode joueur, aide, réglages, déconnexion) et le haut des pages ne passent plus sous l'heure et la batterie (marge `env(safe-area-inset-top)`). Rien ne change dans le navigateur ni sur Android.
+Tickets inclus : aucun
+Migrations de données : aucune.
+Risques et retour arrière : très faible, CSS seulement. Sauvegarde de la base et retour au commit précédent gérés par le déployeur.
+Vérifications : build du front. À vérifier sur l'iPhone de Mehdi (appli TestFlight) : boutons du haut cliquables.
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-18 : matchs de tournoi FTT, résultats et matchs des joueurs pour les coachs
 Ce qui change pour les utilisateurs :
 - Joueurs et coachs licenciés : un match terminé ne reste plus affiché comme « prochain match » ; éliminé, plus de « Horaire à venir ». Pendant le match : score en direct (relu toutes les 3 min).
