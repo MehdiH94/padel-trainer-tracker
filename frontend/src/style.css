@@ -333,7 +333,7 @@ nav button.on::before { content: ""; position: absolute; top: 0; left: 28%; righ
   button:active { transform: none; }
 }
 /* Les boutons Réglages / Déconnexion (en haut à droite) ne doivent pas recouvrir les en-têtes de page */
-main > .row:first-child { padding-left: 46px; padding-right: 46px; flex-wrap: wrap; }
+main > .row:first-child { flex-wrap: wrap; }
 
 /* --- Retours: messages, fenêtres, chargement, hors-ligne --- */
 .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(440px, calc(100% - 24px)); display: grid; gap: 8px; z-index: 30; pointer-events: none; }
@@ -1488,3 +1488,11 @@ html, body { max-width: 100%; overflow-x: clip; }
 .drawer-ico { display: inline-flex; position: relative; }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+/* Place du bouton ☰ (et de la cloche) au-dessus du titre de chaque page; l'en-tête sombre de l'accueil remonte dessous */
+main { padding-top: calc(60px + env(safe-area-inset-top)); }
+.hero, .skel-hero { margin-top: calc(-60px - env(safe-area-inset-top)); }
+@media (min-width: 1024px) {
+  main { padding-top: 64px; }
+  .hero, .skel-hero { margin-top: -64px; }
+  .topbtns { left: 232px; }
+}
