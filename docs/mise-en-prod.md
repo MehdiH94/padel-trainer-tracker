@@ -1,7 +1,7 @@
 ## Mise en prod du 2026-12-18 : matchs de tournoi FTT, résultats et matchs des joueurs pour les coachs
 Ce qui change pour les utilisateurs :
-- Joueurs et coachs licenciés : un match terminé ne reste plus affiché comme « prochain match » ; éliminé, plus de « Horaire à venir ». Pendant le match : score en direct (relu toutes les 3 min). Après : « Dernier match · Victoire 6-0 6-0 » ou « Défaite 1-6 5-7 » (2 jours).
-- Coachs : sur l'accueil, menu déroulant « Matchs de mes joueurs » (prochain match, en direct ou dernier résultat de chacun) et un e-mail + notification du téléphone à chaque nouveau match programmé d'un de leurs joueurs.
+- Joueurs et coachs licenciés : un match terminé ne reste plus affiché comme « prochain match » ; éliminé, plus de « Horaire à venir ». Pendant le match : score en direct (relu toutes les 3 min).
+- Coachs : sur l'accueil, menu déroulant « Matchs de mes joueurs » (prochain match, en direct ou dernier résultat de chacun : « Victoire 6-0 6-0 » / « Défaite 1-6 5-7 », 2 jours, à retirer d'une croix) et un e-mail + notification du téléphone à chaque nouveau match programmé d'un de leurs joueurs.
 Tickets inclus : aucun (772ba7b..)
 Migrations de données : aucune.
 Risques et retour arrière : faible. Lecture seule de fttlp.com : un petit appel « résultats » par jour du tournoi et par joueur inscrit (13 Ko, jours passés lus une seule fois). Nouveaux e-mails aux coachs (un par match programmé d'un joueur). Sauvegarde de la base et retour à 772ba7b gérés par le déployeur.

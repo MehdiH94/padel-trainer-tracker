@@ -1325,6 +1325,10 @@ button.bk-row:active { transform: none; }
   background: none; border: 0; box-shadow: none; color: var(--txt); text-align: left; min-height: 44px; }
 .ftt-live-txt { color: var(--red); font-weight: 700; }
 .ftt-player-detail { padding: 0 0 6px; }
+.ftt-player-line { display: flex; align-items: center; gap: 6px; }
+.ftt-player-line .ftt-player-row { flex: 1; min-width: 0; }
+.ftt-result-line { display: flex; align-items: flex-start; gap: 6px; }
+.ftt-result-line .ftt-result { flex: 1; min-width: 0; }
 .ftt-match-tag { justify-self: start; margin-top: 2px; padding: 1px 8px; border-radius: 99px; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--card) 22%, transparent); }
 .ftt-next { position: relative; display: grid; gap: 6px; justify-items: start; width: 100%; padding-right: 26px; }
 .ftt-close { position: absolute; top: -4px; right: -6px; width: 28px; height: 28px; min-height: 0; padding: 0; display: grid; place-items: center;

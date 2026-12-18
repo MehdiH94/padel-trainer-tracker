@@ -61,12 +61,25 @@ export function LastResult({ r }) {
   );
 }
 
-// Coach: « Matchs de mes joueurs », menu déroulant; chaque joueur s'ouvre sur son match (ou son dernier résultat)
+// Coach: « Matchs de mes joueurs », menu déroulant; chaque joueur s'ouvre sur son match (ou son dernier résultat).
+// Un résultat se retire d'une croix (mémorisé sur l'appareil); sinon il disparaît seul au bout de 2 jours.
+const DISMISS_KEY = "ftt-results-dismissed";
+const resultKey = (x) => x.last_result && `${x.player_id}:${x.last_result.slug}:${x.last_result.date}:${x.last_result.round}`;
+const dismissed = () => { try { return JSON.parse(localStorage.getItem(DISMISS_KEY) || "[]"); } catch { return []; } };
+
 function PlayersMatches() {
   const [list, setList] = useState(() => peek("/coach/ftt/players") ?? null);
   const [open, setOpen] = useState(null);
+  const [hidden, setHidden] = useState(dismissed);
   useEffect(() => { api("/coach/ftt/players").then(setList).catch(() => {}); }, []);
-  if (!list?.length) return null;
+  const hide = (x) => {
+    const next = [...hidden.filter((k) => k !== resultKey(x)), resultKey(x)].slice(-100);
+    setHidden(next);
+    try { localStorage.setItem(DISMISS_KEY, JSON.stringify(next)); } catch { /* stockage indisponible */ }
+  };
+  // résultat retiré: plus montré; joueur sans prochain match: plus listé
+  const rows = (list ?? []).map((x) => (hidden.includes(resultKey(x)) ? { ...x, last_result: null } : x)).filter((x) => x.next_match || x.last_result);
+  if (!rows.length) return null;
   const line = (x) => {
     const m = x.next_match, r = x.last_result;
     if (m?.live) return t("En direct") + (score(m.live.sets) ? ` · ${score(m.live.sets)}` : "");
@@ -76,16 +89,31 @@ function PlayersMatches() {
   };
   return (
     <details className="ftt-players card">
-      <summary><Icon name="trophy" size={16} /> <b>{t("Matchs de mes joueurs")}</b> <span className="badge">{list.length}</span></summary>
+      <summary><Icon name="trophy" size={16} /> <b>{t("Matchs de mes joueurs")}</b> <span className="badge">{rows.length}</span></summary>
       <ul>
-        {list.map((x) => (
+        {rows.map((x) => (
           <li key={x.player_id}>
-            <button className="ftt-player-row" aria-expanded={open === x.player_id} onClick={() => setOpen(open === x.player_id ? null : x.player_id)}>
-              <b>{x.name}</b>
-              <span className={"cap1 small-p" + (x.next_match?.live ? " ftt-live-txt" : " mut")}>{line(x)}</span>
-              <Icon name={open === x.player_id ? "chevD" : "chevR"} size={14} />
-            </button>
-            {open === x.player_id && <div className="ftt-player-detail"><NextMatch m={x.next_match} /><LastResult r={x.last_result} /></div>}
+            <div className="ftt-player-line">
+              <button className="ftt-player-row" aria-expanded={open === x.player_id} onClick={() => setOpen(open === x.player_id ? null : x.player_id)}>
+                <b>{x.name}</b>
+                <span className={"cap1 small-p" + (x.next_match?.live ? " ftt-live-txt" : " mut")}>{line(x)}</span>
+                <Icon name={open === x.player_id ? "chevD" : "chevR"} size={14} />
+              </button>
+              {x.last_result && !x.next_match && (
+                <button className="small sec iconbtn" aria-label={t("Retirer ce résultat")} title={t("Retirer")} onClick={() => hide(x)}><Icon name="x" size={14} /></button>
+              )}
+            </div>
+            {open === x.player_id && (
+              <div className="ftt-player-detail">
+                <NextMatch m={x.next_match} />
+                {x.last_result && (
+                  <div className="ftt-result-line">
+                    <LastResult r={x.last_result} />
+                    {x.next_match && <button className="small sec iconbtn" aria-label={t("Retirer ce résultat")} title={t("Retirer")} onClick={() => hide(x)}><Icon name="x" size={14} /></button>}
+                  </div>
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -170,7 +198,6 @@ export function FttCard({ heading, endpoint = "/me/ftt", lead = null, rank = fal
     <>
       {heading && <h2 className="accent-h"><Icon name="sparkles" size={16} /> {t("Quoi de neuf")}</h2>}
       {data && <NextMatch m={data.next_match} />}
-      {data && <LastResult r={data.last_result} />}
       {endpoint === "/coach/ftt" && <PlayersMatches />}
       {/* Inscriptions: americanos et matchs de ses coachs, puis tournois FTT (joueur: ceux de son niveau), à faire glisser */}
       <div className="swipe-row" aria-label={t("Tournois et inscriptions")}>

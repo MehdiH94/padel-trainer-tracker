@@ -178,4 +178,5 @@ export default {
   "Matchs de mes joueurs": "My players' matches",
   "Gagné {score}": "Won {score}",
   "Perdu {score}": "Lost {score}",
+  "Retirer ce résultat": "Remove this result",
 };
