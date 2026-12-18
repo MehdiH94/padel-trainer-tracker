@@ -1,0 +1,62 @@
+# Construit l'appli iPhone sur un Mac de GitHub et l'envoie sur TestFlight (App Store Connect).
+# Lancement manuel : onglet Actions > « iOS TestFlight » > Run workflow.
+# Secret nécessaire (Settings > Secrets and variables > Actions) : APP_STORE_API_KEY = contenu du fichier .p8 de la clé « GitHub build ».
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+
+env:
+  TEAM_ID: RNB8DNSVFD
+  API_KEY_ID: 749R9KXTU9
+  API_ISSUER_ID: 9d24ee0e-2223-4414-969a-d67a1b95b6eb
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dépendances Capacitor
+        working-directory: mobile
+        run: npm ci && npx cap sync ios
+      - name: Clé API App Store Connect
+        env:
+          KEY: ${{ secrets.APP_STORE_API_KEY }}
+        run: |
+          test -n "$KEY" || { echo "Secret APP_STORE_API_KEY manquant"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/keys/AuthKey_$API_KEY_ID.p8"
+      - name: Archive (numéro de build = numéro du lancement)
+        run: |
+          xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$API_KEY_ID.p8" \
+            -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive
+      - name: Envoi sur TestFlight
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$API_KEY_ID.p8" \
+            -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID"
+      - name: Effacer la clé
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
