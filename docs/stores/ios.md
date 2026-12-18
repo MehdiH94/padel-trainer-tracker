@@ -27,6 +27,25 @@ Identifiant : `net.padelboost.app`. Textes de la fiche : `docs/stores/fiches.md`
    Ajouter un groupe de testeurs internes (toi), installer l'appli **TestFlight** sur l'iPhone, puis Padel Boost.
 3. Vérifier : connexion, réservation, activer les notifications (Mon compte) et en recevoir une.
 
+## Soumettre à Apple : valeurs à saisir (App Store Connect › Padel Boost › Distribution › iOS 1.0)
+- **Captures iPhone 6,9"** (1320 × 2868, 8 images prêtes dans les fichiers du projet : `stores/app-store-6.9/`) :
+  glisser les 8 fichiers dans « Aperçus et captures d'écran » (iPhone 6,9"). Apple réduit seul pour les autres tailles.
+- **Texte promotionnel, description, mots-clés** : `fiches.md` (section Français ; ajouter la langue English plus tard).
+- **URL d'assistance** : https://padel-boost.net/faq — **URL marketing** : https://padel-boost.net
+- **Version** 1.0, **Copyright** : 2026 Mohamed Mehdi Haddad.
+- **Build** : choisir le dernier build envoyé par le workflow (bouton « Ajouter un build »).
+- **Informations sur l'app** (menu de gauche) : sous-titre « Réservez votre coach de padel », catégorie principale Sports,
+  catégorie secondaire Santé et forme (facultatif), **Classification par âge** : répondre « Non / Aucun » partout sauf
+  « contenu généré par les utilisateurs » = Oui (avis, signalement possible) → 4+ (ou 9+ selon le nouveau questionnaire).
+  URL de la politique de confidentialité : https://padel-boost.net/confidentialite
+- **Confidentialité de l'app** : réponses dans `fiches.md` (aucun suivi ; coordonnées, contenu, identifiants,
+  historique d'utilisation, tous liés à l'utilisateur, finalité « Fonctionnalités de l'app »).
+- **Tarifs et disponibilité** : gratuit, pays Tunisie (+ France / Allemagne si souhaité).
+- **Informations pour la vérification de l'app** : identifiants du compte de démo **joueur** (celui de `TEST_ACCOUNT_EMAILS`),
+  et dans les notes : le compte coach de démo + le texte « Notes pour l'équipe de relecture » de `fiches.md`.
+  Contact : nom, téléphone, e-mail de Mehdi.
+- Puis **Ajouter pour vérification** › **Soumettre pour vérification**.
+
 ## Soumettre à Apple
 Onglet **Distribution** : textes de `fiches.md`, captures iPhone 6,9" (1320 × 2868), URL de confidentialité
 (`/confidentialite`) et d'assistance (`/aide`), « Confidentialité de l'app » (réponses dans `fiches.md`),
