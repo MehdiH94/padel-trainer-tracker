@@ -852,3 +852,31 @@ test("menu latéral: le joueur ouvre son compte, le coach ses réglages", async 
   await menu(page, "Mon compte");
   await expect(page.getByRole("button", { name: "Menu" })).toBeVisible();
 });
+
+test("réglages d'un coach dont la vidéo est hébergée sur le site: enregistrés, sans effacer la vidéo", async ({ page, request }) => {
+  const { token } = await (await request.post("/api/auth/login", { data: { email: "demo@padel.tn", password: "demo1234" } })).json();
+  const headers = { Authorization: `Bearer ${token}` };
+  const read = async () => (await request.get("/api/booking/settings", { headers })).json();
+  const st = await read();
+  const video = "/videos/hatem-zarrouk-v2.mp4";
+  try {
+    await login(page, "demo@padel.tn");
+    await expect(page.getByRole("heading", { name: "Bonjour coach" })).toBeVisible();
+    await page.goto("/#settings/profil");
+    const bio = page.getByPlaceholder(/Votre parcours/);
+    await expect(bio).toBeVisible();
+    // vidéo posée pendant que la page est ouverte: la page ne la connaît pas et ne doit pas l'effacer
+    await request.put("/api/booking/settings", { headers, data: { ...st, video_url: video } });
+    await bio.fill("Présentation modifiée");
+    await expect.poll(async () => (await read()).bio).toBe("Présentation modifiée");
+    expect((await read()).video_url).toBe(video);
+    // page rouverte: le lien /videos/… est accepté et n'empêche plus d'enregistrer
+    await page.reload();
+    await expect(page.getByPlaceholder("https://youtu.be/…")).toHaveValue(video);
+    await bio.fill("Présentation encore modifiée");
+    await expect.poll(async () => (await read()).bio).toBe("Présentation encore modifiée");
+    expect((await read()).video_url).toBe(video);
+  } finally {
+    await request.put("/api/booking/settings", { headers, data: st });
+  }
+});

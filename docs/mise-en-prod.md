@@ -1,3 +1,13 @@
+## Mise en prod du 2026-12-29 : vidéo de Hatem Zarrouk remise, Réglages réparés pour les coachs dont la vidéo est sur le site
+Ce qui change pour les utilisateurs :
+- Page de Hatem Zarrouk : sa vidéo de présentation sous-titrée est de retour.
+- Réglages des coachs : une vidéo hébergée sur le site (Hatem, Omar Ben Mansour) n'empêche plus d'enregistrer, et une page Réglages restée ouverte n'efface plus la vidéo.
+Tickets inclus : aucun
+Migrations de données : une fois au démarrage (video_hatem_v3) : vidéo remise sur la fiche du coach nommé Hatem Zarrouk si le champ est vide ; une vidéo choisie par le coach n'est jamais remplacée.
+Risques et retour arrière : très faible. Sauvegarde de la base et retour au commit précédent gérés par le déployeur.
+Vérifications : 241 tests backend, build du front, parcours navigateur des Réglages (échoue sur l'ancien code, passe sur le nouveau).
+Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
+
 ## Mise en prod du 2026-12-18 (soir) : menu ☰ à gauche, barre du haut accessible dans l'appli iPhone
 Ce qui change pour les utilisateurs :
 - Coachs et joueurs : les petits boutons ronds en haut à droite sont remplacés par un bouton ☰ en haut à gauche qui ouvre un menu latéral (coach : Administration, Americano, mode joueur, rechercher un joueur, Réglages, Aide, Se déconnecter ; joueur : mode coach, Mon compte, Aide, Se déconnecter). La cloche des notifications du joueur reste en haut à droite.

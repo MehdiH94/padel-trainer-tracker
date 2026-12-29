@@ -49,7 +49,8 @@ function problem(x) {
   if (x.happy_hours.some((h) => h.start_time >= h.end_time)) return t("dans Heures creuses, la fin doit être après le début.");
   if (x.happy_hours.some((h) => !(h.discount_millimes > 0))) return t("indiquez la réduction des heures creuses, en dinars.");
   if (!Object.values(x.price_grid ?? {}).some((g) => Object.keys(g).length)) return t("proposez au moins une formule et une durée à vos joueurs.");
-  if (x.video_url && !/^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|vimeo\.com)\//i.test(x.video_url.trim())) return t("la vidéo doit être un lien YouTube, Instagram, TikTok, Facebook ou Vimeo.");
+  // vidéo hébergée sur le site (/videos/…mp4, posée par nous): acceptée, comme côté serveur (community.video_ok)
+  if (x.video_url && !/^\/videos\/[a-z0-9-]+\.mp4$/.test(x.video_url.trim()) && !/^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|vimeo\.com)\//i.test(x.video_url.trim())) return t("la vidéo doit être un lien YouTube, Instagram, TikTok, Facebook ou Vimeo.");
   if (Object.values(x.price_grid ?? {}).some((g) => Object.values(g).some((v) => v < 20000))) return t("le prix d'une séance ne peut pas être inférieur à 20 TND (décochez la durée pour ne pas la proposer).");
   for (const [k, g] of Object.entries(x.vip_price_grid ?? {})) {
     for (const [m, v] of Object.entries(g ?? {})) {
@@ -96,6 +97,7 @@ export default function Settings({ onBack, sub }) {
   const [flash, setFlash] = useState(null); // section qui vient d'être enregistrée
   const section = useRef(null); // section en cours de modification
   const dirty = useRef({ settings: false, clubs: false });
+  const videoEdited = useRef(false); // vidéo envoyée seulement si le coach l'a modifiée ici: une page restée ouverte ne l'efface pas
   const timer = useRef(null);
   const latest = useRef({});
   const [themes, setThemes] = useState(() => peek("/exercise-themes")?.work ?? []);
@@ -143,7 +145,7 @@ export default function Settings({ onBack, sub }) {
     const where = section.current;
     setStatus({ state: "saving" });
     try {
-      if (d.settings) await api("/booking/settings", { method: "PUT", body: cur });
+      if (d.settings) await api("/booking/settings", { method: "PUT", body: { ...cur, video_url: videoEdited.current ? cur.video_url : null } });
       if (d.clubs && catalog) await api("/clubs/selection", { method: "PUT", body: { names, new: added } }).then(loadClubs);
     } catch (x) {
       dirty.current = { settings: dirty.current.settings || d.settings, clubs: dirty.current.clubs || d.clubs };
@@ -195,7 +197,7 @@ export default function Settings({ onBack, sub }) {
           <textarea className="msg" rows={4} value={s.bio} onChange={(e) => edit({ ...s, bio: e.target.value })} placeholder={t("Votre parcours, votre façon d'entraîner, les niveaux que vous accompagnez…")} />
         </label>
         <label className="field"><span className="mut">{t("Petite vidéo de présentation (lien YouTube, Instagram, TikTok…)")}</span>
-          <input inputMode="url" placeholder="https://youtu.be/…" value={s.video_url ?? ""} onChange={(e) => edit({ ...s, video_url: e.target.value })} />
+          <input inputMode="url" placeholder="https://youtu.be/…" value={s.video_url ?? ""} onChange={(e) => { videoEdited.current = true; edit({ ...s, video_url: e.target.value }); }} />
         </label>
         <div className="field"><span className="mut">{t("Spécialités")}</span>
           <div className="chips">

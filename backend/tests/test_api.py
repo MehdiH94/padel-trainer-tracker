@@ -4695,6 +4695,36 @@ def test_presentation_videos_set_once_for_hatem_and_omar(client):
     assert v["o2@x.tn"] == "https://youtu.be/abc"
 
 
+def test_hatem_video_put_back_once_after_being_erased(client):
+    """Vidéo effacée par les Réglages: remise une seule fois; retirée ensuite par le coach, elle reste retirée."""
+    from app.main import seed_videos
+    from app.models import AppSetting, Coach
+    from sqlalchemy import select
+    with TestSession() as db:
+        for k in ("video_hatem_v2", "video_omar_v1"):
+            if not db.get(AppSetting, k):
+                db.add(AppSetting(key=k, value="1"))
+        if db.get(AppSetting, "video_hatem_v3"):
+            db.delete(db.get(AppSetting, "video_hatem_v3"))
+        db.add(Coach(email="h3@x.tn", password_hash="x", name="Hatem Zarrouk", video_url=""))
+        db.commit()
+        seed_videos(db)
+        c = db.scalar(select(Coach).where(Coach.email == "h3@x.tn"))
+        assert c.video_url == "/videos/hatem-zarrouk-v2.mp4"
+        c.video_url = ""
+        db.commit()
+        seed_videos(db)
+        assert c.video_url == ""
+
+
+def test_settings_without_video_keep_the_video(client):
+    """Réglages enregistrés sans toucher à la vidéo (video_url absent ou null): elle reste en place."""
+    st = client.get("/booking/settings").json()
+    assert client.put("/booking/settings", json={**st, "video_url": "/videos/hatem-zarrouk-v2.mp4"}).status_code == 200
+    out = client.put("/booking/settings", json={**st, "video_url": None, "bio": "Nouvelle bio"}).json()
+    assert out["video_url"] == "/videos/hatem-zarrouk-v2.mp4" and out["bio"] == "Nouvelle bio"
+
+
 def _dues(sid):
     from app.models import TrainingSession
     from app.services.finance import share

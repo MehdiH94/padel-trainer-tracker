@@ -32,7 +32,9 @@ Base.metadata.create_all(engine)
 # Vidéos de présentation hébergées sur le site (nouvelle version sous-titrée…): posées une fois, sans remplacer une
 # vidéo choisie par le coach lui-même (seulement vide, ou une ancienne version posée ici)
 VIDEOS = [("video_hatem_v2", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4", {"/videos/hatem-zarrouk.mp4"}),
-          ("video_omar_v1", {"omar", "mansour"}, "/videos/omar-ben-mansour.mp4", set())]
+          ("video_omar_v1", {"omar", "mansour"}, "/videos/omar-ben-mansour.mp4", set()),
+          # remise une fois: effacée par les Réglages, qui refusaient les vidéos hébergées sur le site (corrigé)
+          ("video_hatem_v3", {"hatem", "zarrouk"}, "/videos/hatem-zarrouk-v2.mp4", {"/videos/hatem-zarrouk.mp4"})]
 
 
 # Photos de profil (image de leur vidéo, recadrée en carré): posées une fois, sans remplacer une photo déjà choisie
