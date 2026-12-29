@@ -880,3 +880,61 @@ test("réglages d'un coach dont la vidéo est hébergée sur le site: enregistr�
     await request.put("/api/booking/settings", { headers, data: st });
   }
 });
+
+test("retour en arrière avant connexion: bouton sur la page des coachs, la connexion et l'inscription", async ({ page }) => {
+  const back = page.getByRole("button", { name: "Retour", exact: true });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Se connecter" })).toBeVisible();
+  await expect(back).toHaveCount(0); // accueil: rien avant
+  await page.goto("/coach");
+  await page.getByRole("link", { name: "Créer mon espace coach" }).first().click();
+  await expect(page.getByText("Créez votre espace coach")).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(/\/coach$/);
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Se connecter" }).click();
+  await page.getByRole("button", { name: "Mot de passe oublié ?" }).click();
+  await back.click(); // revient à la connexion, pas à l'accueil
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+  await page.getByRole("link", { name: "Joueur ? Créer mon compte" }).click();
+  await expect(page).toHaveURL(/\/inscription$/);
+  await back.click();
+  await expect(page).toHaveURL(/\/connexion$/);
+});
+
+test("page ouverte directement par un lien: Retour mène à l'accueil", async ({ page }) => {
+  await page.goto("/inscription");
+  await page.getByRole("button", { name: "Retour", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("appli iPhone: glisser depuis le bord gauche revient en arrière", async ({ page }) => {
+  await page.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} }; });
+  const drag = (x0, x1) => page.evaluate(([a, b]) => {
+    const el = document.elementFromPoint(a, 300);
+    const fire = (type, x) => {
+      const p = new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 });
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === "touchend" ? [] : [p], changedTouches: [p] }));
+    };
+    fire("touchstart", a); fire("touchend", b);
+  }, [x0, x1]);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Se connecter" }).click();
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+  await drag(150, 300); // au milieu de l'écran: rien
+  await expect(page).toHaveURL(/\/connexion$/);
+  await drag(5, 200);
+  await expect(page).toHaveURL(/\/$/);
+  await login(page, "demo@padel.tn");
+  await expect(page.getByRole("heading", { name: "Bonjour coach" })).toBeVisible();
+  await nav(page, "Planning").click();
+  const week = page.locator(".cal");
+  await expect(week).toBeVisible();
+  await drag(5, 200);
+  await expect(page.getByRole("heading", { name: "Bonjour coach" })).toBeVisible();
+  await drag(5, 200); // accueil: on ne ressort pas vers la connexion
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("heading", { name: "Bonjour coach" })).toBeVisible();
+  await expect(page).toHaveURL(/\/connexion/);
+});

@@ -6,6 +6,16 @@ Tickets inclus : aucun
 Migrations de données : une fois au démarrage (video_hatem_v3) : vidéo remise sur la fiche du coach nommé Hatem Zarrouk si le champ est vide ; une vidéo choisie par le coach n'est jamais remplacée.
 Risques et retour arrière : très faible. Sauvegarde de la base et retour au commit précédent gérés par le déployeur.
 Vérifications : 241 tests backend, build du front, parcours navigateur des Réglages (échoue sur l'ancien code, passe sur le nouveau).
+
+## Mise en prod du 2026-12-29 : retour en arrière avant la connexion et dans l'appli iPhone
+Ce qui change pour les utilisateurs :
+- Un bouton « Retour » sur la connexion, « Mot de passe oublié », la création de compte (joueur et coach), la page des coachs, l'annuaire, la page d'un coach et Réserver sans compte. Page ouverte directement par un lien : il mène à l'accueil.
+- Appli iPhone : glisser le doigt depuis le bord gauche revient à l'écran précédent, partout dans l'appli. Pas besoin d'une nouvelle version sur l'App Store.
+- iPhone : le haut des écrans de connexion et d'inscription ne passe plus sous l'heure et la batterie.
+Tickets inclus : aucun
+Migrations de données : aucune.
+Risques et retour arrière : très faible, écrans seulement. Sauvegarde de la base et retour au commit précédent gérés par le déployeur.
+Vérifications : build du front, 3 nouveaux parcours de bout en bout. À vérifier sur un vrai iPhone : le geste.
 Domaine : padel-boost.net (enregistrement A vers 141.95.86.176)
 
 ## Mise en prod du 2026-12-18 (soir) : menu ☰ à gauche, barre du haut accessible dans l'appli iPhone

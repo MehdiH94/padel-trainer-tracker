@@ -1,16 +1,16 @@
 // Pages publiques (sans connexion): conditions d'utilisation, FAQ, aide avec les démos en vidéo.
 // Ouvertes depuis la page de connexion, l'inscription et les en-têtes de l'appli (/conditions, /faq, /aide).
 import { useState } from "react";
+import { BackButton } from "./Back.jsx";
 import Icon from "./Icon.jsx";
 import { t } from "./i18n.js";
 
 function Layout({ title, children }) {
-  const back = () => (history.length > 1 ? history.back() : (location.href = "/"));
   return (
     <div className="page-wrap">
       <div className="page">
         <div className="page-top">
-          <button className="small sec" onClick={back}><Icon name="chevL" size={15} /> {t("Retour")}</button>
+          <BackButton />
           <a href="/" className="page-brand"><img src="/logo.svg" alt="" width="28" height="28" /> Padel Boost</a>
         </div>
         <h1>{title}</h1>

@@ -8,6 +8,7 @@ import Signup from "./Signup.jsx";
 import Exercises from "./Exercises.jsx";
 import Home from "./Home.jsx";
 import Icon from "./Icon.jsx";
+import { BackButton, useSwipeBack } from "./Back.jsx";
 import SideMenu from "./SideMenu.jsx";
 import Invite from "./Invite.jsx";
 import PlayerApp from "./PlayerApp.jsx";
@@ -62,6 +63,7 @@ function Login() {
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
+        <BackButton onClick={mode === "forgot" ? () => { setMode("login"); setErr(""); } : undefined} />
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>Padel Boost</h1>
         <p className="mut">{t(mode === "login" ? "Connectez-vous à votre espace" : mode === "forgot" ? "Recevez par e-mail un lien pour choisir un nouveau mot de passe." : "Créez votre espace coach")}</p>
@@ -330,6 +332,7 @@ function Account() {
 }
 
 export default function App() {
+  useSwipeBack();
   useEffect(() => { // message laissé avant un rechargement (ex. compte sécurisé avec Google)
     let msg = null;
     try { msg = localStorage.getItem("notice"); localStorage.removeItem("notice"); } catch { /* stockage indisponible */ }

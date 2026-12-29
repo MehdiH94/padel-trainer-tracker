@@ -1,6 +1,7 @@
 // Pages publiques (sans connexion): page d'accueil du site, annuaire des coachs, page d'un coach, nouveau mot de passe.
 import { useEffect, useState } from "react";
 import { api, getToken, linkPath, rememberCoach, toDate, viaCoach } from "./api.js";
+import { BackButton } from "./Back.jsx";
 import Icon from "./Icon.jsx";
 import { confirmDialog, Modal, toast, toastError } from "./feedback.jsx";
 import { PageLinks } from "./Pages.jsx";
@@ -48,7 +49,8 @@ export function ReviewList({ reviews }) {
   );
 }
 
-export function Shell({ children }) {
+// home = page d'accueil du site: pas de bouton retour
+export function Shell({ children, home }) {
   return (
     <div className="page-wrap">
       <div className="page">
@@ -64,6 +66,7 @@ export function Shell({ children }) {
             )}
           </span>
         </div>
+        {!home && <BackButton />}
         {children}
         <PageLinks />
       </div>
@@ -142,7 +145,7 @@ export function Landing() {
   const [coaches, setCoaches] = useState(null);
   useEffect(() => { api("/public/coaches").then(setCoaches).catch(() => setCoaches([])); }, []);
   return (
-    <Shell>
+    <Shell home>
       <section className="land-hero">
         <h1>{t("Réservez votre séance de padel en quelques clics")}</h1>
         <p>{t("Choisissez votre coach et l'heure : c'est réservé.")}</p>

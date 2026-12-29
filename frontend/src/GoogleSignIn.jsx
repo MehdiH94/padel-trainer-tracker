@@ -2,6 +2,7 @@
 // cette adresse, ou profil à compléter pour un nouveau joueur (téléphone tunisien, genre, niveau…, conditions).
 // iPhone avec l'appli installée: Google ouvre sa page puis revient sur /google-retour (mode « redirection »).
 import { useEffect, useRef, useState } from "react";
+import { BackButton } from "./Back.jsx";
 import { api, forgetCoach, isIos, isNative, isStandalone, linkPath, setSession, viaCoach } from "./api.js";
 import { lang, t } from "./i18n.js";
 import { PARENT_KEY, QuickFields, WhoFor } from "./PlayerSetup.jsx";
@@ -91,6 +92,7 @@ export function GoogleProfile({ data, onCancel }) {
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
+        <BackButton onClick={onCancel} />
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>{t("Dernière étape")}</h1>
         <p className="mut">{t("Connecté avec Google ({email}). Plus que votre téléphone et votre niveau :", { email: data.email })}</p>

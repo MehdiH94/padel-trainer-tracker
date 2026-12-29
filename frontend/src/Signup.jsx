@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BackButton } from "./Back.jsx";
 import { api, emailProblem, forgetCoach, getRole, getToken, linkPath, rememberCoach, setNext, setSession, viaCoach } from "./api.js";
 import Icon from "./Icon.jsx";
 import { PARENT_KEY, ParentLink, QuickFields, WhoFor } from "./PlayerSetup.jsx";
@@ -76,6 +77,7 @@ export default function Signup({ coachToken: fromPath }) {
   return (
     <div className="login-wrap">
       <form className="login card" onSubmit={submit}>
+        <BackButton />
         <img className="logo" src="/logo.svg" alt="" width="54" height="54" />
         <h1>{t("Créer mon compte")}</h1>
         <p className="mut">{coach ? (coach.kind === "club" ? t("Le club {name} vous invite : créez votre compte en 30 secondes et réservez avec ses coachs.", { name: coach.club_name }) : t("{name} vous invite : créez votre compte en 30 secondes.", { name: coach.coach_name })) : t("Gratuit, en 30 secondes.")}</p>
